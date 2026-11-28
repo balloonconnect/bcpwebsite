@@ -4,7 +4,10 @@ import Social from "@/components/Social";
 import ContactForm from "@/components/ContactForm";
 import { Reveal, SplitText } from "@/components/AnimationWrapper";
 
-export const metadata: Metadata = { title: "Contact" };
+export const metadata: Metadata = {
+  title: "Contact",
+  description: "Contact Balloon Connect Photography on WhatsApp, phone or email to book a wedding, maternity, baby or celebration shoot in Coimbatore, Tiruppur or Bangalore.",
+};
 
 export default function ContactPage() {
   return (
@@ -16,11 +19,12 @@ export default function ContactPage() {
         </h1>
         <Reveal delay={0.2}>
           <p className="mt-8 max-w-md text-[15px] leading-relaxed text-mute">
-            Questions about a shoot, prints or a collaboration? Call or WhatsApp us, or send a message below.
+            Questions about a shoot, a package or an album? Call or WhatsApp us, or send a message below.
           </p>
           <dl className="mt-12 space-y-6 text-sm" data-testid="contact-details">
             <div><dt className="label">Business name</dt><dd className="mt-1">{site.artist}</dd></div>
             <div><dt className="label">Phone / WhatsApp</dt><dd className="mt-1 flex flex-wrap gap-x-4"><a href={telLink} className="link-underline">{site.phone}</a><a href={waLink()} target="_blank" rel="noreferrer" className="link-underline">Chat on WhatsApp ↗</a></dd></div>
+            <div><dt className="label">Service areas</dt><dd className="mt-1" data-testid="service-areas">{site.serviceAreas.join(" · ")}</dd></div>
             <div><dt className="label">Email</dt><dd className="mt-1"><a href={`mailto:${site.email}`} className="link-underline">{site.email}</a></dd></div>
             <div><dt className="label">Instagram</dt><dd className="mt-1"><a href={site.instagram} target="_blank" rel="noreferrer" className="link-underline">{site.instagramHandle}</a></dd></div>
           </dl>

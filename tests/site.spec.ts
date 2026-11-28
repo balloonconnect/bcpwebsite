@@ -3,8 +3,8 @@ import { test, expect, type Page } from "@playwright/test";
 const pages = [
   "/", "/collections/", "/build-your-package/", "/collections/wedding/", "/collections/engagement-pre-wedding/", "/collections/maternity/",
   "/collections/baby-shower/", "/collections/newborn-baby/", "/collections/family-celebrations/", "/collections/albums-prints/",
-  "/collections/films/", "/collections/glamour-model/", "/products/after-dinner/", "/products/the-blue-blouse/",
-  "/about/", "/contact/", "/account/", "/cart/", "/press/", "/shipping-returns/", "/privacy/", "/terms/",
+  "/collections/films/", "/collections/glamour-model/",
+  "/about/", "/contact/", "/privacy/", "/terms/",
 ];
 const compact = (p: Page) => (p.viewportSize()?.width ?? 1440) < 1024; // burger below 1024px
 
@@ -172,81 +172,26 @@ test("albums: shelves per product type", async ({ page }) => {
   await expect(page.getByTestId("video-card").first()).toBeVisible();
 });
 
-test("cart: add originals, subtotal, drawer, remove, empty state, checkout not faked", async ({ page }) => {
-  await page.goto("/products/the-blue-blouse/");
-  await page.getByTestId("add-to-cart").click();
-  const drawer = page.getByTestId("cart-drawer");
-  await expect(drawer).toBeVisible();
-  await expect(page.getByTestId("cart-subtotal")).toHaveText("€1,450");
-  await drawer.getByRole("button", { name: "Close cart" }).click();
-  await expect(drawer).toHaveCount(0);
-  await page.goto("/products/high-sun/");
-  await page.getByTestId("add-to-cart").click();
-  await expect(page.getByTestId("cart-subtotal")).toHaveText("€2,650");
-  await expect(page.getByTestId("cart-count")).toHaveText("2");
-  await page.keyboard.press("Escape");
-  await expect(page.getByTestId("add-to-cart")).toBeDisabled();
-  await page.goto("/cart/");
-  await expect(page.getByTestId("cart-page-line")).toHaveCount(2);
-  await page.getByTestId("checkout").click();
-  await expect(page.locator("main [role=status]")).toContainText("Checkout isn't connected");
-  await page.getByRole("button", { name: /Remove/ }).first().click();
-  await expect(page.getByTestId("cart-page-line")).toHaveCount(1);
-  await page.getByRole("button", { name: /Remove/ }).first().click();
-  await expect(page.getByTestId("cart-page-empty")).toBeVisible();
-});
-
-test("coming soon: notify form validates, no add to cart", async ({ page }) => {
-  await page.goto("/products/after-dinner/");
-  await expect(page.getByTestId("add-to-cart")).toHaveCount(0);
-  const notify = page.getByTestId("notify");
-  await notify.getByRole("button", { name: "Notify me" }).click();
-  await expect(notify.getByRole("alert")).toBeVisible();
-  await notify.getByLabel("Your email").fill("asha@example.com");
-  await notify.getByRole("button", { name: "Notify me" }).click();
-  await expect(notify.getByRole("status")).toContainText("on the list");
-});
-
-test("sold work: no purchase, enquiry path", async ({ page }) => {
-  await page.goto("/products/pink-hour/");
-  await expect(page.getByTestId("add-to-cart")).toHaveCount(0);
-  await expect(page.getByTestId("notify")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Ask about similar work" })).toBeVisible();
-});
-
-test("product gallery dots change the image", async ({ page }) => {
-  await page.goto("/products/after-dinner/");
-  await page.getByRole("tab", { name: /Image 3/ }).click();
-  await expect(page.getByRole("tab", { name: /Image 3/ })).toHaveAttribute("aria-selected", "true", { timeout: 4000 });
-});
-
 test("contact form validates and confirms", async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __opened: string[] }).__opened = [];
+    window.open = ((u: string) => ((window as unknown as { __opened: string[] }).__opened.push(String(u)), null)) as typeof window.open;
+  });
   await page.goto("/contact/");
   await page.getByTestId("contact-submit").click();
   await expect(page.locator("main [role=alert]")).toHaveCount(4);
   const main = page.locator("main");
   await main.getByLabel("Name").fill("Asha Rao");
   await main.getByLabel("Email", { exact: true }).fill("asha@example.com");
-  await main.getByLabel("Subject").selectOption("commission");
+  await main.getByLabel("Subject").selectOption("wedding");
   await main.getByLabel("Message").fill("I'd love to talk about an original.");
   await page.getByTestId("contact-submit").click();
   await expect(page.getByTestId("contact-success")).toBeVisible();
-});
-
-test("account forms validate", async ({ page }) => {
-  await page.goto("/account/");
-  const main = page.locator("main");
-  await main.getByRole("button", { name: "Sign in", exact: true }).last().click();
-  await expect(page.locator("main [role=alert]")).toHaveCount(2);
-  await main.getByRole("tab", { name: "Register" }).click();
-  await main.getByLabel("First name").fill("Asha");
-  await main.getByLabel("Email", { exact: true }).fill("asha@example.com");
-  await main.getByLabel("Password", { exact: true }).fill("short");
-  await main.getByRole("button", { name: "Create account" }).click();
-  await expect(page.locator("main [role=alert]")).toContainText("8 characters");
-  await main.getByLabel("Password", { exact: true }).fill("longenough1");
-  await main.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByTestId("account-notice")).toBeVisible();
+  // delivered through WhatsApp, not faked
+  const opened = await page.evaluate(() => (window as unknown as { __opened: string[] }).__opened);
+  expect(opened).toHaveLength(1);
+  expect(opened[0]).toContain("https://wa.me/917094295334?text=");
+  expect(decodeURIComponent(opened[0])).toContain("asha@example.com");
 });
 
 test("footer cookie settings opens the consent dialog", async ({ page }) => {
@@ -267,23 +212,6 @@ test("desktop hover: category cover zooms", async ({ page }) => {
   await page.waitForTimeout(1400);
   const t = await card.locator("img").evaluate((el) => getComputedStyle(el).transform);
   expect(t).not.toBe("none");
-});
-
-test("phones: account & cart live in the burger menu, not the top bar", async ({ page }) => {
-  test.skip((page.viewportSize()?.width ?? 1440) >= 768, "phones only");
-  await page.goto("/products/the-blue-blouse/");
-  await expect(page.getByTestId("cart-button")).toBeHidden();
-  await expect(page.locator("header").getByRole("link", { name: "Account" })).toBeHidden();
-  await page.getByTestId("add-to-cart").click();
-  await page.getByRole("button", { name: "Close cart" }).click();
-  await expect(page.getByTestId("menu-cart-badge")).toHaveText("1");
-  await page.getByTestId("menu-toggle").click();
-  await page.getByTestId("menu-cart").click();
-  await expect(page.getByTestId("cart-drawer")).toBeVisible();
-  await page.getByRole("button", { name: "Close cart" }).click();
-  await page.getByTestId("menu-toggle").click();
-  await page.getByTestId("menu-account").click();
-  await expect(page).toHaveURL(/\/account\/$/);
 });
 
 test("burger keeps pulsing while the menu is closed", async ({ page }) => {
@@ -308,4 +236,41 @@ test("collections: every image keeps its own aspect ratio (no cropping)", async 
   );
   expect(boxes.length).toBeGreaterThan(5);
   for (const b of boxes) expect(Math.abs(b.box - b.nat) / b.nat).toBeLessThan(0.03);
+});
+
+test("no template leftovers: no artist/painting/shop content, no Account or Cart", async ({ page }) => {
+  for (const path of ["/", "/collections/", "/about/", "/contact/", "/privacy/", "/terms/", "/build-your-package/"]) {
+    await page.goto(path);
+    const text = (await page.locator("body").innerText()).toLowerCase();
+    for (const bad of ["noa lindqvist", "painting", "placeholder", "[your city", "demo mode", "fictional", "artwork"]) expect(text, `${path} mentions "${bad}"`).not.toContain(bad);
+    await expect(page.getByTestId("cart-button")).toHaveCount(0);
+    await expect(page.locator("header").getByRole("link", { name: "Account" })).toHaveCount(0);
+  }
+  for (const gone of ["/cart/", "/account/", "/products/after-dinner/", "/press/", "/shipping-returns/"]) {
+    const r = await page.goto(gone);
+    expect(r?.status(), gone).toBe(404);
+  }
+});
+
+test("service areas are shown on the contact page and in the footer", async ({ page }) => {
+  await page.goto("/contact/");
+  await expect(page.getByTestId("service-areas")).toHaveText("Coimbatore · Tiruppur · Bangalore");
+  await expect(page.locator("footer")).toContainText("Serving Coimbatore, Tiruppur and Bangalore");
+});
+
+test("SEO: description, canonical, share preview, structured data, sitemap and robots", async ({ page, request }) => {
+  await page.goto("/about/");
+  expect(await page.locator('meta[name="description"]').getAttribute("content")).toContain("Balloon Connect");
+  expect(await page.locator('link[rel="canonical"]').getAttribute("href")).toMatch(/\/about\/$/);
+  expect(await page.locator('meta[property="og:image"]').getAttribute("content")).toContain("/brand/bcp-logo-512.png");
+  expect(await page.locator('meta[property="og:title"]').getAttribute("content")).toContain("Balloon Connect Photography");
+  const ld = JSON.parse((await page.locator('script[type="application/ld+json"]').first().textContent()) || "{}");
+  expect(ld["@type"]).toBe("LocalBusiness");
+  expect(ld.areaServed.map((a: { name: string }) => a.name)).toEqual(["Coimbatore", "Tiruppur", "Bangalore"]);
+  const sm = await (await request.get("/sitemap.xml")).text();
+  expect(sm).toContain("/collections/wedding/");
+  expect(sm).toContain("/build-your-package/");
+  expect(sm).not.toContain("/products/");
+  const rb = await (await request.get("/robots.txt")).text();
+  expect(rb).toContain("Sitemap:");
 });

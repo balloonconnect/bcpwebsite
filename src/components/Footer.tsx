@@ -6,7 +6,7 @@ import { footerLinks, site, telLink, waLink } from "@/data/catalog";
 import Social from "./Social";
 import { openCookieSettings } from "./CookieBanner";
 
-/** Announcement + utility links + social. Used at the bottom of every page and overlaid on the home artwall. */
+/** Announcement + utility links + social. Used at the bottom of every page and overlaid on the home photo wall. */
 export function FooterContent({ overlay = false }: { overlay?: boolean }) {
   return (
     <div className={`flex gap-6 md:flex-row md:items-end md:justify-between ${overlay ? "items-end justify-between" : "flex-col"}`}>
@@ -40,7 +40,7 @@ export default function Footer() {
         <a href={`mailto:${site.email}`} className="link-underline">{site.email}</a>
         <a href={site.instagram} target="_blank" rel="noreferrer" className="link-underline">{site.instagramHandle}</a>
       </address>
-      <p className="mt-4 text-[11px] text-mute">© {new Date().getFullYear()} {site.artist}. {site.placeholderNotice}</p>
+      <p className="mt-4 text-[11px] text-mute">© {new Date().getFullYear()} {site.artist}. Serving {site.serviceAreas.slice(0, -1).join(", ")} and {site.serviceAreas[site.serviceAreas.length - 1]}.</p>
     </footer>
   );
 }

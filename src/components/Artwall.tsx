@@ -12,7 +12,6 @@ const ROWS = 4;
 const COPIES_X = 2;
 const COPIES_Y = 2;
 
-/** Each painting contributes 3 tiles: cover, room mockup, detail crop. */
 /** Photos (no reels) imported from @balloon_connect_photography (see src/data/instagram.json). */
 function buildRows(): Tile[][] {
   // with 40+ photos each one appears once; with fewer they repeat so rows stay wider than the screen

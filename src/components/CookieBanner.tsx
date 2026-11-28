@@ -9,10 +9,7 @@ const EVENT = "open-cookie-settings";
 
 export const openCookieSettings = () => window.dispatchEvent(new Event(EVENT));
 
-/**
- * Minimal consent banner. Stores the choice locally only — no analytics are loaded in this demo.
- * Replace with your store's consent tool (e.g. Shopify Customer Privacy API) before launch.
- */
+/** Minimal consent banner. The choice is stored in this browser only; optional analytics (if configured) load only after "Accept". */
 export default function CookieBanner() {
   const [open, setOpen] = useState(false);
 
@@ -30,6 +27,7 @@ export default function CookieBanner() {
       localStorage.setItem(KEY, v);
     } catch {}
     setOpen(false);
+    window.dispatchEvent(new Event("bcp:consent"));
   };
 
   return (
@@ -47,7 +45,7 @@ export default function CookieBanner() {
         >
           <p className="font-display text-2xl">Cookies</p>
           <p className="mt-2 text-sm text-mute">
-            We use essential cookies to run the cart. With your permission we&apos;d also use analytics cookies. (Demo: no analytics are installed.)
+            This site stores a few things in your browser to work — your package draft, this choice and the offer pop-up. With your permission we may also use analytics to understand how the site is used.
           </p>
           <div className="mt-5 flex gap-3">
             <button onClick={() => choose("all")} className="btn-primary flex-1">Accept</button>

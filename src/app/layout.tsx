@@ -7,24 +7,64 @@ import "@fontsource/inter/400.css";
 import "@fontsource/inter/500.css";
 import "@fontsource/caveat/500.css";
 import "./globals.css";
-import { CartProvider } from "@/lib/cart";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
-import CartDrawer from "@/components/CartDrawer";
 import OfferPopup from "@/components/OfferPopup";
 import CookieBanner from "@/components/CookieBanner";
 import { MotionConfig } from "@/components/MotionConfig";
 import { PackageProvider } from "@/lib/package/store";
 import FloatingChat from "@/components/chat/FloatingChat";
+import Analytics from "@/components/Analytics";
+import { site } from "@/data/catalog";
+
+const TITLE = "Balloon Connect Photography — Wedding, Maternity & Baby Photographers in Coimbatore, Tiruppur & Bangalore";
+const DESCRIPTION =
+  "Balloon Connect Photography captures weddings, engagements, maternity, baby shower, newborn, kids and family celebrations in Coimbatore, Tiruppur and Bangalore. View our work, build a custom package and book on WhatsApp.";
 
 export const metadata: Metadata = {
-  title: { default: "Balloon Connect Photography", template: "%s — Balloon Connect Photography" },
-  description: "Demo art portfolio and shop for a fictional painter. All content is placeholder.",
+  metadataBase: new URL(site.url),
+  title: { default: TITLE, template: "%s — Balloon Connect Photography" },
+  description: DESCRIPTION,
+  applicationName: "Balloon Connect Photography",
+  alternates: { canonical: "./" },
+  keywords: [
+    "wedding photographer Coimbatore",
+    "maternity photoshoot Coimbatore",
+    "baby photoshoot Tiruppur",
+    "wedding photography Bangalore",
+    "candid photography",
+    "baby shower photography",
+    "photography packages",
+  ],
+  openGraph: {
+    type: "website",
+    siteName: "Balloon Connect Photography",
+    locale: "en_IN",
+    title: TITLE,
+    description: DESCRIPTION,
+    url: "/",
+    images: [{ url: "/brand/bcp-logo-512.png", width: 512, height: 512, alt: "Balloon Connect Photography" }],
+  },
+  twitter: { card: "summary", title: TITLE, description: DESCRIPTION, images: ["/brand/bcp-logo-512.png"] },
 };
 
 export const viewport: Viewport = { themeColor: "#FFFFFF", width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "LocalBusiness",
+    name: "Balloon Connect Photography",
+    description: DESCRIPTION,
+    url: site.url,
+    image: `${site.url}/brand/bcp-logo-512.png`,
+    logo: `${site.url}/brand/bcp-logo-512.png`,
+    telephone: site.phone,
+    email: site.email,
+    sameAs: [site.instagram],
+    areaServed: site.serviceAreas.map((name) => ({ "@type": "City", name })),
+    knowsAbout: ["Wedding photography", "Maternity photography", "Baby and kids photography", "Baby shower photography", "Wedding films", "Photo albums"],
+  };
   return (
     <html lang="en">
       <body
@@ -36,8 +76,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           } as React.CSSProperties
         }
       >
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
         <MotionConfig>
-          <CartProvider>
             <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[300] focus:bg-ink focus:px-4 focus:py-2 focus:text-paper">
               Skip to content
             </a>
@@ -45,12 +85,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <Header />
               <main id="main">{children}</main>
               <Footer />
-              <CartDrawer />
               <FloatingChat />
               <OfferPopup />
               <CookieBanner />
+              <Analytics />
             </PackageProvider>
-          </CartProvider>
         </MotionConfig>
       </body>
     </html>

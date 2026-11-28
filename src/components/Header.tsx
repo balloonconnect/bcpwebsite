@@ -7,20 +7,16 @@ import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import Navigation from "./Navigation";
 import MobileMenu from "./MobileMenu";
-import { useCart } from "@/lib/cart";
 import { site } from "@/data/catalog";
 import { EASE } from "./AnimationWrapper";
 
 export default function Header() {
-  const { count, setOpen } = useCart();
   const [menu, setMenu] = useState(false);
   const [solid, setSolid] = useState(false);
-  const [bump, setBump] = useState(false);
   const hint = true; // the burger keeps animating whenever the menu is closed, so visitors always see there is a menu
   const reduce = useReducedMotion();
   const path = usePathname();
   const onHome = path === "/";
-  const onProduct = path.startsWith("/products");
 
   useEffect(() => setMenu(false), [path]);
 
@@ -30,28 +26,15 @@ export default function Header() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, [path]);
-  useEffect(() => {
-    if (!count) return;
-    setBump(true);
-    const t = setTimeout(() => setBump(false), 400);
-    return () => clearTimeout(t);
-  }, [count]);
-
   const light = menu; // header sits on the burgundy menu → white text
 
   return (
     <>
       <header
         className={`fixed inset-x-0 top-0 z-50 transition-colors duration-500 ${light ? "text-paper" : "text-ink"} ${
-          solid && !onHome && !menu && !onProduct ? "bg-paper/95" : ""
+          solid && !onHome && !menu ? "bg-paper/95" : ""
         }`}
       >
-        {onProduct && !menu && (
-          <div
-            aria-hidden
-            className="absolute inset-x-0 -bottom-8 top-0 -z-10 bg-white/20 backdrop-blur-[10px] [mask-image:linear-gradient(#000_40%,transparent)]"
-          />
-        )}
         <div className="grid h-[var(--header-h)] grid-cols-[1fr_auto] items-center gap-x-8 px-[var(--gutter)] lg:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)]">
           <Link href="/" className="flex items-center gap-2.5 whitespace-nowrap font-display text-[clamp(1rem,0.9rem+0.45vw,1.35rem)] leading-none tracking-[-0.02em]" aria-label={`${site.artist} — home`}>
             <Image src="/brand/bcp-logo-96.png" alt="" width={44} height={44} priority className="h-9 w-9 shrink-0 sm:h-11 sm:w-11" />
@@ -62,25 +45,6 @@ export default function Header() {
           <Navigation />
 
           <div className="flex items-center justify-end gap-4 text-[12px] sm:gap-5 sm:text-[13px] lg:gap-7">
-            <Link href="/account/" className="hidden uppercase tracking-label transition-opacity hover:opacity-60 md:inline">
-              Account
-            </Link>
-            <button
-              onClick={() => setOpen(true)}
-              className="hidden items-center gap-2 uppercase tracking-label md:flex"
-              aria-label={`Open cart, ${count} item${count === 1 ? "" : "s"}`}
-              data-testid="cart-button"
-            >
-              Cart
-              <motion.span
-                animate={{ scale: bump ? 1.3 : 1 }}
-                transition={{ type: "spring", stiffness: 500, damping: 15 }}
-                className={`grid h-[18px] min-w-[18px] place-items-center rounded-full px-1 text-[10px] tracking-normal ${light ? "bg-paper text-accent" : "bg-ink text-paper"}`}
-                data-testid="cart-count"
-              >
-                {count}
-              </motion.span>
-            </button>
             <Link href="/contact/" className="btn-primary hidden !min-h-[40px] !px-5 lg:inline-flex">
               <span className="diamond diamond-pulse" />
               Contact me
@@ -94,11 +58,6 @@ export default function Header() {
               data-testid="menu-toggle"
             >
               {hint && !menu && !reduce && <span aria-hidden className="menu-hint-ring" data-testid="menu-hint" />}
-              {count > 0 && !menu && (
-                <span className="absolute -right-1.5 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-flame px-1 text-[9px] font-medium text-white md:hidden" aria-hidden data-testid="menu-cart-badge">
-                  {count}
-                </span>
-              )}
               {[-5, 0, 5].map((y, i) => (
                 <motion.span
                   key={i}

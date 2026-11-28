@@ -1,14 +1,26 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Loader2 } from "lucide-react";
+import { waLink } from "@/data/catalog";
 import { EASE } from "./AnimationWrapper";
 
 type Fields = { name: string; email: string; subject: string; message: string };
 type Errors = Partial<Record<keyof Fields, string>>;
 
-/** Set NEXT_PUBLIC_CONTACT_ENDPOINT (Formspree, Basin, your API…) to really send messages. */
+const SUBJECTS: Record<string, string> = {
+  wedding: "Wedding",
+  engagement: "Engagement / pre-wedding",
+  maternity: "Maternity",
+  baby: "Baby, newborn or kids",
+  celebration: "Baby shower, puberty or other function",
+  albums: "Albums, frames or films",
+  other: "Something else",
+};
+
+/** Optional: set NEXT_PUBLIC_CONTACT_ENDPOINT (Formspree, Basin, your API…) to also post messages to a form service.
+ *  Without it, the message is delivered to BCP through WhatsApp. */
 const ENDPOINT = process.env.NEXT_PUBLIC_CONTACT_ENDPOINT || "";
 
 export function validateContact(f: Fields): Errors {
@@ -24,12 +36,6 @@ export default function ContactForm() {
   const [f, setF] = useState<Fields>({ name: "", email: "", subject: "", message: "" });
   const [errors, setErrors] = useState<Errors>({});
   const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
-
-  // Prefill subject from ?subject= (e.g. "Enquire about similar work" on sold pieces)
-  useEffect(() => {
-    const s = new URLSearchParams(window.location.search).get("subject");
-    if (s) setF((p) => ({ ...p, subject: "artwork", message: `${s}\n\n` }));
-  }, []);
 
   const set = (k: keyof Fields) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     setF((p) => ({ ...p, [k]: e.target.value }));
@@ -50,7 +56,8 @@ export default function ContactForm() {
         const r = await fetch(ENDPOINT, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(f) });
         if (!r.ok) throw new Error();
       } else {
-        await new Promise((r) => setTimeout(r, 900)); // demo mode
+        const text = `Hi Balloon Connect Photography, I'd like to enquire about: ${SUBJECTS[f.subject] ?? f.subject}.\n\n${f.message.trim()}\n\nName: ${f.name.trim()}\nEmail: ${f.email.trim()}`;
+        window.open(waLink(text), "_blank", "noopener");
       }
       setState("sent");
     } catch {
@@ -75,7 +82,7 @@ export default function ContactForm() {
           <span className="grid h-12 w-12 place-items-center rounded-full bg-ink text-paper"><Check size={20} /></span>
           <p className="mt-6 font-display text-4xl">Thank you, {f.name.split(" ")[0]}.</p>
           <p className="mt-3 text-[15px] text-mute">
-            {ENDPOINT ? "Your message has been sent. You'll hear back soon." : "Demo mode: the form validated correctly, but no message was sent. Add a form endpoint to go live."}
+            {ENDPOINT ? "Your message has been sent. You'll hear back soon." : "WhatsApp is opening with your message — press send there and BCP will reply soon."}
           </p>
           <button onClick={() => { setF({ name: "", email: "", subject: "", message: "" }); setState("idle"); }} className="btn-ghost mt-8">
             Send another
@@ -99,10 +106,9 @@ export default function ContactForm() {
             <label htmlFor="cf-subject" className="label">Subject</label>
             <select id="cf-subject" className="field appearance-none" value={f.subject} onChange={set("subject")} aria-invalid={!!errors.subject} aria-describedby="cf-subject-err">
               <option value="">Choose…</option>
-              <option value="artwork">A specific artwork</option>
-              <option value="commission">Commission</option>
-              <option value="exhibition">Exhibition / press</option>
-              <option value="other">Something else</option>
+              {Object.entries(SUBJECTS).map(([v, l]) => (
+                <option key={v} value={v}>{l}</option>
+              ))}
             </select>
             <Err k="subject" />
           </div>
