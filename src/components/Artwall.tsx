@@ -1,12 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useReducedMotion } from "framer-motion";
-import { artworks, statusLabel, type Artwork } from "@/data/catalog";
-import PlaceholderArt from "./PlaceholderArt";
+import photos from "@/data/instagram.json";
 
-type Tile = { key: string; art: Artwork; view: number; ratio: number };
+type Photo = (typeof photos)[number];
+type Tile = { key: string; photo: Photo; ratio: number };
 
 const ROWS = 4;
 // Two copies per axis are enough for a seamless wrap (offset is kept in (-size, 0]).
@@ -14,41 +13,41 @@ const COPIES_X = 2;
 const COPIES_Y = 2;
 
 /** Each painting contributes 3 tiles: cover, room mockup, detail crop. */
+/** Photos (no reels) imported from @balloon_connect_photography. Each photo appears twice across
+ *  the rows so every row is wider than large screens and the wall wraps without gaps. */
 function buildRows(): Tile[][] {
-  const tiles: Tile[] = artworks.flatMap((a) => [
-    { key: `${a.slug}-0`, art: a, view: 0, ratio: Math.min(1, Math.max(0.75, a.ratio)) },
-    { key: `${a.slug}-3`, art: a, view: 3, ratio: 1 },
-    { key: `${a.slug}-1`, art: a, view: 1, ratio: 0.8 },
-  ]);
+  const tiles: Tile[] = [...photos, ...[...photos].reverse()].map((p, i) => ({ key: `${p.id}-${i}`, photo: p, ratio: Math.min(1, p.width / p.height) }));
   const rows: Tile[][] = Array.from({ length: ROWS }, () => []);
-  tiles.forEach((t, i) => rows[(i + Math.floor(i / (ROWS * 3))) % ROWS].push(t));
+  tiles.forEach((t, i) => rows[i % ROWS].push(t));
   return rows;
 }
 
 const mod = (n: number, m: number) => ((n % m) + m) % m;
 
 /** Static tile markup — memoised so panning never re-renders React. */
-const WallTile = memo(function WallTile({ t, h, primary, lite, blockClick }: { t: Tile; h: number; primary: boolean; lite: boolean; blockClick: () => boolean }) {
+/** Static photo tile — decorative background, intentionally not a link. Memoised so panning never re-renders React. */
+const WallTile = memo(function WallTile({ t, h, primary, lite }: { t: Tile; h: number; primary: boolean; lite: boolean }) {
   return (
-    <Link
-      href={`/products/${t.art.slug}/`}
-      draggable={false}
-      tabIndex={primary ? 0 : -1}
+    <div
       aria-hidden={primary ? undefined : true}
-      onClick={(e) => blockClick() && e.preventDefault()}
       className={`group relative shrink-0 overflow-hidden bg-bone ${lite ? "" : "transition-shadow duration-[800ms] ease-soft hover:shadow-[0_30px_60px_-30px_rgba(0,0,0,0.35)]"}`}
       style={{ width: Math.round(t.ratio * h), height: h }}
       data-testid={primary ? "wall-tile" : undefined}
     >
-      <div className={`h-full w-full ${lite ? "" : "transition-transform duration-[1200ms] ease-soft group-hover:scale-[1.04]"}`}>
-        <PlaceholderArt palette={t.art.palette} variant={t.art.variant} view={t.view} label={t.art.title} grain={false} />
-      </div>
-      {!lite && (
-        <span className="absolute bottom-3 left-3 translate-y-2 bg-paper px-3 py-1.5 text-[11px] uppercase tracking-label opacity-0 transition-all duration-500 ease-soft group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100">
-          {t.art.title} · {statusLabel(t.art.status)}
-        </span>
-      )}
-    </Link>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={t.photo.src}
+        alt={primary ? t.photo.alt : ""}
+        width={t.photo.width}
+        height={t.photo.height}
+        // eager: tiles enter view by transform (drag/wheel), which lazy-loading doesn't detect.
+        // Only 20 unique files (~1.6 MB) are requested — repeated tiles reuse the cached image.
+        loading="eager"
+        decoding="async"
+        draggable={false}
+        className={`h-full w-full object-cover ${lite ? "" : "transition-transform duration-[1200ms] ease-soft group-hover:scale-[1.04]"}`}
+      />
+    </div>
   );
 });
 
@@ -62,7 +61,6 @@ export default function Artwall() {
   const rowEls = useRef<(HTMLDivElement | null)[]>([]);
   const wall = useRef<HTMLElement>(null);
   const moved = useRef(false);
-  const blockClick = useRef(() => moved.current).current;
 
   useEffect(() => {
     const size = () => {
@@ -200,7 +198,7 @@ export default function Artwall() {
   return (
     <section
       ref={wall}
-      aria-label="Artwork wall — scroll or drag to explore"
+      aria-label="Photo wall from our Instagram — scroll or drag to explore"
       className="artwall fixed inset-0 touch-none select-none overflow-hidden bg-paper [&.is-dragging]:cursor-grabbing [&.is-dragging_a]:pointer-events-none"
       style={{ cursor: "grab", contain: "strict" }}
       data-testid="artwall"
@@ -219,7 +217,7 @@ export default function Artwall() {
               >
                 {Array.from({ length: COPIES_X }).flatMap((_, cx) =>
                   row.map((t) => (
-                    <WallTile key={`${cy}-${cx}-${t.key}`} t={t} h={h} lite={lite} primary={cy === 0 && cx === 0} blockClick={blockClick} />
+                    <WallTile key={`${cy}-${cx}-${t.key}`} t={t} h={h} lite={lite} primary={cy === 0 && cx === 0} />
                   ))
                 )}
               </div>

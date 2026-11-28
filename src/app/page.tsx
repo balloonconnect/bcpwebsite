@@ -16,12 +16,18 @@ export default function Home() {
           <h1 className="font-display max-w-[16ch] text-[clamp(2.4rem,1.1rem+5vw,5.25rem)] font-bold leading-[0.98] tracking-[-0.025em] text-ink">
             <Wordmark text={site.artist} />
           </h1>
-          <p className="mt-4 text-[12px] font-semibold uppercase tracking-wide text-ink sm:text-[13px]">{site.tagline}</p>
+          <p className="mt-4 text-[12px] font-semibold uppercase leading-relaxed tracking-wide text-ink sm:text-[13px]" data-testid="home-tagline">
+            {/* phones: "Photography by" / "Vignesh Kannan" on two lines */}
+            {site.tagline.replace(/\s+Vignesh Kannan$/, "")}
+            <br className="sm:hidden" />
+            <span className="hidden sm:inline"> </span>
+            {site.tagline.match(/Vignesh Kannan$/)?.[0]}
+          </p>
         </div>
       </div>
 
       {/* announcement, utility links and socials over the wall */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-[var(--gutter)] pb-6 [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 bg-gradient-to-t from-white via-white/90 to-transparent px-[var(--gutter)] pb-6 pt-20 [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
         <FooterContent overlay />
       </div>
     </>

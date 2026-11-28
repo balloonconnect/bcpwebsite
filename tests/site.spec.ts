@@ -58,7 +58,7 @@ test("mobile menu opens, marks the active page and closes", async ({ page }) => 
   await expect(menu).toHaveCount(0);
 });
 
-test("home artwall pans on wheel and tiles open artworks", async ({ page }) => {
+test("home photo wall pans on wheel; tiles are Instagram photos, not links", async ({ page }) => {
   await page.goto("/");
   const wall = page.getByTestId("artwall");
   await expect(page.getByTestId("wall-tile").first()).toBeAttached();
@@ -70,10 +70,10 @@ test("home artwall pans on wheel and tiles open artworks", async ({ page }) => {
   const after = await stage.evaluate((el) => el.style.transform);
   expect(after).not.toBe(before);
   await expect(page.getByTestId("announcement")).toBeVisible();
-  const tile = page.getByTestId("wall-tile").first();
-  const href = await tile.getAttribute("href");
-  await page.goto(href!); // tiles are links to product pages
-  await expect(page.locator("h1")).toBeVisible();
+  await expect(page.getByTestId("artwall").locator("a")).toHaveCount(0); // background only — no hyperlinks
+  const src = await page.getByTestId("wall-tile").first().locator("img").getAttribute("src");
+  expect(src).toMatch(/^\/instagram\/bcp-ig-.+\.webp$/);
+  await expect(page.getByTestId("home-tagline")).toContainText("Vignesh Kannan");
 });
 
 test("work page: collections, view all, cards → product → back", async ({ page }) => {
