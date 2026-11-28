@@ -1,6 +1,6 @@
 # Artist portfolio & art shop — demo build
 
-A gallery-style portfolio and storefront for a **fictional** painter, "Noa Lindqvist". Its structure, layout and interactions follow the reference analysed in [`DESIGN-SPEC.md`](./DESIGN-SPEC.md). Every name, painting, price and piece of copy is a placeholder. None of the reference artist's work, portrait, wordmark or writing is included.
+A gallery-style portfolio and storefront branded as **Balloon Connect Photography**. Its structure, layout and interactions follow the reference analysed in [`DESIGN-SPEC.md`](./DESIGN-SPEC.md). Every name, painting, price and piece of copy is a placeholder. None of the reference artist's work, portrait, wordmark or writing is included.
 
 Stack: Next.js 14 (App Router, static export) · TypeScript · Tailwind CSS · Framer Motion · Playwright. Fonts are self-hosted via `@fontsource`.
 

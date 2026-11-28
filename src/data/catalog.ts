@@ -30,7 +30,7 @@ export type Artwork = {
 export type Collection = { slug: string; number: string; title: string; description: string };
 
 export const site = {
-  artist: "Noa Lindqvist",
+  artist: "Balloon Connect Photography",
   tagline: "Paintings — [Your city, Country]",
   announcement: "The new collection, Small Hours, will be available from [month year].",
   email: "hello@example.com",

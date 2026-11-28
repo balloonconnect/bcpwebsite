@@ -13,7 +13,7 @@ import CookieBanner from "@/components/CookieBanner";
 import { MotionConfig } from "@/components/MotionConfig";
 
 export const metadata: Metadata = {
-  title: { default: "Noa Lindqvist — Colourful paintings & art prints", template: "%s — Noa Lindqvist" },
+  title: { default: "Balloon Connect Photography", template: "%s — Balloon Connect Photography" },
   description: "Demo art portfolio and shop for a fictional painter. All content is placeholder.",
 };
 

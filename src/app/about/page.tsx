@@ -24,7 +24,7 @@ export default function AboutPage() {
           <PlaceholderArt palette={portrait} variant={5} label="Artist portrait" />
         </ImageReveal>
         <Reveal delay={0.6} className="absolute -right-6 -top-7 rotate-[-6deg] sm:-right-20">
-          <p className="font-script text-[clamp(1.4rem,1.2rem+1vw,2rem)] text-flame">hi, I&apos;m {site.artist.split(" ")[0]}</p>
+          <p className="font-script text-[clamp(1.4rem,1.2rem+1vw,2rem)] text-flame">hi, we&apos;re BCP</p>
           <svg aria-hidden width="60" height="30" viewBox="0 0 60 30" className="-mt-1 ml-2 text-flame">
             <path d="M58 4 C40 6 20 12 6 26 M6 26 l2 -9 M6 26 l9 -2" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" />
           </svg>
@@ -37,7 +37,7 @@ export default function AboutPage() {
         <h1 className="display-xl mt-4 font-display"><SplitText text={site.artist} /></h1>
         <Reveal delay={0.15}>
           <p className="lead mt-8 font-display">
-            [Placeholder] I&apos;m {site.artist.split(" ")[0]}, a painter drawn to{" "}
+            [Placeholder] We&apos;re {site.artist}, drawn to{" "}
             <em className="text-blush">warm colours</em> and the quiet moments in between. Replace this sentence with the artist&apos;s own introduction.
           </p>
           <div className="mt-8 space-y-4 text-[15px] leading-relaxed text-mute">
