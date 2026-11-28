@@ -1,5 +1,6 @@
 "use client";
 
+import { OPEN_CHAT_EVENT } from "@/components/chat/ChatButton";
 import { AlertCircle, CheckCircle2, ClipboardCopy, Download, FileText, MessageCircle, Pencil, RotateCcw, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { LINE_GROUPS, eventName, formatDate, formatINR, formatTime, isEmptyPackage, toggleEventService, toggleExtra } from "@/lib/package/engine";
@@ -89,7 +90,7 @@ export function SummaryView() {
         <p className="mx-auto mt-2 max-w-[44ch] text-[15px] text-mute">Choose a package, build your own or let the assistant suggest one — it will appear here with a live price.</p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <button className="btn-primary" onClick={() => goBuilder(1)}>Build My Package</button>
-          <button className="btn-ghost" onClick={() => setView("assistant")}>Get AI Suggestions</button>
+          <button className="btn-ghost" onClick={() => window.dispatchEvent(new CustomEvent(OPEN_CHAT_EVENT, { detail: { plan: true } }))}>Get AI Suggestions</button>
         </div>
       </div>
     );

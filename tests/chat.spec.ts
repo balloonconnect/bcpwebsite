@@ -64,18 +64,17 @@ test("chat keeps its conversation across pages", async ({ page }) => {
   await expect(page.getByTestId("fc-bot").last()).toContainText("Tamil Nadu");
 });
 
-test("package requests are handed to the package planner with what the user said", async ({ page }) => {
+test("package requests are planned inside the chat with what the user said", async ({ page }) => {
   await page.goto("/about/");
   await trigger(page).click();
   await ask(page, `wedding on ${inDays(40)} 6 AM to 10 AM budget 40000`);
-  await page.getByTestId("fc-action").filter({ hasText: "Continue in package planner" }).click();
-  await expect(page).toHaveURL(/build-your-package\/#assistant/);
-  await expect(page.getByTestId("tab-assistant")).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByTestId("chat-user").first()).toContainText("budget 40000");
-  await expect(page.getByTestId("chat-bot").last()).toContainText("venue");
+  await page.getByTestId("fc-action").filter({ hasText: "Plan my package here" }).click();
+  await expect(page).toHaveURL(/\/about\//);
+  await expect(page.getByTestId("fc-user").first()).toContainText("budget 40000");
+  await expect(page.getByTestId("fc-bot").last()).toContainText("venue");
 });
 
-test("mobile menu: smaller text, one font style", async ({ page }) => {
+test("mobile menu: smaller text, one display (style) font", async ({ page }) => {
   test.skip(!compact(page), "burger only below 1024px");
   await page.goto("/");
   await page.getByTestId("menu-toggle").click();
@@ -90,16 +89,16 @@ test("mobile menu: smaller text, one font style", async ({ page }) => {
   );
   expect(styles.length).toBeGreaterThanOrEqual(5);
   for (const s of styles) {
-    expect(s.size).toBeLessThanOrEqual(26);
-    expect(s.size).toBeGreaterThanOrEqual(18);
-    expect(s.family).toContain("Inter");
+    expect(s.size).toBeLessThanOrEqual(31);
+    expect(s.size).toBeGreaterThanOrEqual(22);
+    expect(s.family).toContain("Playfair");
     expect(s.style).toBe("normal");
     expect(s.overflow).toBe(false);
   }
   expect(new Set(styles.map((s) => s.family)).size).toBe(1);
   // the bottom links share the same family
   const fam = await menu.locator("a[href^='tel']").evaluate((e) => getComputedStyle(e).fontFamily);
-  expect(fam).toContain("Inter");
+  expect(fam).toContain("Inter"); // contact links keep the body font
 });
 
 test("form is short: event needs date, times, venue; customer needs name, WhatsApp, city", async ({ page }) => {

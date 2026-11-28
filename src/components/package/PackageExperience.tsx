@@ -4,13 +4,11 @@ import Image from "next/image";
 import { useEffect, useRef } from "react";
 import { Reveal, SplitText } from "@/components/AnimationWrapper";
 import { VIEWS, usePackage, type View } from "@/lib/package/store";
-import { Assistant } from "./Assistant";
 import { Builder } from "./Builder";
-import { Compare } from "./Compare";
 import { PackagesSection, photoSrc } from "./PackagesSection";
 import { SectionHeading } from "./ui";
 import { SummaryView } from "./SummaryView";
-import { LiveSummaryBar, LiveSummaryPanel } from "./LiveSummary";
+import { OPEN_CHAT_EVENT } from "@/components/chat/ChatButton";
 
 const COLLAGE = [
   { id: "DWiBQFWkn5V", label: "Wedding", cls: "col-span-2 row-span-2" },
@@ -36,7 +34,7 @@ function Hero() {
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <button className="btn-primary" onClick={() => { setStep(1); setView("builder"); }} data-testid="hero-build">Build My Package</button>
-              <button className="btn-ghost" onClick={() => setView("assistant")} data-testid="hero-ai">Get AI Suggestions</button>
+              <button className="btn-ghost" onClick={() => window.dispatchEvent(new CustomEvent(OPEN_CHAT_EVENT, { detail: { plan: true } }))} data-testid="hero-ai">Get AI Suggestions</button>
             </div>
           </Reveal>
         </div>
@@ -105,18 +103,9 @@ function Panels() {
       {panel("packages", <PackagesSection />)}
       {panel("builder", <Builder />)}
       {panel(
-        "assistant",
-        <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="min-w-0 pb-28 lg:pb-0"><Assistant /></div>
-          <div className="hidden lg:block"><LiveSummaryPanel /></div>
-          <LiveSummaryBar />
-        </div>,
-      )}
-      {panel("compare", <Compare />)}
-      {panel(
         "summary",
         <div className="mx-auto max-w-[920px]">
-          <SectionHeading eyebrow="My package summary" title="Everything you've chosen">Your selections are saved on this device while you browse.</SectionHeading>
+          <SectionHeading eyebrow="My booking" title="Everything you've chosen">Your selections are saved on this device while you browse.</SectionHeading>
           <SummaryView />
         </div>,
       )}

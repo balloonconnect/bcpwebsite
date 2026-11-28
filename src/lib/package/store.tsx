@@ -6,13 +6,11 @@ import { emptyRequirements, type Requirements } from "./parse";
 import type { Recommendation, RecItem } from "./recommend";
 import { emptyState, type PackageState } from "./types";
 
-export type View = "packages" | "builder" | "assistant" | "compare" | "summary";
+export type View = "packages" | "builder" | "summary";
 export const VIEWS: { id: View; label: string }[] = [
-  { id: "packages", label: "Explore 11 Smart Packages" },
-  { id: "builder", label: "Create Custom Package" },
-  { id: "assistant", label: "AI Package Assistant" },
-  { id: "compare", label: "Compare Packages" },
-  { id: "summary", label: "My Package Summary" },
+  { id: "packages", label: "Packages" },
+  { id: "builder", label: "Build Your Package" },
+  { id: "summary", label: "My Booking" },
 ];
 
 export interface ChatMessage {
@@ -47,8 +45,6 @@ interface Ctx {
   step: number;
   setStep: (n: number) => void;
   maxStep: number;
-  compare: string[];
-  toggleCompare: (id: string) => void;
   assistant: AssistantState;
   setAssistant: (fn: (a: AssistantState) => AssistantState) => void;
   ready: boolean;
@@ -62,7 +58,6 @@ export function PackageProvider({ children }: { children: React.ReactNode }) {
   const [view, setViewRaw] = useState<View>("packages");
   const [step, setStepRaw] = useState(1);
   const [maxStep, setMax] = useState(1);
-  const [compare, setCompare] = useState<string[]>([]);
   const [assistant, setAssistantRaw] = useState<AssistantState>(initialAssistant);
   const [ready, setReady] = useState(false);
   const first = useRef(true);
@@ -127,13 +122,11 @@ export function PackageProvider({ children }: { children: React.ReactNode }) {
       step,
       setStep,
       maxStep,
-      compare,
-      toggleCompare: (id) => setCompare((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length >= 3 ? c : [...c, id])),
       assistant,
       setAssistant: (fn) => setAssistantRaw((a) => fn(a)),
       ready,
     }),
-    [state, view, setView, step, setStep, maxStep, compare, assistant, ready],
+    [state, view, setView, step, setStep, maxStep, assistant, ready],
   );
   return <C.Provider value={value}>{children}</C.Provider>;
 }

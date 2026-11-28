@@ -12,7 +12,7 @@ export interface ChatAction {
   label: string;
   href?: string;
   external?: boolean;
-  /** Hand the user's text to the package planner. */
+  /** Start the package planner inside the chat with the user's last message. */
   plan?: boolean;
 }
 export interface Reply {
@@ -27,7 +27,8 @@ export const STARTER_CHIPS = ["Wedding packages", "Baby packages", "How do I boo
 export const PHONES = ["70942 95307", "70942 95334"];
 const waHref = `https://wa.me/${site.whatsapp}`;
 const WA: ChatAction = { label: "Chat on WhatsApp", href: waHref, external: true };
-const BUILD: ChatAction = { label: "Build my package", href: "/build-your-package/#builder" };
+const BUILD: ChatAction = { label: "Plan my package", plan: true };
+const BOOK: ChatAction = { label: "Open booking page", href: "/build-your-package/#builder" };
 const PACKAGES: ChatAction = { label: "See all packages", href: "/build-your-package/#packages" };
 
 const priced = () => catalogue.packages.filter((p) => p.startingPrice !== null);
@@ -64,8 +65,8 @@ export function answer(input: string, today = new Date()): Reply {
   // Planning a custom package → hand over to the package planner
   if (wantsPlanning(input, today)) {
     return {
-      text: "Happy to help with that. I'll pass your details to the package planner, which builds an estimate only from BCP's rate card and keeps everything editable.",
-      actions: [{ label: "Continue in package planner", href: "/build-your-package/#assistant", plan: true }, BUILD],
+      text: "Happy to help. I can plan a package right here from your details — the estimate uses only BCP's rate card and stays editable on the booking page.",
+      actions: [{ label: "Plan my package here", plan: true }, BOOK],
     };
   }
 

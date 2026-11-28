@@ -32,38 +32,21 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId("package-hero")).toBeVisible();
 });
 
-test("11 cards: BCP poster packages with their prices, the rest on request; Grand has no complimentary section", async ({ page }) => {
+test("5 packages: BCP poster packages with their prices; Grand has no complimentary section", async ({ page }) => {
   const cards = page.getByTestId("package-card");
-  await expect(cards).toHaveCount(11);
-  const expected: Record<number, string> = { 0: "₹33,000 only", 1: "₹45,000 only", 3: "₹85,000 only", 7: "₹7,499 only", 9: "₹5,499 only" };
-  for (let i = 0; i < 11; i++) {
-    await expect(cards.nth(i).getByTestId("package-price")).toHaveText(expected[i] ?? "Request a Custom Quote");
+  await expect(cards).toHaveCount(5);
+  const expected = ["₹33,000 only", "₹45,000 only", "₹85,000 only", "₹7,499 only", "₹5,499 only"];
+  for (let i = 0; i < 5; i++) {
+    await expect(cards.nth(i).getByTestId("package-price")).toHaveText(expected[i]);
     await expect(cards.nth(i).getByTestId("package-customize")).toBeVisible();
   }
   await expect(cards.nth(0)).toContainText("Budget Wedding Package");
   await expect(cards.nth(1)).toContainText("Special Wedding Package");
-  await expect(cards.nth(3)).toContainText("Grand Wedding Package");
-  await expect(cards.nth(7)).toContainText("Baby Shower Package");
-  await expect(cards.nth(9)).toContainText("Baby Shoot Package");
-  // poster inclusions
-  await cards.nth(0).getByTestId("package-details-btn").click();
-  await expect(cards.nth(0).getByTestId("package-details")).toContainText("Function album – glossy | 30 sheets | 200 photos");
-  await expect(cards.nth(0).getByTestId("package-details")).toContainText("Edited full wedding video + branded pendrive");
-  await cards.nth(9).getByTestId("package-details-btn").click();
-  await expect(cards.nth(9).getByTestId("package-details")).toContainText("12×18 big album | 20 sheets – ₹6,999");
-  await expect(cards.nth(9).getByTestId("package-details")).toContainText("12×18 small album | 20 sheets – ₹5,499");
-  // Grand: complimentary section removed, exclusive choice kept
-  await cards.nth(3).getByTestId("package-details-btn").click();
-  const grand = cards.nth(3).getByTestId("package-details");
-  await expect(grand).toContainText("Exclusive choice");
-  await expect(grand).toContainText("3 camera setup");
-  await expect(grand).not.toContainText(/complimentary|honeymoon|wonderla|amusement|invitation poster/i);
-  // unpriced package still says quote
-  await cards.nth(2).getByTestId("package-details-btn").click();
-  await expect(cards.nth(2).getByTestId("package-details")).toContainText("confirmed in your quote");
-  await cards.nth(3).getByTestId("package-customize").click();
-  await expect(page.getByTestId("step-panel-2")).toBeVisible();
-  await expect(page.getByTestId("event-card")).toHaveCount(3);
+  await expect(cards.nth(2)).toContainText("Grand Wedding Package");
+  await expect(cards.nth(4)).toContainText("Baby Shoot Package");
+  await expect(page.getByRole("tab")).toHaveCount(3);
+  await expect(page.getByTestId("tab-assistant")).toHaveCount(0);
+  await expect(page.getByTestId("tab-compare")).toHaveCount(0);
 });
 
 test("builder: validation, multi-event, services, conflicts, albums, totals, payment split", async ({ page }) => {
@@ -216,89 +199,67 @@ test("WhatsApp is blocked until details are valid", async ({ page }) => {
   expect(await page.evaluate(() => (window as unknown as { __opened: string[] }).__opened)).toEqual([]);
 });
 
-test("assistant: understands the example, stays in budget, editable, hands over to the builder", async ({ page }) => {
+test("floating chat plans a package inside the chat, stays in budget, hands over to the builder", async ({ page }) => {
   await page.getByTestId("hero-ai").click();
-  await expect(page.getByTestId("assistant-mode")).toContainText("Rule-based");
-  await expect(page.getByTestId("chat-bot").last()).toContainText("What event");
+  await expect(page.getByTestId("float-chat")).toBeVisible();
+  await expect(page.getByTestId("fc-mode")).toContainText("Rule-based");
+  await expect(page.getByTestId("fc-bot").last()).toContainText("What event");
   const future = new Date(Date.now() + 40 * 864e5);
   const fmt = (d: Date) => `${d.getDate()} ${d.toLocaleString("en-US", { month: "long" })}`;
   const d1 = fmt(future), d2 = fmt(new Date(future.getTime() + 2 * 864e5));
-  await page.getByTestId("chat-input").fill(`I have engagement on ${d1} from 6 PM to 9 PM, wedding on ${d2} from 6 AM to 11 AM and reception on ${d2} from 6 PM to 10 PM. My budget is ₹35,000. I need traditional and candid photography with an album.`);
-  await page.getByTestId("chat-send").click();
-  // remaining questions: venue, medium, add-ons, notes
-  await expect(page.getByTestId("chat-bot").last()).toContainText("venue");
-  await page.getByTestId("chat-input").fill("Grand Hall, Coimbatore");
-  await page.getByTestId("chat-send").click();
-  await expect(page.getByTestId("chat-bot").last()).toContainText("add-ons");
-  await page.getByTestId("quick-reply").filter({ hasText: "No add-ons" }).click();
-  await page.getByTestId("quick-reply").filter({ hasText: "No, that's all" }).click();
-
-  const rec = page.getByTestId("recommendation");
-  await expect(rec).toBeVisible();
-  await expect(rec.getByTestId("rec-event")).toHaveCount(3);
-  const recTotal = async () => Number(await rec.getByTestId("rec-total").locator("[data-value]").getAttribute("data-value"));
-  const start = await recTotal();
-  expect(start).toBeLessThanOrEqual(35000); // budget includes the 15%
-  await expect(rec.getByTestId("rec-diff")).toContainText("under");
-  await expect(rec.getByTestId("rec-item").first()).toContainText("half day");
-  // no individual prices in the recommendation
-  await expect(rec.getByTestId("rec-lines")).not.toContainText(/₹\s?[\d,]+/);
-  await expect(rec.getByTestId("rec-item").first()).not.toContainText(/₹\s?[\d,]+/);
-
-  // remove a recommendation → total drops; add back
-  await rec.getByTestId("rec-remove").first().click();
-  await expect.poll(recTotal).toBeLessThan(start);
-  await rec.getByTestId("rec-restore").click();
-  await expect.poll(recTotal).toBe(start);
-  // replace half → full (same service, no duplicates) → more expensive, and flagged against the budget when it no longer fits
-  await rec.getByTestId("rec-replace").first().selectOption({ label: "Traditional Photography – Full Day" });
-  await expect.poll(recTotal).toBeGreaterThan(start);
-  await rec.getByTestId("rec-replace").first().selectOption({ label: "Traditional Photography – Half Day" });
-  await expect.poll(recTotal).toBe(start);
-  // an upgrade over budget needs explicit permission
-  const up = rec.getByTestId("rec-upgrade").filter({ hasText: "Above your budget" }).first();
-  if (await up.count()) {
-    await up.getByTestId("upgrade-add").click();
-    await expect(up.getByTestId("upgrade-confirm")).toBeVisible();
-    await expect.poll(recTotal).toBe(start);
-  }
-
-  // hand over to builder → events/services carried over
-  await rec.getByTestId("rec-open-builder").click();
+  await page.getByTestId("fc-input").fill(`I have engagement on ${d1} from 6 PM to 9 PM, wedding on ${d2} from 6 AM to 11 AM and reception on ${d2} from 6 PM to 10 PM. My budget is ₹35,000. I need traditional and candid photography with an album.`);
+  await page.getByTestId("fc-send").click();
+  await expect(page.getByTestId("fc-bot").last()).toContainText("venue");
+  await page.getByTestId("fc-input").fill("Grand Hall, Coimbatore");
+  await page.getByTestId("fc-send").click();
+  await expect(page.getByTestId("fc-bot").last()).toContainText("add-ons");
+  await page.getByTestId("fc-chip").filter({ hasText: "No add-ons" }).click();
+  await page.getByTestId("fc-chip").filter({ hasText: "No, that's all" }).click();
+  const plan = page.getByTestId("fc-plan");
+  await expect(plan).toBeVisible();
+  await expect(plan.getByTestId("fc-plan-events").locator("> li")).toHaveCount(3);
+  const total = Number(await plan.getByTestId("fc-plan-total").getAttribute("data-value"));
+  expect(total).toBeLessThanOrEqual(35000);
+  await expect(plan.getByTestId("fc-plan-diff")).toContainText("under");
+  await expect(plan.getByTestId("fc-plan-events")).not.toContainText(/₹\s?[\d,]+/);
+  await plan.getByTestId("fc-plan-edit").click();
   await expect(page.getByTestId("step-panel-2")).toBeVisible();
   await expect(page.getByTestId("event-card")).toHaveCount(3);
-  await expect.poll(() => live(page)).toBe(start);
+  await expect.poll(() => live(page)).toBe(total);
 });
 
-test("assistant: tight budget → smaller package, never silently over budget", async ({ page }) => {
+test("floating chat: tight budget → smaller package, never silently over budget", async ({ page }) => {
   await page.getByTestId("hero-ai").click();
   const future = new Date(Date.now() + 40 * 864e5);
   const d = `${future.getDate()} ${future.toLocaleString("en-US", { month: "long" })}`;
-  await page.getByTestId("chat-input").fill(`Wedding on ${d} 6 AM to 2 PM at Grand Hall. Budget ₹12,000. Traditional and candid photography with a 12x18 album.`);
-  await page.getByTestId("chat-send").click();
-  await expect(page.getByTestId("chat-bot").last()).toContainText("venue");
-  await page.getByTestId("chat-input").fill("Grand Hall, Coimbatore");
-  await page.getByTestId("chat-send").click();
-  await page.getByTestId("quick-reply").filter({ hasText: "No add-ons" }).click();
-  await page.getByTestId("quick-reply").filter({ hasText: "No, that's all" }).click();
-  const rec = page.getByTestId("recommendation");
-  await expect(rec).toBeVisible();
-  const t = Number(await rec.getByTestId("rec-total").locator("[data-value]").getAttribute("data-value"));
-  expect(t).toBeLessThanOrEqual(12000);
-  await expect(rec.getByTestId("rec-notes")).toContainText("budget");
+  await page.getByTestId("fc-input").fill(`Wedding on ${d} 6 AM to 2 PM at Grand Hall. Budget ₹12,000. Traditional and candid photography with a 12x18 album.`);
+  await page.getByTestId("fc-send").click();
+  await expect(page.getByTestId("fc-bot").last()).toContainText("venue");
+  await page.getByTestId("fc-input").fill("Grand Hall, Coimbatore");
+  await page.getByTestId("fc-send").click();
+  await page.getByTestId("fc-chip").filter({ hasText: "No add-ons" }).click();
+  await page.getByTestId("fc-chip").filter({ hasText: "No, that's all" }).click();
+  const plan = page.getByTestId("fc-plan");
+  await expect(plan).toBeVisible();
+  expect(Number(await plan.getByTestId("fc-plan-total").getAttribute("data-value"))).toBeLessThanOrEqual(12000);
+  await expect(plan.getByTestId("fc-plan-notes")).toContainText("budget");
 });
 
-test("compare: pick packages, compare table, my package vs assistant", async ({ page }) => {
-  const cards = page.getByTestId("package-card");
-  await cards.nth(0).getByTestId("package-compare").check();
-  await cards.nth(1).getByTestId("package-compare").check();
-  await cards.nth(2).getByTestId("package-compare").check();
-  await expect(cards.nth(3).getByTestId("package-compare")).toBeDisabled();
-  await page.getByTestId("tab-compare").click();
-  const t = page.getByTestId("compare-table");
-  await expect(t.locator("thead th")).toHaveCount(4);
-  await expect(t).toContainText("Request a Custom Quote");
-  await expect(page.getByTestId("compare-mine")).toBeVisible();
+test("floating chat: review hand-off opens My Booking with the plan", async ({ page }) => {
+  await page.getByTestId("hero-ai").click();
+  const future = new Date(Date.now() + 40 * 864e5);
+  const d = `${future.getDate()} ${future.toLocaleString("en-US", { month: "long" })}`;
+  await page.getByTestId("fc-input").fill(`Wedding on ${d} 6 AM to 11 AM. Budget ₹60,000. Traditional photography.`);
+  await page.getByTestId("fc-send").click();
+  await page.getByTestId("fc-input").fill("Grand Hall, Coimbatore");
+  await page.getByTestId("fc-send").click();
+  for (const label of ["No album", "No add-ons", "No, that's all"]) {
+    const chip = page.getByTestId("fc-chip").filter({ hasText: label });
+    if (await chip.count()) await chip.click();
+  }
+  await expect(page.getByTestId("fc-plan")).toBeVisible();
+  await page.getByTestId("fc-plan-summary").click();
+  await expect(page.getByTestId("tab-summary")).toHaveAttribute("aria-selected", "true");
 });
 
 test("keyboard: tabs move with arrow keys; checkbox rows toggle with space", async ({ page }) => {

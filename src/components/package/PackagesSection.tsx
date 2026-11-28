@@ -15,9 +15,8 @@ export const photoSrc = (id: string) => `/portfolio/bcp-ig-${id}.webp`;
 export const priceLabel = (p: PackageConcept) => (p.startingPrice === null ? "Request a Custom Quote" : `${formatINR(p.startingPrice)} only`);
 
 function PackageCard({ pkg, index }: { pkg: PackageConcept; index: number }) {
-  const { state, update, setView, setStep, compare, toggleCompare } = usePackage();
+  const { state, update, setView, setStep } = usePackage();
   const [open, setOpen] = useState(false);
-  const inCompare = compare.includes(pkg.id);
 
   const customize = () => {
     update((s) => {
@@ -81,10 +80,6 @@ function PackageCard({ pkg, index }: { pkg: PackageConcept; index: number }) {
             </button>
             <button onClick={customize} className="btn-primary !min-h-[44px] !px-4" data-testid="package-customize">Customize Package</button>
           </div>
-          <label className="mt-4 flex cursor-pointer items-center gap-2 text-[12px] uppercase tracking-label text-mute">
-            <input type="checkbox" checked={inCompare} onChange={() => toggleCompare(pkg.id)} disabled={!inCompare && compare.length >= 3} className="h-4 w-4 accent-[#F55A3A]" data-testid="package-compare" />
-            Compare {compare.length >= 3 && !inCompare ? "(max 3)" : ""}
-          </label>
         </div>
       </article>
     </Reveal>
@@ -94,8 +89,8 @@ function PackageCard({ pkg, index }: { pkg: PackageConcept; index: number }) {
 export function PackagesSection() {
   return (
     <section aria-labelledby="packages-h" data-testid="packages-section">
-      <SectionHeading eyebrow="11 smart packages" title="Start from a concept, then make it yours">
-        Each concept is a starting point — nothing is fixed. Prices are shown where BCP has published them; otherwise you&apos;ll receive a custom quote.
+      <SectionHeading eyebrow="Our packages" title="Pick a package, then make it yours">
+        Each package is a starting point — customize it to match your event. Need something different? Build your own, or ask the chat assistant.
       </SectionHeading>
       <h2 id="packages-h" className="sr-only">Packages</h2>
       <div className="grid grid-cols-1 items-start gap-6 sm:grid-cols-2 lg:grid-cols-3">

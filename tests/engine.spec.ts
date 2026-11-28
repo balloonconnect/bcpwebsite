@@ -28,10 +28,10 @@ test("rate card prices match BCP's published rates", () => {
   expect([p("alb-combo"), p("alb-a4"), p("alb-a3")]).toEqual([3000, 3499, 4999]);
   expect([p("frame-12x8"), p("frame-12x10"), p("frame-12x18"), p("calendar"), p("pendrive"), p("pendrive-premium"), p("outdoor")]).toEqual([600, 650, 600, 500, 1000, 1500, 5000]);
   expect(catalogue.services.filter((x) => x.group === "digital").every((x) => x.price === null)).toBe(true);
-  expect(catalogue.packages).toHaveLength(11);
+  expect(catalogue.packages).toHaveLength(5);
   const price = (id: string) => catalogue.packages.find((x) => x.id === id)?.startingPrice;
   expect([price("wedding-essential"), price("wedding-signature"), price("wedding-grand"), price("baby-shower-memories"), price("baby-kids-memories")]).toEqual([33000, 45000, 85000, 7499, 5499]);
-  expect(catalogue.packages.filter((x) => x.startingPrice === null)).toHaveLength(6);
+  expect(catalogue.packages.every((x) => x.startingPrice !== null)).toBe(true);
   expect(catalogue.rules.markupPercent).toBe(15);
   // Grand Wedding Package: complimentary-gifts section removed
   const grand = JSON.stringify(catalogue.packages.find((x) => x.id === "wedding-grand")).toLowerCase();
