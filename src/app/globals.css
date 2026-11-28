@@ -62,18 +62,6 @@
   .btn-primary:hover .diamond {
     @apply bg-paper;
   }
-  .btn-light {
-    @apply inline-flex min-h-[48px] items-center justify-center gap-2.5 rounded-[4px] border border-paper/70 px-7 text-[13px] uppercase tracking-label text-paper transition-colors duration-300 hover:bg-paper hover:text-ink;
-  }
-  .card {
-    @apply rounded-[6px] border border-line bg-paper;
-  }
-  .section {
-    @apply px-[var(--gutter)] py-[clamp(4rem,3rem+5vw,8rem)];
-  }
-  .wrap {
-    @apply mx-auto max-w-[1440px];
-  }
   .link-underline {
     @apply bg-[linear-gradient(currentColor,currentColor)] bg-[length:0%_1px] bg-left-bottom bg-no-repeat pb-0.5 transition-[background-size] duration-500 ease-soft hover:bg-[length:100%_1px];
   }
@@ -123,22 +111,6 @@
   }
 }
 
-/* ── Admin UI ── */
-@layer components {
-  .adm-input {
-    @apply w-full rounded-md border border-line bg-white px-3 py-2 text-sm text-ink outline-none transition-colors focus:border-ink disabled:bg-bone/50 disabled:text-mute;
-  }
-  .adm-btn {
-    @apply inline-flex items-center gap-1.5 rounded-md border border-line bg-white px-3 py-2 text-sm transition-colors hover:border-ink disabled:pointer-events-none disabled:opacity-50;
-  }
-  .adm-btn-dark {
-    @apply border-ink bg-ink text-white hover:bg-accent hover:border-accent;
-  }
-  .adm-icon {
-    @apply inline-grid h-8 w-8 place-items-center rounded-md text-mute transition-colors hover:bg-bone hover:text-ink disabled:opacity-30;
-  }
-}
-
 @keyframes diamond-pulse {
   0% {
     transform: scale(1);
@@ -151,6 +123,44 @@
   }
 }
 
+/* Artwall edge treatment: stacked blur layers masked toward the edges + white vignette */
+.edge-blur {
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(var(--b));
+  -webkit-backdrop-filter: blur(var(--b));
+  -webkit-mask-image: linear-gradient(to right, #000 0, transparent var(--w), transparent calc(100% - var(--w)), #000 100%),
+    linear-gradient(to bottom, #000 0, transparent var(--h), transparent calc(100% - var(--h)), #000 100%);
+  mask-image: linear-gradient(to right, #000 0, transparent var(--w), transparent calc(100% - var(--w)), #000 100%),
+    linear-gradient(to bottom, #000 0, transparent var(--h), transparent calc(100% - var(--h)), #000 100%);
+}
+.edge-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(75% 70% at 50% 50%, rgba(255, 255, 255, 0) 55%, rgba(255, 255, 255, 0.28) 85%, rgba(255, 255, 255, 0.5));
+}
+
+/* Phones: no backdrop-filter (too costly while the wall moves) — a static white fade instead */
+.edge-vignette-lite {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0) 14%, rgba(255, 255, 255, 0) 70%, rgba(255, 255, 255, 0.92)),
+    radial-gradient(75% 70% at 50% 50%, rgba(255, 255, 255, 0) 50%, rgba(255, 255, 255, 0.4) 82%, rgba(255, 255, 255, 0.7));
+}
+
+/* Wordmark letter drop-in */
+.logo-letter {
+  display: inline-block;
+  transform: translateY(0.6em) rotate(10deg);
+  opacity: 0;
+}
+.is-revealed .logo-letter {
+  transform: none;
+  opacity: 1;
+  transition: transform 1.2s var(--ease), opacity 0.6s var(--ease);
+  transition-delay: calc(0.15s + var(--i) * 45ms);
+}
 
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -159,5 +169,9 @@
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+  }
+  .logo-letter {
+    transform: none;
+    opacity: 1;
   }
 }

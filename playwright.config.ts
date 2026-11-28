@@ -23,7 +23,7 @@ export default defineConfig({
     use: { viewport: { width: v.width, height: v.height }, hasTouch: v.width < 800 },
   })),
   webServer: {
-    command: "npx next build && npx next start -p 4173 -H 127.0.0.1",
+    command: "npx next build && python3 -m http.server 4173 --bind 127.0.0.1 --directory out",
     url: "http://127.0.0.1:4173",
     reuseExistingServer: true,
     timeout: 180_000,
