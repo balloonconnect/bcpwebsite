@@ -10,7 +10,11 @@ export default function CategoryCard({ category }: { category: PortfolioCategory
   const unit = category.layout === "gallery" ? (count === 1 ? "photo" : "photos") : count === 1 ? "video" : "videos";
   return (
     <Link href={`/collections/${category.slug}/`} className="group block" data-testid="category-card">
-      <div className="relative aspect-[4/5] overflow-hidden rounded-[4px] bg-bone">
+      <div
+        className="relative overflow-hidden rounded-[4px] bg-bone"
+        style={{ aspectRatio: cover?.width && cover?.height ? `${cover.width} / ${cover.height}` : "4 / 5" }}
+        data-testid="category-cover"
+      >
         {cover ? (
           <Image
             src={cover.thumbnail}

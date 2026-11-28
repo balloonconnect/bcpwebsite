@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { EASE } from "@/components/AnimationWrapper";
 import { usePackage } from "@/lib/package/store";
 import { validateCustomer, validateEvent, type Errors } from "@/lib/package/validate";
@@ -23,6 +23,7 @@ const STEPS = [
 
 export function Builder() {
   const { state, step, setStep, maxStep } = usePackage();
+  const navRef = useRef<HTMLElement>(null);
   const [evErrors, setEvErrors] = useState<Record<string, Errors>>({});
   const [custErrors, setCustErrors] = useState<Errors>({});
   const [msg, setMsg] = useState("");
@@ -54,17 +55,20 @@ export function Builder() {
       }
     }
     setStep(Math.min(8, step + 1));
-    window.scrollTo({ top: 0 });
+    toSteps();
   };
+  /** Keep the user at the builder (progress bar just under the sticky bars) instead of jumping to the page top. */
+  const toSteps = () => requestAnimationFrame(() => navRef.current?.scrollIntoView({ block: "start", behavior: "auto" }));
   const back = () => {
     setMsg("");
     setStep(Math.max(1, step - 1));
-    window.scrollTo({ top: 0 });
+    toSteps();
   };
   const goto = (n: number) => {
     if (n <= maxStep) {
       setMsg("");
       setStep(n);
+      toSteps();
     }
   };
 
@@ -75,7 +79,7 @@ export function Builder() {
     <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div className="min-w-0 pb-28 lg:pb-0">
         {/* progress */}
-        <nav aria-label="Package builder progress" className="mb-8">
+        <nav ref={navRef} aria-label="Package builder progress" className="mb-8 scroll-mt-[calc(var(--header-h)+4.5rem)]">
           <p className="text-[13px] uppercase tracking-label text-mute lg:hidden" data-testid="step-label">Step {effective} of 8 — {STEPS[effective - 1].title}</p>
           <div className="mt-2 h-1 overflow-hidden rounded-full bg-ink/10 lg:hidden" role="progressbar" aria-valuemin={1} aria-valuemax={8} aria-valuenow={effective}>
             <motion.div className="h-full bg-flame" animate={{ width: `${(effective / 8) * 100}%` }} transition={{ duration: 0.5, ease: EASE }} />

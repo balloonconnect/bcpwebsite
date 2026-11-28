@@ -297,3 +297,15 @@ test("burger keeps pulsing while the menu is closed", async ({ page }) => {
   await page.reload();
   await expect(page.getByTestId("menu-hint")).toBeVisible();
 });
+
+test("collections: every image keeps its own aspect ratio (no cropping)", async ({ page }) => {
+  await page.goto("/collections/");
+  await expect(page.getByTestId("category-card").first()).toBeVisible();
+  const boxes = await page.locator("[data-testid=category-cover] img, [data-testid=hero-strip] img").evaluateAll((els) =>
+    (els as HTMLImageElement[])
+      .filter((i) => i.complete && i.naturalWidth)
+      .map((i) => ({ box: i.getBoundingClientRect().width / i.getBoundingClientRect().height, nat: i.naturalWidth / i.naturalHeight })),
+  );
+  expect(boxes.length).toBeGreaterThan(5);
+  for (const b of boxes) expect(Math.abs(b.box - b.nat) / b.nat).toBeLessThan(0.03);
+});

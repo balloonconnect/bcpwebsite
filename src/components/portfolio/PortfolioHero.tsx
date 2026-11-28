@@ -27,13 +27,17 @@ export default function PortfolioHero() {
         </Reveal>
       </div>
 
-      {/* Editorial strip — 5 real photographs, collapses to 3 on phones */}
-      <div className="mt-[var(--gutter)] grid h-[clamp(260px,46vw,620px)] grid-cols-3 gap-2 sm:gap-3 md:grid-cols-[1.25fr_1fr_1.4fr_1fr_1.1fr]">
+      {/* Editorial strip — 5 real photographs at their own aspect ratio (nothing cropped); 3 on phones */}
+      <div className="mt-[var(--gutter)] flex items-start gap-2 sm:gap-3" data-testid="hero-strip">
         {[a, b, c, d, e].map((p, i) =>
           p ? (
-            <Reveal key={p.id} delay={0.1 * i} y={40} className={`relative overflow-hidden rounded-[4px] bg-bone ${i > 2 ? "hidden md:block" : ""} ${i % 2 ? "md:mt-10" : "md:mb-10"}`}>
-              <Image src={p.image} alt={p.alt} fill priority={i < 3} sizes="(min-width:768px) 22vw, 33vw" className="object-cover" />
-            </Reveal>
+            <div key={p.id} className={`min-w-0 ${i > 2 ? "hidden md:block" : ""}`} style={{ flex: `${(p.width ?? 4) / (p.height ?? 5)} 1 0` }}>
+              <div className="relative w-full" style={{ aspectRatio: `${p.width ?? 4} / ${p.height ?? 5}` }}>
+                <Reveal delay={0.1 * i} y={40} className="absolute inset-0 overflow-hidden rounded-[4px] bg-bone">
+                  <Image src={p.image} alt={p.alt} fill priority={i < 3} sizes="(min-width:768px) 22vw, 33vw" className="object-cover" />
+                </Reveal>
+              </div>
+            </div>
           ) : null,
         )}
       </div>

@@ -294,3 +294,17 @@ test("mobile bottom bar / desktop panel show live totals and the 15/55/30 split"
     await expect(page.getByTestId("bar-count")).toHaveText("2");
   }
 });
+
+test("Continue keeps the user at the builder: the step bar stays in view, page does not jump to the top", async ({ page }) => {
+  await page.getByTestId("hero-build").click();
+  await page.getByTestId("event-maternity").click();
+  const bar = page.getByRole("navigation", { name: "Package builder progress" });
+  await bar.scrollIntoViewIfNeeded();
+  await page.getByTestId("step-next").click();
+  await expect(page.getByTestId("step-panel-2")).toBeVisible();
+  const y = await page.evaluate(() => window.scrollY);
+  expect(y).toBeGreaterThan(200);
+  const top = await bar.evaluate((e) => e.getBoundingClientRect().top);
+  expect(top).toBeGreaterThanOrEqual(0);
+  expect(top).toBeLessThan(260);
+});
