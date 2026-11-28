@@ -1,30 +1,83 @@
+import Image from "next/image";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { site } from "@/data/catalog";
-import PlaceholderArt from "@/components/PlaceholderArt";
+import { site, telLink, waLink } from "@/data/catalog";
 import { ImageReveal, Reveal, SplitText } from "@/components/AnimationWrapper";
 
-export const metadata: Metadata = { title: "About" };
+export const metadata: Metadata = {
+  title: "About",
+  description:
+    "Meet Vignesh, founder of Balloon Connect Photography — weddings, maternity, newborn, kids and family celebrations across Coimbatore, Tiruppur, Pollachi, Erode, Palani and Bangalore.",
+};
 
-// [Placeholder] Replace every string below with the artist's own words.
-const TIMELINE = [
-  { n: "01", title: "Then", text: "[Placeholder] Where it started — early drawings, first materials, the people who encouraged it." },
-  { n: "02", title: "Next", text: "[Placeholder] The turning points: study, moves, jobs, the moment painting became the main thing." },
-  { n: "03", title: "Now", text: "[Placeholder] What the studio looks like today, the current collection and what's coming next." },
+const EXPERIENCE = [
+  "Wedding & Reception Photography",
+  "Candid Photography & Cinematography",
+  "Engagement & Pre-Wedding Shoots",
+  "Maternity & Baby Shower Photography",
+  "Newborn & Kids Photography",
+  "Birthday & Family Celebrations",
+  "Puberty & Tonsure Functions",
+  "Glamour & Model Portfolio Photography",
 ];
 
-const portrait: [string, string, string, string] = ["#EDE7E1", "#B9AEA6", "#6F6560", "#2A2624"];
+const JOURNEY = [
+  {
+    n: "01",
+    title: "The Beginning",
+    sub: "Where it all started",
+    text: [
+      "Balloon Connect Photography began with a passion for creativity, photography and storytelling. I wanted to create more than just photographs — to capture genuine emotions, beautiful details and unforgettable moments that families could revisit for generations.",
+      "Starting with photography assignments around Coimbatore, I gradually developed BCP into a service covering different celebrations and life events. Every booking, every client and every photoshoot has been an important part of this journey.",
+    ],
+  },
+  {
+    n: "02",
+    title: "Growing Through Experience",
+    sub: "Every moment matters",
+    text: [
+      "Over the years, I've had the opportunity to work across different photography categories, understand client expectations and continuously improve my creative approach.",
+      "I believe that the best photographs come from understanding people, building trust and capturing moments naturally.",
+    ],
+    list: EXPERIENCE,
+  },
+  {
+    n: "03",
+    title: "Today & Beyond",
+    sub: "The BCP vision",
+    text: [
+      "Today, Balloon Connect Photography continues to grow, serving clients across Coimbatore, Tiruppur, Pollachi, Erode, Palani and Bangalore. Our focus is to deliver beautiful photography, thoughtfully edited images, quality albums and cinematic memories.",
+      "As we grow, we're expanding our creative possibilities through indoor photoshoots, maternity concepts, kids photography and personalised photography experiences — building BCP into a trusted brand that families can confidently choose for every important milestone.",
+    ],
+  },
+];
+
+const DIFFERENT = [
+  ["Emotion First", "We focus on genuine expressions, natural moments and real emotions rather than just poses."],
+  ["Creative Perspective", "Our creative background helps us approach every photograph with attention to composition, colour and visual storytelling."],
+  ["Personal Attention", "Every client and celebration is different. We take time to understand your expectations and photography requirements."],
+  ["Memories That Last", "From digital photographs to beautifully designed albums and cinematic films, we create memories you can revisit for years."],
+];
+
+const CITIES = ["Coimbatore", "Tiruppur", "Pollachi", "Erode", "Palani", "Bangalore"];
 
 export default function AboutPage() {
   return (
     <div className="px-[var(--gutter)] pt-[calc(var(--header-h)+2.5rem)]">
-      {/* Portrait + handwritten note */}
+      {/* Founder portrait + handwritten note */}
       <div className="relative mx-auto w-[min(72vw,340px)]">
-        <ImageReveal className="aspect-[4/5] rounded-[4px] bg-bone grayscale">
-          <PlaceholderArt palette={portrait} variant={5} label="Artist portrait" />
+        <ImageReveal className="relative aspect-[637/800] overflow-hidden rounded-[4px] bg-bone">
+          <Image
+            src="/about/vignesh-founder.webp"
+            alt="Vignesh, founder of Balloon Connect Photography, holding a camera"
+            width={637}
+            height={800}
+            priority
+            className="h-full w-full object-cover"
+          />
         </ImageReveal>
         <Reveal delay={0.6} className="absolute -right-6 -top-7 rotate-[-6deg] sm:-right-20">
-          <p className="font-script text-[clamp(1.4rem,1.2rem+1vw,2rem)] text-flame">hi, we&apos;re BCP</p>
+          <p className="font-script text-[clamp(1.4rem,1.2rem+1vw,2rem)] text-flame">hi, I&apos;m Vignesh</p>
           <svg aria-hidden width="60" height="30" viewBox="0 0 60 30" className="-mt-1 ml-2 text-flame">
             <path d="M58 4 C40 6 20 12 6 26 M6 26 l2 -9 M6 26 l9 -2" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" />
           </svg>
@@ -33,49 +86,104 @@ export default function AboutPage() {
 
       {/* Intro */}
       <section className="mx-auto mt-16 max-w-[780px]">
-        <Reveal><p className="eyebrow">About me</p></Reveal>
-        <h1 className="display-xl mt-4 font-display"><SplitText text={site.artist} /></h1>
+        <Reveal><p className="eyebrow">About {site.artist}</p></Reveal>
+        <h1 className="display-l mt-4 font-display"><SplitText text="Every Picture Has a Story. We Make It Last Forever." /></h1>
         <Reveal delay={0.15}>
           <p className="lead mt-8 font-display">
-            [Placeholder] We&apos;re {site.artist}, drawn to{" "}
-            <em className="text-blush">warm colours</em> and the quiet moments in between. Replace this sentence with the artist&apos;s own introduction.
+            Hello! I&apos;m Vignesh, the founder of <em className="text-blush">Balloon Connect Photography</em> (BCP).
           </p>
           <div className="mt-8 space-y-4 text-[15px] leading-relaxed text-mute">
-            <p>[Placeholder] What the work is about — subjects, themes, the questions behind it. Only include details the artist has confirmed.</p>
-            <p>[Placeholder] Materials and process — how a painting is made, from the first sketch to the final layer.</p>
-            <p>[Placeholder] Places and influences that matter to the work.</p>
+            <p>I&apos;m a creative professional and passionate photographer who believes that every photograph should tell a story, preserve an emotion and bring back a beautiful memory.</p>
+            <p>What started as a photography passion has grown into Balloon Connect Photography — a photography service dedicated to capturing life&apos;s most meaningful celebrations.</p>
+            <p>
+              For the past three years, I&apos;ve been building BCP with one simple belief:{" "}
+              <strong className="font-medium text-ink">photography isn&apos;t just about taking pictures; it&apos;s about preserving moments that can never happen again.</strong>
+            </p>
+            <p>From weddings and engagements to maternity, newborn and family celebrations, every assignment gives us an opportunity to create something meaningful.</p>
           </div>
         </Reveal>
       </section>
 
-      {/* Numbered timeline */}
-      <section className="mx-auto mt-24 max-w-[1100px]" aria-label="Story">
+      {/* My journey — numbered */}
+      <section className="mx-auto mt-24 max-w-[1100px]" aria-labelledby="journey-h">
+        <Reveal><p id="journey-h" className="eyebrow mb-6">My journey</p></Reveal>
         <ol className="grid gap-px overflow-hidden rounded-[4px] bg-line md:grid-cols-3">
-          {TIMELINE.map((t, i) => (
+          {JOURNEY.map((t, i) => (
             <Reveal as="li" key={t.n} delay={i * 0.08} className="bg-paper p-6 md:p-8">
               <span className="text-[13px] tracking-label text-flame">{t.n}</span>
-              <h2 className="mt-3 font-display text-[clamp(1.75rem,1.4rem+1.5vw,2.75rem)]">{t.title}</h2>
-              <p className="mt-4 text-[15px] leading-relaxed text-mute">{t.text}</p>
+              <h2 className="mt-3 font-display text-[clamp(1.6rem,1.3rem+1.2vw,2.4rem)] leading-tight">{t.title}</h2>
+              <p className="mt-1 text-[12px] uppercase tracking-label text-mute">{t.sub}</p>
+              <div className="mt-4 space-y-3 text-[15px] leading-relaxed text-mute">
+                {t.text.map((p, k) => <p key={k}>{p}</p>)}
+              </div>
+              {t.list && (
+                <ul className="mt-4 space-y-1.5 text-[14px]">
+                  {t.list.map((x) => (
+                    <li key={x} className="flex gap-2.5"><span className="diamond mt-[0.5em]" />{x}</li>
+                  ))}
+                </ul>
+              )}
             </Reveal>
           ))}
         </ol>
       </section>
 
-      {/* Pull quote */}
-      <section className="mx-auto mt-28 max-w-[900px] text-center">
-        <blockquote>
+      {/* What makes BCP different */}
+      <section className="mx-auto mt-28 max-w-[1100px]" aria-labelledby="diff-h">
+        <h2 id="diff-h" className="display-m font-display"><SplitText text="What makes BCP different?" /></h2>
+        <div className="mt-10 grid gap-8 sm:grid-cols-2">
+          {DIFFERENT.map(([t, d], i) => (
+            <Reveal key={t} delay={i * 0.06} className="border-t border-line pt-5">
+              <h3 className="font-display text-2xl">{t}</h3>
+              <p className="mt-2 text-[15px] leading-relaxed text-mute">{d}</p>
+            </Reveal>
+          ))}
+        </div>
+      </section>
+
+      {/* Founder's note */}
+      <section className="mx-auto mt-28 max-w-[900px] text-center" aria-label="A little note from the founder">
+        <Reveal><p className="eyebrow">A little note from the founder</p></Reveal>
+        <blockquote className="mt-6">
           <p className="display-m font-display italic">
-            <SplitText text="“[Placeholder] A short line in the artist's own words.”" />
+            <SplitText text="“Some of life's most beautiful moments happen in just a few seconds.”" />
           </p>
-          <Reveal delay={0.3}><footer className="eyebrow mt-6">— {site.artist}</footer></Reveal>
+          <Reveal delay={0.2}>
+            <div className="mx-auto mt-8 max-w-[62ch] space-y-4 text-[15px] leading-relaxed text-mute">
+              <p>A smile, a tear, a glance or a hug — these little moments become priceless memories. At Balloon Connect Photography, my goal is simple: to capture those moments with creativity, care and honesty.</p>
+              <p>Thank you for trusting BCP to become a part of your beautiful stories. Every booking, every smile and every recommendation motivates us to grow.</p>
+            </div>
+            <footer className="mt-6 text-[13px] uppercase tracking-label">— Vignesh, Founder, {site.artist}</footer>
+          </Reveal>
         </blockquote>
       </section>
 
-      {/* CTAs */}
-      <Reveal className="mt-20 flex flex-wrap justify-center gap-4">
-        <Link href="/collections/" className="btn-primary !min-h-[52px] !px-9"><span className="diamond diamond-pulse" /> See the work</Link>
-        <a href={site.instagram} target="_blank" rel="noreferrer" className="btn-ghost !min-h-[52px] !px-9">Follow on Instagram</a>
-      </Reveal>
+      {/* Let's create memories together */}
+      <section className="mx-auto mt-28 max-w-[1100px] rounded-[6px] bg-bone px-6 py-12 text-center md:px-12 md:py-16" aria-labelledby="cta-h">
+        <h2 id="cta-h" className="display-m font-display"><SplitText text="Let's Create Memories Together" /></h2>
+        <Reveal delay={0.15}>
+          <p className="mx-auto mt-4 max-w-[56ch] text-[15px] leading-relaxed text-mute">
+            Your wedding, your baby&apos;s first moments, your family celebration or your personal milestone — every story deserves to be remembered. Let&apos;s make your moments unforgettable.
+          </p>
+          <p className="mt-6 font-display text-xl italic">Preview. Smile. Refer.</p>
+          <ul className="mt-6 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[12px] uppercase tracking-label text-mute" aria-label="Locations we serve">
+            {CITIES.map((c, i) => <li key={c}>{i > 0 && <span aria-hidden className="mr-4">·</span>}{c}</li>)}
+          </ul>
+          <div className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-2 text-[15px]">
+            <a href={telLink} className="link-underline">{site.phone}</a>
+            <a href={`mailto:${site.email}`} className="link-underline">{site.email}</a>
+            <a href={site.instagram} target="_blank" rel="noreferrer" className="link-underline">{site.instagramHandle}</a>
+          </div>
+          <div className="mt-10 flex flex-wrap justify-center gap-4">
+            <a href={waLink("Hi Vignesh, I'd like to book a photoshoot with Balloon Connect Photography.")} target="_blank" rel="noreferrer" className="btn-primary !min-h-[52px] !px-9">
+              <span className="diamond diamond-pulse" /> Chat on WhatsApp
+            </a>
+            <Link href="/collections/" className="btn-ghost !min-h-[52px] !px-9">See the work</Link>
+            <a href={site.instagram} target="_blank" rel="noreferrer" className="btn-ghost !min-h-[52px] !px-9">Follow on Instagram</a>
+          </div>
+          <p className="mt-10 text-[12px] uppercase tracking-wide text-ink">Let&apos;s connect. Let&apos;s capture. Let&apos;s create memories.</p>
+        </Reveal>
+      </section>
     </div>
   );
 }
