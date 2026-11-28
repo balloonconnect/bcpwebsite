@@ -32,7 +32,7 @@ export type Collection = { slug: string; number: string; title: string; descript
 export const site = {
   artist: "Balloon Connect Photography",
   tagline: "Photography by Vignesh Kannan",
-  announcement: "The new collection, Small Hours, will be available from [month year].",
+  announcement: "Weddings · Maternity · Baby · Celebrations — book your photoshoot on WhatsApp.",
   // Contact details (shown across the site)
   phone: "+91 70942 95334",
   whatsapp: "917094295334",

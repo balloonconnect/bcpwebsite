@@ -1,7 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
 
 const pages = [
-  "/", "/collections/", "/collections/small-hours/", "/products/after-dinner/", "/products/the-blue-blouse/",
+  "/", "/collections/", "/collections/wedding/", "/collections/engagement-pre-wedding/", "/collections/maternity/",
+  "/collections/baby-shower/", "/collections/newborn-baby/", "/collections/family-celebrations/", "/collections/albums-prints/",
+  "/collections/films/", "/collections/glamour-model/", "/products/after-dinner/", "/products/the-blue-blouse/",
   "/about/", "/contact/", "/account/", "/cart/", "/press/", "/shipping-returns/", "/privacy/", "/terms/",
 ];
 const compact = (p: Page) => (p.viewportSize()?.width ?? 1440) < 1024; // burger below 1024px
@@ -76,16 +78,98 @@ test("home photo wall pans on wheel; tiles are Instagram photos, not links", asy
   await expect(page.getByTestId("home-tagline")).toContainText("Vignesh Kannan");
 });
 
-test("work page: collections, view all, cards → product → back", async ({ page }) => {
+test("portfolio: hero, 9 categories, no artwork content, CTA", async ({ page }) => {
   await page.goto("/collections/");
-  await expect(page.getByTestId("collection-row")).toHaveCount(2);
-  await page.getByTestId("view-all").first().click();
-  await expect(page).toHaveURL(/\/collections\/small-hours\/$/);
-  await expect(page.getByTestId("artwork-card")).toHaveCount(6);
-  await page.getByTestId("artwork-card").first().click();
-  await expect(page).toHaveURL(/\/products\//);
-  await page.getByTestId("back-to-collection").click();
-  await expect(page).toHaveURL(/\/collections\/small-hours\/$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("OUR WORK");
+  await expect(page.getByTestId("portfolio-hero")).toContainText("Stories captured. Memories preserved.");
+  await expect(page.getByTestId("category-card")).toHaveCount(9);
+  const body = await page.locator("main").innerText();
+  expect(body).not.toMatch(/painting|€|sold|available from/i);
+  await page.getByTestId("explore-collections").click();
+  await expect(page.getByTestId("category-grid")).toBeInViewport();
+  const cta = page.getByTestId("portfolio-cta");
+  await expect(cta).toContainText("YOUR STORY DESERVES TO BE CAPTURED.");
+  await expect(page.getByTestId("cta-whatsapp")).toHaveAttribute("href", /wa\.me\/917094295334/);
+  await expect(page.getByTestId("cta-instagram")).toContainText("@balloon_connect_photography");
+  await expect(page.getByTestId("cta-contact")).toHaveAttribute("href", "/contact/");
+});
+
+test("every category opens its own gallery and links back", async ({ page }) => {
+  await page.goto("/collections/");
+  const n = await page.getByTestId("category-card").count();
+  for (let i = 0; i < n; i++) {
+    await page.goto("/collections/");
+    const card = page.getByTestId("category-card").nth(i);
+    const title = (await card.locator("h2").innerText()).trim();
+    await card.click();
+    await expect(page.getByTestId("category-title")).toHaveText(title);
+    await expect(page.getByTestId("next-collection")).toBeVisible();
+  }
+  await page.getByTestId("back-to-work").click();
+  await expect(page).toHaveURL(/\/collections\/$/);
+});
+
+test("gallery: filters, lightbox open / next / prev / keys / close", async ({ page }) => {
+  await page.goto("/collections/wedding/");
+  const items = page.getByTestId("gallery-item");
+  const total = await items.count();
+  expect(total).toBeGreaterThan(10);
+  await page.getByTestId("filter").filter({ hasText: "Wedding Reception" }).click();
+  await expect(items).toHaveCount(2);
+  await page.getByTestId("filter").filter({ hasText: /^All/ }).click();
+  await expect(items).toHaveCount(total);
+  await items.first().click();
+  const box = page.getByTestId("lightbox");
+  await expect(box).toBeVisible();
+  await expect(page.getByTestId("lightbox-counter")).toContainText(`1 / ${total}`);
+  await page.getByTestId("lightbox-next").click();
+  await expect(page.getByTestId("lightbox-counter")).toContainText(`2 / ${total}`);
+  await page.getByTestId("lightbox-prev").click();
+  await expect(page.getByTestId("lightbox-counter")).toContainText(`1 / ${total}`);
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByTestId("lightbox-counter")).toContainText(`${total} / ${total}`);
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("lightbox-counter")).toContainText(`1 / ${total}`);
+  const loaded = await page.getByTestId("lightbox-image").last().evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0);
+  expect(loaded).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(box).toHaveCount(0);
+  await items.nth(1).click();
+  await page.getByTestId("lightbox-close").click();
+  await expect(box).toHaveCount(0);
+});
+
+test("gallery: swipe changes photo on touch screens", async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 1440) >= 768, "phones only");
+  await page.goto("/collections/wedding/");
+  await page.getByTestId("gallery-item").first().click();
+  const box = page.getByTestId("lightbox");
+  await box.dispatchEvent("touchstart", { touches: [{ identifier: 0, clientX: 300, clientY: 400 }] });
+  await box.dispatchEvent("touchend", { changedTouches: [{ identifier: 0, clientX: 80, clientY: 405 }] });
+  await expect(page.getByTestId("lightbox-counter")).toContainText("2 /");
+});
+
+test("empty subcategories show labelled placeholder slots", async ({ page }) => {
+  await page.goto("/collections/family-celebrations/");
+  await expect(page.getByTestId("placeholder-slot").first()).toContainText("Photos coming soon");
+});
+
+test("films: separate collections, play overlay, embed without autoplay", async ({ page }) => {
+  await page.goto("/collections/films/");
+  for (const h of ["Wedding Cinematic Films", "Wedding Highlights", "Teaser Videos", "Event Films"])
+    await expect(page.getByRole("heading", { name: h, level: 2 })).toBeVisible();
+  await page.getByTestId("video-card").first().click();
+  const frame = page.getByTestId("video-iframe");
+  await expect(frame).toHaveAttribute("src", /instagram\.com\/reel\/[\w-]+\/embed\/$/);
+  expect(await frame.getAttribute("allow")).not.toContain("autoplay");
+  await page.getByTestId("video-close").click();
+  await expect(page.getByTestId("video-player")).toHaveCount(0);
+});
+
+test("albums: shelves per product type", async ({ page }) => {
+  await page.goto("/collections/albums-prints/");
+  await expect(page.getByTestId("album-shelf")).toHaveCount(6);
+  await expect(page.getByTestId("video-card").first()).toBeVisible();
 });
 
 test("cart: add originals, subtotal, drawer, remove, empty state, checkout not faked", async ({ page }) => {
@@ -173,15 +257,15 @@ test("footer cookie settings opens the consent dialog", async ({ page }) => {
   await expect(page.getByTestId("cookie-banner")).toHaveCount(0);
 });
 
-test("desktop hover: card image zooms", async ({ page }) => {
+test("desktop hover: category cover zooms", async ({ page }) => {
   test.skip(compact(page), "hover only on desktop");
-  await page.goto("/collections/small-hours/");
-  const card = page.getByTestId("artwork-card").first();
+  await page.goto("/collections/");
+  const card = page.getByTestId("category-card").first();
   await card.scrollIntoViewIfNeeded();
   await page.waitForTimeout(1200);
   await card.hover();
   await page.waitForTimeout(1400);
-  const t = await card.locator(".group-hover\\:scale-\\[1\\.04\\]").evaluate((el) => getComputedStyle(el).transform);
+  const t = await card.locator("img").evaluate((el) => getComputedStyle(el).transform);
   expect(t).not.toBe("none");
 });
 

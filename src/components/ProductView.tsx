@@ -150,7 +150,7 @@ export default function ProductView({ artwork: a, collection: c }: { artwork: Ar
       <div className="mx-auto mt-14 max-w-[760px] px-[var(--gutter)] md:px-0">
         <nav aria-label="Breadcrumb" className="eyebrow">
           <Link href="/collections/" className="link-underline">Work</Link> /{" "}
-          <Link href={`/collections/${c.slug}/`} className="link-underline" data-testid="back-to-collection">{c.title}</Link>
+          <Link href="/collections/" className="link-underline" data-testid="back-to-collection">{c.title}</Link>
         </nav>
         <h1 className="display-l mt-4 font-display">{a.title}</h1>
         <div className="mt-6 space-y-4 text-[15px] leading-relaxed">
