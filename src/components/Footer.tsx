@@ -40,7 +40,7 @@ export default function Footer() {
         <a href={`mailto:${site.email}`} className="link-underline">{site.email}</a>
         <a href={site.instagram} target="_blank" rel="noreferrer" className="link-underline">{site.instagramHandle}</a>
       </address>
-      <p className="mt-4 text-[11px] text-mute">© {new Date().getFullYear()} {site.artist}. Serving {site.serviceAreas.slice(0, -1).join(", ")} and {site.serviceAreas[site.serviceAreas.length - 1]}.</p>
+      <p className="mt-4 text-[11px] text-mute">© {new Date().getFullYear()} {site.artist}. Serving {site.serviceText}.</p>
     </footer>
   );
 }

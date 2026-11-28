@@ -4,7 +4,7 @@ import PackageExperience from "@/components/package/PackageExperience";
 export const metadata: Metadata = {
   title: "Build Your Package",
   description:
-    "Build a custom photography package with Balloon Connect Photography — choose events, photography, videography, albums and add-ons, see a live estimate and send it to BCP on WhatsApp.",
+    "Browse Balloon Connect Photography packages, or chat with our assistant to build a custom package, get an instant quotation and book on WhatsApp.",
 };
 
 export default function BuildYourPackagePage() {

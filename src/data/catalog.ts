@@ -11,7 +11,9 @@ export const site = {
   instagram: "https://www.instagram.com/balloon_connect_photography/",
   instagramHandle: "@balloon_connect_photography",
   /** Cities BCP shoots in. */
-  serviceAreas: ["Coimbatore", "Tiruppur", "Bangalore"],
+  serviceAreas: ["All over Tamil Nadu", "Bangalore"],
+  /** Same, as a sentence fragment. */
+  serviceText: "all over Tamil Nadu and Bangalore",
   /** Public address of the site; used for SEO (canonical, sitemap, share previews). Change when a custom domain is added. */
   url: "https://bcpwebsite-two.vercel.app",
 };

@@ -6,7 +6,7 @@ import { Reveal, SplitText } from "@/components/AnimationWrapper";
 
 export const metadata: Metadata = {
   title: "Contact",
-  description: "Contact Balloon Connect Photography on WhatsApp, phone or email to book a wedding, maternity, baby or celebration shoot in Coimbatore, Tiruppur or Bangalore.",
+  description: "Contact Balloon Connect Photography on WhatsApp, phone or email to book a wedding, maternity, baby or celebration shoot anywhere in Tamil Nadu or in Bangalore.",
 };
 
 export default function ContactPage() {

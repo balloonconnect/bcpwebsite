@@ -17,9 +17,9 @@ import FloatingChat from "@/components/chat/FloatingChat";
 import Analytics from "@/components/Analytics";
 import { site } from "@/data/catalog";
 
-const TITLE = "Balloon Connect Photography — Wedding, Maternity & Baby Photographers in Coimbatore, Tiruppur & Bangalore";
+const TITLE = "Balloon Connect Photography — Wedding, Maternity & Baby Photographers All Over Tamil Nadu & Bangalore";
 const DESCRIPTION =
-  "Balloon Connect Photography captures weddings, engagements, maternity, baby shower, newborn, kids and family celebrations in Coimbatore, Tiruppur and Bangalore. View our work, build a custom package and book on WhatsApp.";
+  "Balloon Connect Photography captures weddings, engagements, maternity, baby shower, newborn, kids and family celebrations all over Tamil Nadu and Bangalore. View our work, build a custom package and book on WhatsApp.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),
@@ -31,6 +31,7 @@ export const metadata: Metadata = {
     "wedding photographer Coimbatore",
     "maternity photoshoot Coimbatore",
     "baby photoshoot Tiruppur",
+    "wedding photographer Tamil Nadu",
     "wedding photography Bangalore",
     "candid photography",
     "baby shower photography",
@@ -62,7 +63,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     telephone: site.phone,
     email: site.email,
     sameAs: [site.instagram],
-    areaServed: site.serviceAreas.map((name) => ({ "@type": "City", name })),
+    areaServed: [{ "@type": "State", name: "Tamil Nadu" }, { "@type": "City", name: "Bangalore" }],
     knowsAbout: ["Wedding photography", "Maternity photography", "Baby and kids photography", "Baby shower photography", "Wedding films", "Photo albums"],
   };
   return (

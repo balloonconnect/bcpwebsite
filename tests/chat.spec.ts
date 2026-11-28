@@ -6,7 +6,15 @@ const inDays = (n: number) => {
   return `${d.getDate()} ${d.toLocaleString("en-US", { month: "long" })}`;
 };
 const trigger = (p: Page) => p.getByTestId(new URL(p.url()).pathname === "/" ? "chat-social" : "chat-fab");
+const gateIfNeeded = async (p: Page) => {
+  if (await p.getByTestId("fc-contact").count()) {
+    await p.getByTestId("fc-contact-name").fill("Asha Rao");
+    await p.getByTestId("fc-contact-mobile").fill("9876543210");
+    await p.getByTestId("fc-contact-submit").click();
+  }
+};
 const ask = async (p: Page, q: string) => {
+  await gateIfNeeded(p);
   await p.getByTestId("fc-input").fill(q);
   await p.getByTestId("fc-send").click();
 };
@@ -101,16 +109,6 @@ test("mobile menu: smaller text, one display (style) font", async ({ page }) => 
   expect(fam).toContain("Inter"); // contact links keep the body font
 });
 
-test("form is short: event needs date, times, venue; customer needs name, WhatsApp, city", async ({ page }) => {
-  await page.goto("/build-your-package/#builder");
-  await page.getByTestId("event-wedding").click();
-  await page.getByTestId("step-next").click();
-  const card = page.getByTestId("event-card").first();
-  await expect(card.locator("input, textarea, select")).toHaveCount(5); // date, start, end, venue&city, optional note
-  await expect(page.getByTestId("ev-location")).toHaveCount(0);
-  await expect(page.getByTestId("ev-indoor")).toHaveCount(0);
-});
-
 test("chat icon: round AI sparkle, fixed size, under WhatsApp & Instagram on home, never cut off", async ({ page }) => {
   await page.goto("/");
   const wa = page.locator("a[aria-label^='WhatsApp']").last();
@@ -142,12 +140,8 @@ test("chat icon: round AI sparkle, fixed size, under WhatsApp & Instagram on hom
 test("inputs are 16px so iPhones don't zoom the page on focus", async ({ page }) => {
   await page.goto("/about/");
   await page.getByTestId("chat-fab").click();
+  for (const id of ["fc-contact-name", "fc-contact-mobile"])
+    expect(await page.getByTestId(id).evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(16);
+  await gateIfNeeded(page);
   expect(await page.getByTestId("fc-input").evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(16);
-  await page.goto("/build-your-package/#builder");
-  await page.getByTestId("event-wedding").click();
-  await page.getByTestId("step-next").click();
-  await expect(page.getByTestId("event-card").first()).toBeVisible();
-  const sizes = await page.getByTestId("event-card").first().locator("input").evaluateAll((els) => els.map((e) => parseFloat(getComputedStyle(e).fontSize)));
-  expect(sizes.length).toBeGreaterThan(0);
-  for (const z of sizes) expect(z).toBeGreaterThanOrEqual(16);
 });

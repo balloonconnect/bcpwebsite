@@ -28,7 +28,6 @@ export const PHONES = ["70942 95307", "70942 95334"];
 const waHref = `https://wa.me/${site.whatsapp}`;
 const WA: ChatAction = { label: "Chat on WhatsApp", href: waHref, external: true };
 const BUILD: ChatAction = { label: "Plan my package", plan: true };
-const BOOK: ChatAction = { label: "Open booking page", href: "/build-your-package/#builder" };
 const PACKAGES: ChatAction = { label: "See all packages", href: "/build-your-package/#packages" };
 
 const priced = () => catalogue.packages.filter((p) => p.startingPrice !== null);
@@ -65,8 +64,8 @@ export function answer(input: string, today = new Date()): Reply {
   // Planning a custom package → hand over to the package planner
   if (wantsPlanning(input, today)) {
     return {
-      text: "Happy to help. I can plan a package right here from your details — the estimate uses only BCP's rate card and stays editable on the booking page.",
-      actions: [{ label: "Plan my package here", plan: true }, BOOK],
+      text: "Happy to help. I can plan a package right here from your details — the estimate uses only BCP's rate card, and you can download the quotation or send it to BCP on WhatsApp to book.",
+      actions: [{ label: "Plan my package here", plan: true }],
     };
   }
 
@@ -87,7 +86,7 @@ export function answer(input: string, today = new Date()): Reply {
 
   if (/\b(book|booking|reserve|available|availability|date|slot|slots)\b/.test(t))
     return {
-      text: "To book: choose a package (or build your own), then send it to BCP on WhatsApp with your event date and venue. BCP checks availability and confirms — a date is never held until BCP confirms it, and slots are limited.",
+      text: "To book: tell me about your event and I'll build your quotation right here, then you can send it to BCP on WhatsApp. BCP checks availability and confirms — a date is never held until BCP confirms it, and slots are limited.",
       actions: [BUILD, WA],
     };
 

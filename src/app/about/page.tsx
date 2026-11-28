@@ -7,7 +7,7 @@ import { ImageReveal, Reveal, SplitText } from "@/components/AnimationWrapper";
 export const metadata: Metadata = {
   title: "About",
   description:
-    "Meet Vignesh, founder of Balloon Connect Photography — weddings, maternity, newborn, kids and family celebrations across Coimbatore, Tiruppur, Pollachi, Erode, Palani and Bangalore.",
+    "Meet Vignesh, founder of Balloon Connect Photography — weddings, maternity, newborn, kids and family celebrations all over Tamil Nadu and Bangalore.",
 };
 
 const EXPERIENCE = [
@@ -46,7 +46,7 @@ const JOURNEY = [
     title: "Today & Beyond",
     sub: "The BCP vision",
     text: [
-      "Today, Balloon Connect Photography continues to grow, serving clients across Coimbatore, Tiruppur, Pollachi, Erode, Palani and Bangalore. Our focus is to deliver beautiful photography, thoughtfully edited images, quality albums and cinematic memories.",
+      "Today, Balloon Connect Photography continues to grow, serving clients all over Tamil Nadu and Bangalore. Our focus is to deliver beautiful photography, thoughtfully edited images, quality albums and cinematic memories.",
       "As we grow, we're expanding our creative possibilities through indoor photoshoots, maternity concepts, kids photography and personalised photography experiences — building BCP into a trusted brand that families can confidently choose for every important milestone.",
     ],
   },

@@ -254,8 +254,8 @@ test("no template leftovers: no artist/painting/shop content, no Account or Cart
 
 test("service areas are shown on the contact page and in the footer", async ({ page }) => {
   await page.goto("/contact/");
-  await expect(page.getByTestId("service-areas")).toHaveText("Coimbatore · Tiruppur · Bangalore");
-  await expect(page.locator("footer")).toContainText("Serving Coimbatore, Tiruppur and Bangalore");
+  await expect(page.getByTestId("service-areas")).toHaveText("All over Tamil Nadu · Bangalore");
+  await expect(page.locator("footer")).toContainText("Serving all over Tamil Nadu and Bangalore.");
 });
 
 test("SEO: description, canonical, share preview, structured data, sitemap and robots", async ({ page, request }) => {
@@ -266,7 +266,7 @@ test("SEO: description, canonical, share preview, structured data, sitemap and r
   expect(await page.locator('meta[property="og:title"]').getAttribute("content")).toContain("Balloon Connect Photography");
   const ld = JSON.parse((await page.locator('script[type="application/ld+json"]').first().textContent()) || "{}");
   expect(ld["@type"]).toBe("LocalBusiness");
-  expect(ld.areaServed.map((a: { name: string }) => a.name)).toEqual(["Coimbatore", "Tiruppur", "Bangalore"]);
+  expect(ld.areaServed.map((a: { name: string }) => a.name)).toEqual(["Tamil Nadu", "Bangalore"]);
   const sm = await (await request.get("/sitemap.xml")).text();
   expect(sm).toContain("/collections/wedding/");
   expect(sm).toContain("/build-your-package/");

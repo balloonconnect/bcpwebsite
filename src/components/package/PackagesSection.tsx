@@ -6,8 +6,7 @@ import { useState } from "react";
 import { Reveal } from "@/components/AnimationWrapper";
 import { catalogue, eventLabel, type PackageConcept } from "@/data/pricing";
 import { formatINR } from "@/lib/package/engine";
-import { usePackage } from "@/lib/package/store";
-import { newEvent } from "@/lib/package/types";
+import { OPEN_CHAT_EVENT } from "@/components/chat/ChatButton";
 import { SectionHeading } from "./ui";
 
 export const TBC = "Confirmed in your quote";
@@ -15,23 +14,14 @@ export const photoSrc = (id: string) => `/portfolio/bcp-ig-${id}.webp`;
 export const priceLabel = (p: PackageConcept) => (p.startingPrice === null ? "Request a Custom Quote" : `${formatINR(p.startingPrice)} only`);
 
 function PackageCard({ pkg, index }: { pkg: PackageConcept; index: number }) {
-  const { state, update, setView, setStep } = usePackage();
   const [open, setOpen] = useState(false);
 
-  const customize = () => {
-    update((s) => {
-      // non-destructive: keep everything already chosen, add any event types that are missing
-      const have = new Set(s.events.map((e) => e.type));
-      const add = pkg.events.filter((t) => !have.has(t)).map((t) => newEvent(t));
-      return { ...s, events: [...s.events, ...add], source: s.events.length ? s.source : "package", sourceLabel: s.events.length ? s.sourceLabel : pkg.name };
-    });
-    setStep(2);
-    setView("builder");
-  };
+  // the chat assistant takes over: it starts a plan for this package's events, then prices it and offers the quotation
+  const customize = () =>
+    window.dispatchEvent(new CustomEvent(OPEN_CHAT_EVENT, { detail: { plan: true, seed: pkg.events.map((e) => eventLabel(e)).join(", "), label: pkg.name } }));
   const row = (label: string, value?: string) => (
     <div className="flex justify-between gap-4 border-t border-line py-2.5 text-[13px]"><dt className="text-mute">{label}</dt><dd className="text-right">{value ?? <span className="text-mute">{TBC}</span>}</dd></div>
   );
-  void state;
 
   return (
     <Reveal delay={(index % 3) * 0.07}>
@@ -90,7 +80,7 @@ export function PackagesSection() {
   return (
     <section aria-labelledby="packages-h" data-testid="packages-section">
       <SectionHeading eyebrow="Our packages" title="Pick a package, then make it yours">
-        Each package is a starting point — customize it to match your event. Need something different? Build your own, or ask the chat assistant.
+        Each package is a starting point — tap Customize and the chat assistant will tailor it to your event and give you a quotation.
       </SectionHeading>
       <h2 id="packages-h" className="sr-only">Packages</h2>
       <div className="grid grid-cols-1 items-start gap-6 sm:grid-cols-2 lg:grid-cols-3">
