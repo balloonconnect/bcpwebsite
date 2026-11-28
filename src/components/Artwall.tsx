@@ -13,10 +13,11 @@ const COPIES_X = 2;
 const COPIES_Y = 2;
 
 /** Each painting contributes 3 tiles: cover, room mockup, detail crop. */
-/** Photos (no reels) imported from @balloon_connect_photography. Each photo appears twice across
- *  the rows so every row is wider than large screens and the wall wraps without gaps. */
+/** Photos (no reels) imported from @balloon_connect_photography (see src/data/instagram.json). */
 function buildRows(): Tile[][] {
-  const tiles: Tile[] = [...photos, ...[...photos].reverse()].map((p, i) => ({ key: `${p.id}-${i}`, photo: p, ratio: Math.min(1, p.width / p.height) }));
+  // with 40+ photos each one appears once; with fewer they repeat so rows stay wider than the screen
+  const list = photos.length >= 40 ? photos : [...photos, ...[...photos].reverse()];
+  const tiles: Tile[] = list.map((p, i) => ({ key: `${p.id}-${i}`, photo: p, ratio: Math.min(1.5, p.width / p.height) }));
   const rows: Tile[][] = Array.from({ length: ROWS }, () => []);
   tiles.forEach((t, i) => rows[i % ROWS].push(t));
   return rows;
@@ -41,7 +42,7 @@ const WallTile = memo(function WallTile({ t, h, primary, lite }: { t: Tile; h: n
         width={t.photo.width}
         height={t.photo.height}
         // eager: tiles enter view by transform (drag/wheel), which lazy-loading doesn't detect.
-        // Only 20 unique files (~1.6 MB) are requested — repeated tiles reuse the cached image.
+        // Repeated tiles (the wrap copies) reuse the cached image.
         loading="eager"
         decoding="async"
         draggable={false}
