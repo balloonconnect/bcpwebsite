@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageCircle, Send, X } from "lucide-react";
+import { Send, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -8,6 +8,7 @@ import { answer, GREETING, STARTER_CHIPS, type ChatAction, type Reply } from "@/
 import { parseMessage } from "@/lib/package/parse";
 import { usePackage } from "@/lib/package/store";
 import { respond, startConversation } from "@/components/package/Assistant";
+import { OPEN_CHAT_EVENT } from "./ChatButton";
 
 interface Msg {
   id: number;
@@ -33,14 +34,29 @@ export default function FloatingChat() {
   const fab = useRef<HTMLButtonElement>(null);
   const lastQuestion = useRef("");
   const wasOpen = useRef(false);
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 1023px)");
+    const f = () => setCompact(mq.matches);
+    f();
+    mq.addEventListener("change", f);
+    return () => mq.removeEventListener("change", f);
+  }, []);
   const onPackages = path.startsWith("/build-your-package");
+  const onHome = path === "/"; // home shows the chat button in the social stack instead
+
+  useEffect(() => {
+    const o = () => setOpen(true);
+    window.addEventListener(OPEN_CHAT_EVENT, o);
+    return () => window.removeEventListener(OPEN_CHAT_EVENT, o);
+  }, []);
 
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight, behavior: "smooth" });
   }, [msgs, open]);
 
   useEffect(() => {
-    if (!open && wasOpen.current) fab.current?.focus();
+    if (!open && wasOpen.current) (fab.current ?? document.querySelector<HTMLElement>("[data-testid=chat-social]"))?.focus();
     wasOpen.current = open;
   }, [open]);
 
@@ -94,18 +110,18 @@ export default function FloatingChat() {
 
   return (
     <>
-      {!open && (
+      {!open && !onHome && (
         <button
           ref={fab}
           type="button"
           onClick={() => setOpen(true)}
-          aria-label="Ask BCP — open chat assistant"
+          aria-label="Chat with the BCP assistant"
           aria-expanded={false}
-          className={`fixed right-4 z-[35] flex h-14 items-center gap-2 rounded-full bg-flame px-5 text-[13px] font-medium uppercase tracking-label text-white shadow-[0_18px_40px_-14px_rgba(196,32,0,0.7)] transition-transform duration-300 hover:scale-[1.04] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:right-6 ${onPackages ? "bottom-[5.5rem] lg:bottom-6" : "bottom-5 sm:bottom-6"}`}
+          style={{ right: "max(1rem, env(safe-area-inset-right))", bottom: onPackages && compact ? "calc(5.5rem + env(safe-area-inset-bottom))" : "max(1.25rem, env(safe-area-inset-bottom))" }}
+          className="fixed z-[35] grid h-12 w-12 place-items-center rounded-full bg-flame text-white shadow-[0_14px_34px_-12px_rgba(196,32,0,0.75)] transition-transform duration-300 hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:h-14 sm:w-14"
           data-testid="chat-fab"
         >
-          <MessageCircle className="h-5 w-5" aria-hidden />
-          <span>Ask BCP</span>
+          <Sparkles className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden />
         </button>
       )}
 
@@ -113,7 +129,7 @@ export default function FloatingChat() {
         <section
           role="dialog"
           aria-label="BCP assistant"
-          className="fixed inset-x-3 bottom-3 z-[60] flex h-[min(78vh,600px)] flex-col overflow-hidden rounded-[14px] border border-line bg-paper shadow-[0_30px_80px_-30px_rgba(0,0,0,0.55)] sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-[390px]"
+          className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[60] flex h-[min(78dvh,600px)] flex-col overflow-hidden rounded-[14px] border border-line bg-paper shadow-[0_30px_80px_-30px_rgba(0,0,0,0.55)] sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-[390px]"
           data-testid="float-chat"
         >
           <header className="flex items-center justify-between gap-3 bg-ink px-4 py-3 text-paper">

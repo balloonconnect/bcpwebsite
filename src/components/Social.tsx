@@ -1,4 +1,5 @@
 import { site, waLink } from "@/data/catalog";
+import ChatButton from "./chat/ChatButton";
 
 const Insta = () => (
   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
@@ -16,12 +17,13 @@ const WhatsApp = () => (
 /** "Follow my work" + round icon buttons (reference footer pattern). */
 export default function Social({ label = true, stack = false }: { label?: boolean; stack?: boolean }) {
   const btn =
-    "grid h-11 w-11 place-items-center rounded-full border border-line bg-paper transition-colors duration-300 hover:border-ink hover:bg-ink hover:text-paper";
+    "grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line bg-paper transition-colors duration-300 hover:border-ink hover:bg-ink hover:text-paper";
   return (
     <div className={`flex items-center gap-3 ${stack ? "flex-col md:flex-row" : ""}`}>
       {label && <span className={`mr-2 text-[11px] uppercase tracking-label text-mute ${stack ? "hidden md:inline" : ""}`}>Follow my work</span>}
       <a href={site.instagram} target="_blank" rel="noreferrer" aria-label={`Instagram ${site.instagramHandle}`} className={btn}><Insta /></a>
       <a href={waLink()} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${site.phone}`} className={btn}><WhatsApp /></a>
+      {stack && <ChatButton />}
     </div>
   );
 }
