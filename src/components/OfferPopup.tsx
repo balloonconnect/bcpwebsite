@@ -10,7 +10,7 @@ import { EASE } from "./AnimationWrapper";
 
 const KEY = "bcp-offer-v1";
 const DAYS = 14;
-const DELAY_MS = 9000;
+const DELAY_MS = 3000;
 export const OPEN_OFFER_EVENT = "bcp:open-offer";
 const HIDE_ON = ["/build-your-package", "/cart", "/checkout", "/account"];
 
@@ -30,6 +30,7 @@ export default function OfferPopup() {
   const [updates, setUpdates] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<string | null>(null);
+  const [claimed, setClaimed] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const blocked = HIDE_ON.some((p) => path.startsWith(p));
@@ -39,6 +40,7 @@ export default function OfferPopup() {
     if (blocked || navigator.webdriver) return;
     try {
       const seen = Number(localStorage.getItem(KEY) || 0);
+      if (seen > Date.now()) setClaimed(true);
       if (seen && Date.now() - seen < DAYS * 864e5) return;
     } catch {}
     const t = setTimeout(() => setOpen(true), DELAY_MS);
@@ -89,6 +91,7 @@ export default function OfferPopup() {
     const pretty = `+91 ${n.slice(0, 5)} ${n.slice(5)}`;
     const msg = `Hi Balloon Connect Photography, I'd like to claim the 10% offer on my photography booking.\nMy WhatsApp number: ${pretty}${updates ? "\nPlease send me updates and offers on WhatsApp." : ""}`;
     setDone(pretty);
+    setClaimed(true);
     try {
       localStorage.setItem(KEY, String(Date.now() + 365 * 864e5));
     } catch {}
@@ -96,6 +99,20 @@ export default function OfferPopup() {
   };
 
   return (
+    <>
+      {!open && !blocked && !claimed && (
+        <button
+          type="button"
+          onClick={() => {
+            opener.current = document.activeElement as HTMLElement;
+            setOpen(true);
+          }}
+          className="fixed bottom-4 left-4 z-[35] flex h-11 items-center gap-2 rounded-full bg-flame px-4 text-[12px] font-medium uppercase tracking-label text-white shadow-[0_12px_28px_-12px_rgba(196,32,0,0.7)] transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          data-testid="offer-pill"
+        >
+          10% off
+        </button>
+      )}
     <AnimatePresence>
       {open && !blocked && (
         <motion.div
@@ -194,5 +211,6 @@ export default function OfferPopup() {
         </motion.div>
       )}
     </AnimatePresence>
+    </>
   );
 }

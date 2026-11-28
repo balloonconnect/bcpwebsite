@@ -47,6 +47,7 @@ test("offer: valid number opens WhatsApp to BCP with that number; shows confirma
 });
 
 test("offer: Escape closes it and it stays away after being dismissed", async ({ page }) => {
+  await page.getByTestId("offer-input").focus();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("offer-popup")).toHaveCount(0);
   const stored = await page.evaluate(() => localStorage.getItem("bcp-offer-v1"));
@@ -59,4 +60,11 @@ test("offer: never covers the booking builder", async ({ page }) => {
   await page.evaluate(() => window.dispatchEvent(new Event("bcp:open-offer")));
   await page.waitForTimeout(500);
   await expect(page.getByTestId("offer-popup")).toHaveCount(0);
+});
+
+test("offer: a 10% off button reopens it after closing", async ({ page }) => {
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("offer-popup")).toHaveCount(0);
+  await page.getByTestId("offer-pill").click();
+  await expect(page.getByTestId("offer-popup")).toBeVisible();
 });
