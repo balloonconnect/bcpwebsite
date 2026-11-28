@@ -286,13 +286,14 @@ test("phones: account & cart live in the burger menu, not the top bar", async ({
   await expect(page).toHaveURL(/\/account\/$/);
 });
 
-test("burger pulses until the menu has been opened once", async ({ page }) => {
+test("burger keeps pulsing while the menu is closed", async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 1440) >= 1024, "burger only below lg");
   await page.goto("/about/");
   await expect(page.getByTestId("menu-hint")).toBeVisible();
   await page.getByTestId("menu-toggle").click();
+  await expect(page.getByTestId("menu-hint")).toHaveCount(0);
   await page.getByTestId("menu-toggle").click();
-  await expect(page.getByTestId("menu-hint")).toHaveCount(0);
+  await expect(page.getByTestId("menu-hint")).toBeVisible();
   await page.reload();
-  await expect(page.getByTestId("menu-hint")).toHaveCount(0);
+  await expect(page.getByTestId("menu-hint")).toBeVisible();
 });

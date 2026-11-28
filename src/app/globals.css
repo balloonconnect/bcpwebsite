@@ -176,7 +176,7 @@
   }
 }
 
-/* Burger attention ring (phones/tablets) — plays until the menu has been opened once */
+/* Burger attention ring (phones/tablets) — loops continuously while the menu is closed */
 .menu-hint-ring {
   position: absolute;
   inset: -4px;

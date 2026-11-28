@@ -16,25 +16,14 @@ export default function Header() {
   const [menu, setMenu] = useState(false);
   const [solid, setSolid] = useState(false);
   const [bump, setBump] = useState(false);
-  const [hint, setHint] = useState(false); // draws attention to the burger until it has been opened once
+  const hint = true; // the burger keeps animating whenever the menu is closed, so visitors always see there is a menu
   const reduce = useReducedMotion();
   const path = usePathname();
   const onHome = path === "/";
   const onProduct = path.startsWith("/products");
 
   useEffect(() => setMenu(false), [path]);
-  useEffect(() => {
-    try {
-      if (!localStorage.getItem("bcp-menu-seen")) setHint(true);
-    } catch {
-      setHint(true);
-    }
-  }, []);
-  useEffect(() => {
-    if (!menu) return;
-    setHint(false);
-    try { localStorage.setItem("bcp-menu-seen", "1"); } catch {}
-  }, [menu]);
+
   useEffect(() => {
     const onScroll = () => setSolid(window.scrollY > 8);
     onScroll();
