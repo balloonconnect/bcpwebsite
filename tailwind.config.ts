@@ -5,19 +5,18 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        paper: "#FFFFFF",
-        bone: "#F8F1EB", // "soft"
-        ink: "#111111",
-        mute: "#6F6F6F",
-        line: "rgba(17,17,17,0.12)",
-        clay: "#4D1224", // accent (burgundy)
-        accent: "#4D1224",
-        blush: "#C77B8C", // accent-light
-        flame: "#F55A3A", // highlight
-        "flame-strong": "#C42000",
+        paper: "#FBF8F4", // warm white
+        bone: "#F3ECE3", // soft sand surface
+        ink: "#22201E", // charcoal
+        mute: "#6B655E",
+        line: "rgba(34,32,30,0.12)",
+        accent: "#B4520F", // BCP orange, deepened for AA contrast on white text
+        flame: "#F3711F", // logo orange — markers & highlights
+        "flame-strong": "#B4520F",
+        clay: "#B4520F",
+        blush: "#E39A62",
       },
       fontFamily: {
-        script: ["var(--font-script)", "cursive"],
         display: ["var(--font-display)", "Georgia", "serif"],
         sans: ["var(--font-sans)", "system-ui", "sans-serif"],
       },

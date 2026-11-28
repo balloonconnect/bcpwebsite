@@ -11,14 +11,14 @@ export const openCookieSettings = () => window.dispatchEvent(new Event(EVENT));
 
 /**
  * Minimal consent banner. Stores the choice locally only — no analytics are loaded in this demo.
- * Replace with your store's consent tool (e.g. Shopify Customer Privacy API) before launch.
+ * If analytics are added later, extend this to ask for consent before loading them.
  */
 export default function CookieBanner() {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
     try {
-      if (!localStorage.getItem(KEY) && !navigator.webdriver) setOpen(true);
+      // shown only when reopened from the footer — no non-essential cookies exist to ask about
     } catch {}
     const show = () => setOpen(true);
     window.addEventListener(EVENT, show);
@@ -47,11 +47,10 @@ export default function CookieBanner() {
         >
           <p className="font-display text-2xl">Cookies</p>
           <p className="mt-2 text-sm text-mute">
-            We use essential cookies to run the cart. With your permission we&apos;d also use analytics cookies. (Demo: no analytics are installed.)
+            We only use essential storage to make the site work (for example, keeping you signed in to your Client Gallery). No analytics or advertising cookies are installed.
           </p>
           <div className="mt-5 flex gap-3">
-            <button onClick={() => choose("all")} className="btn-primary flex-1">Accept</button>
-            <button onClick={() => choose("essential")} className="btn-ghost flex-1">Essential only</button>
+            <button onClick={() => choose("essential")} className="btn-primary flex-1">OK</button>
           </div>
         </motion.div>
       )}

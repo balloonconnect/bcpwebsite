@@ -2,10 +2,14 @@ import Link from "next/link";
 
 export default function NotFound() {
   return (
-    <div className="mx-auto flex min-h-[70vh] max-w-site flex-col items-start justify-center px-6 pt-32 md:px-10">
-      <p className="label">404</p>
-      <h1 className="mt-4 font-display text-6xl font-light md:text-8xl">This page has washed away.</h1>
-      <Link href="/" className="btn-primary mt-10">Back home</Link>
+    <div className="flex min-h-[80vh] flex-col items-start justify-center px-[var(--gutter)] pt-[var(--header-h)]">
+      <p className="eyebrow">404</p>
+      <h1 className="display-l mt-4 font-display">This frame is missing.</h1>
+      <p className="mt-4 text-mute">The page you're looking for doesn't exist or has moved.</p>
+      <div className="mt-8 flex gap-3">
+        <Link href="/" className="btn-primary">Home</Link>
+        <Link href="/portfolio/" className="btn-ghost">Portfolio</Link>
+      </div>
     </div>
   );
 }
