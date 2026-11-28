@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import Navigation from "./Navigation";
 import MobileMenu from "./MobileMenu";
 import { useCart } from "@/lib/cart";
@@ -16,11 +16,25 @@ export default function Header() {
   const [menu, setMenu] = useState(false);
   const [solid, setSolid] = useState(false);
   const [bump, setBump] = useState(false);
+  const [hint, setHint] = useState(false); // draws attention to the burger until it has been opened once
+  const reduce = useReducedMotion();
   const path = usePathname();
   const onHome = path === "/";
   const onProduct = path.startsWith("/products");
 
   useEffect(() => setMenu(false), [path]);
+  useEffect(() => {
+    try {
+      if (!localStorage.getItem("bcp-menu-seen")) setHint(true);
+    } catch {
+      setHint(true);
+    }
+  }, []);
+  useEffect(() => {
+    if (!menu) return;
+    setHint(false);
+    try { localStorage.setItem("bcp-menu-seen", "1"); } catch {}
+  }, [menu]);
   useEffect(() => {
     const onScroll = () => setSolid(window.scrollY > 8);
     onScroll();
@@ -90,6 +104,7 @@ export default function Header() {
               aria-label={menu ? "Close menu" : "Menu"}
               data-testid="menu-toggle"
             >
+              {hint && !menu && !reduce && <span aria-hidden className="menu-hint-ring" data-testid="menu-hint" />}
               {count > 0 && !menu && (
                 <span className="absolute -right-1.5 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-flame px-1 text-[9px] font-medium text-white md:hidden" aria-hidden data-testid="menu-cart-badge">
                   {count}
@@ -99,9 +114,19 @@ export default function Header() {
                 <motion.span
                   key={i}
                   className="absolute left-1.5 h-px w-5 bg-current"
-                  style={{ top: 16 + y }}
-                  animate={menu ? (i === 1 ? { opacity: 0 } : { rotate: i === 0 ? 45 : -45, y: i === 0 ? 5 : -5 }) : { rotate: 0, y: 0, opacity: 1 }}
-                  transition={{ duration: 0.4, ease: EASE }}
+                  style={{ top: 16 + y, originX: i === 1 ? 1 : 0 }}
+                  animate={
+                    menu
+                      ? i === 1 ? { opacity: 0 } : { rotate: i === 0 ? 45 : -45, y: i === 0 ? 5 : -5, scaleX: 1 }
+                      : hint && !reduce
+                        ? { rotate: 0, y: 0, opacity: 1, scaleX: [1, 0.55, 1] }
+                        : { rotate: 0, y: 0, opacity: 1, scaleX: 1 }
+                  }
+                  transition={
+                    !menu && hint && !reduce
+                      ? { duration: 0.9, ease: EASE, delay: i * 0.12, repeat: Infinity, repeatDelay: 2.2 }
+                      : { duration: 0.4, ease: EASE }
+                  }
                 />
               ))}
             </button>

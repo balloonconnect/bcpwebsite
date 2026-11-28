@@ -175,3 +175,20 @@
     opacity: 1;
   }
 }
+
+/* Burger attention ring (phones/tablets) — plays until the menu has been opened once */
+.menu-hint-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+  border: 1px solid currentColor;
+  pointer-events: none;
+  animation: menu-hint 2.6s ease-out infinite;
+}
+@keyframes menu-hint {
+  0% { transform: scale(0.8); opacity: 0.55; }
+  60%, 100% { transform: scale(1.5); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu-hint-ring { display: none; }
+}
