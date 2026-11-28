@@ -184,3 +184,20 @@ test("desktop hover: card image zooms", async ({ page }) => {
   const t = await card.locator(".group-hover\\:scale-\\[1\\.04\\]").evaluate((el) => getComputedStyle(el).transform);
   expect(t).not.toBe("none");
 });
+
+test("phones: account & cart live in the burger menu, not the top bar", async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 1440) >= 768, "phones only");
+  await page.goto("/products/the-blue-blouse/");
+  await expect(page.getByTestId("cart-button")).toBeHidden();
+  await expect(page.locator("header").getByRole("link", { name: "Account" })).toBeHidden();
+  await page.getByTestId("add-to-cart").click();
+  await page.getByRole("button", { name: "Close cart" }).click();
+  await expect(page.getByTestId("menu-cart-badge")).toHaveText("1");
+  await page.getByTestId("menu-toggle").click();
+  await page.getByTestId("menu-cart").click();
+  await expect(page.getByTestId("cart-drawer")).toBeVisible();
+  await page.getByRole("button", { name: "Close cart" }).click();
+  await page.getByTestId("menu-toggle").click();
+  await page.getByTestId("menu-account").click();
+  await expect(page).toHaveURL(/\/account\/$/);
+});

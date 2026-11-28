@@ -59,12 +59,12 @@ export default function Header() {
           <Navigation />
 
           <div className="flex items-center justify-end gap-4 text-[12px] sm:gap-5 sm:text-[13px] lg:gap-7">
-            <Link href="/account/" className="hidden uppercase tracking-label transition-opacity hover:opacity-60 sm:inline">
+            <Link href="/account/" className="hidden uppercase tracking-label transition-opacity hover:opacity-60 md:inline">
               Account
             </Link>
             <button
               onClick={() => setOpen(true)}
-              className="flex items-center gap-2 uppercase tracking-label"
+              className="hidden items-center gap-2 uppercase tracking-label md:flex"
               aria-label={`Open cart, ${count} item${count === 1 ? "" : "s"}`}
               data-testid="cart-button"
             >
@@ -90,6 +90,11 @@ export default function Header() {
               aria-label={menu ? "Close menu" : "Menu"}
               data-testid="menu-toggle"
             >
+              {count > 0 && !menu && (
+                <span className="absolute -right-1.5 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-flame px-1 text-[9px] font-medium text-white md:hidden" aria-hidden data-testid="menu-cart-badge">
+                  {count}
+                </span>
+              )}
               {[-5, 0, 5].map((y, i) => (
                 <motion.span
                   key={i}

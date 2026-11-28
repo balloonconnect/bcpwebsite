@@ -64,9 +64,11 @@ export default function MobileMenu({ open, onClose }: { open: boolean; onClose: 
           </ul>
 
           <motion.div className="relative" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.45 } }} exit={{ opacity: 0 }}>
-            <div className="flex justify-center gap-8 pb-6 text-[13px] uppercase tracking-label">
-              <Link href="/account/" onClick={onClose}>Account</Link>
-              <button onClick={() => { onClose(); setOpen(true); }} className="flex items-center gap-2 uppercase">
+            <div className="grid grid-cols-2 gap-3 pb-6 text-[13px] uppercase tracking-label">
+              <Link href="/account/" onClick={onClose} className="flex min-h-[48px] items-center justify-center rounded-[4px] border border-paper/50 transition-colors hover:bg-paper hover:text-accent" data-testid="menu-account">
+                Account
+              </Link>
+              <button onClick={() => { onClose(); setOpen(true); }} className="flex min-h-[48px] items-center justify-center gap-2 rounded-[4px] border border-paper/50 uppercase tracking-label transition-colors hover:bg-paper hover:text-accent" data-testid="menu-cart">
                 Cart <span className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-paper px-1 text-[10px] text-accent">{count}</span>
               </button>
             </div>
