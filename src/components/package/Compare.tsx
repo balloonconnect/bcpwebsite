@@ -46,10 +46,7 @@ export function Compare() {
                   ["Category", (p: (typeof picked)[number]) => p.category],
                   ["Events", (p: (typeof picked)[number]) => p.events.map((e) => eventLabel(e)).join(" + ")],
                   ["Price", (p: (typeof picked)[number]) => priceLabel(p)],
-                  ["Photographers / videographers", (p: (typeof picked)[number]) => p.crew ?? TBC],
-                  ["Coverage", (p: (typeof picked)[number]) => p.coverage ?? TBC],
-                  ["Album", (p: (typeof picked)[number]) => p.album ?? TBC],
-                  ["Video", (p: (typeof picked)[number]) => p.video ?? TBC],
+                  ["Included", (p: (typeof picked)[number]) => (p.groups ? p.groups.flatMap((g) => g.items).join(" • ") : TBC)],
                   ["Add-on options", (p: (typeof picked)[number]) => p.addOns.map((id) => catalogue.services.find((s) => s.id === id)?.name).filter(Boolean).join(", ")],
                 ].map(([label, fn]) => (
                   <tr key={label as string}><th scope="row" className="border-t border-line bg-bone/30 px-4 py-3 align-top text-[12px] font-normal uppercase tracking-label text-mute">{label as string}</th>{picked.map((p) => <Cell key={p.id}>{(fn as (p: (typeof picked)[number]) => string)(p)}</Cell>)}</tr>

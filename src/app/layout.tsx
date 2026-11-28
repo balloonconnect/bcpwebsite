@@ -13,6 +13,8 @@ import Footer from "@/components/Footer";
 import CartDrawer from "@/components/CartDrawer";
 import CookieBanner from "@/components/CookieBanner";
 import { MotionConfig } from "@/components/MotionConfig";
+import { PackageProvider } from "@/lib/package/store";
+import FloatingChat from "@/components/chat/FloatingChat";
 
 export const metadata: Metadata = {
   title: { default: "Balloon Connect Photography", template: "%s — Balloon Connect Photography" },
@@ -38,11 +40,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[300] focus:bg-ink focus:px-4 focus:py-2 focus:text-paper">
               Skip to content
             </a>
-            <Header />
-            <main id="main">{children}</main>
-            <Footer />
-            <CartDrawer />
-            <CookieBanner />
+            <PackageProvider>
+              <Header />
+              <main id="main">{children}</main>
+              <Footer />
+              <CartDrawer />
+              <FloatingChat />
+              <CookieBanner />
+            </PackageProvider>
           </CartProvider>
         </MotionConfig>
       </body>

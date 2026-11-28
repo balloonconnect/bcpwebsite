@@ -108,6 +108,9 @@ export interface Quote {
   subtotal: number;
   discount: number;
   discountLabel: string;
+  /** Added to the discounted subtotal (rules.markupPercent). Not shown per item. */
+  markup: number;
+  markupPercent: number;
   total: number;
   schedule: { id: string; label: string; pct: number; when: string; amount: number }[];
   count: number;
@@ -179,7 +182,10 @@ export function computeQuote(state: PackageState, cat: Catalogue = catalogue): Q
     warnings.push("That discount code isn't valid.");
   }
 
-  const total = Math.max(0, subtotal - discount);
+  const markupPercent = cat.rules.markupPercent ?? 0;
+  const base = Math.max(0, subtotal - discount);
+  const markup = Math.round((base * markupPercent) / 100);
+  const total = base + markup;
 
   // 15 / 55 / 30 — last instalment takes the rounding remainder so the parts always add up to the total.
   let allocated = 0;
@@ -205,6 +211,8 @@ export function computeQuote(state: PackageState, cat: Catalogue = catalogue): Q
     subtotal,
     discount,
     discountLabel,
+    markup,
+    markupPercent,
     total,
     schedule,
     count: lines.length + quoteLines.length,

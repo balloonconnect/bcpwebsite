@@ -245,7 +245,7 @@ function RecommendationView() {
             <p className={`text-[15px] ${off ? "line-through" : ""}`}>{s?.name}</p>
             <p className="mt-1 text-[13px] leading-relaxed text-mute">{i.reason}</p>
           </div>
-          <p className="text-[15px] tabular-nums">{s?.price != null ? formatINR(s.price * i.qty) : "Request a Quote"}</p>
+          {s?.price == null ? <p className="text-[12px] uppercase tracking-label text-mute">Request a Quote</p> : i.qty > 1 && <p className="text-[13px] text-mute">× {i.qty}</p>}
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-4 text-[12px] uppercase tracking-label">
           <button type="button" onClick={() => setAssistant((x) => ({ ...x, removed: off ? x.removed.filter((r) => r !== i.id) : [...x.removed, i.id] }))} className="link-underline" data-testid={off ? "rec-restore" : "rec-remove"}>{off ? "Add back" : "Remove"}</button>
@@ -253,7 +253,7 @@ function RecommendationView() {
             <label className="flex items-center gap-2 normal-case tracking-normal">
               <span className="uppercase tracking-label">Replace with</span>
               <select value={i.serviceId} onChange={(e) => edit((list) => list.map((x) => (x.id === i.id ? { ...x, serviceId: e.target.value, reason: "Swapped by you." } : x)))} className="h-9 rounded-[4px] border border-line bg-paper px-2 text-[13px]" data-testid="rec-replace">
-                {alts.map((x) => <option key={x.id} value={x.id}>{x.name}{x.price != null ? ` — ${formatINR(x.price)}` : ""}</option>)}
+                {alts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
               </select>
             </label>
           )}
@@ -317,9 +317,9 @@ function RecommendationView() {
       {/* E/F/G. price + budget */}
       <section aria-labelledby="rec-e" className="grid gap-6 md:grid-cols-2">
         <div className="rounded-[10px] border border-line bg-white p-5">
-          <h4 id="rec-e" className="label mb-3">E · Itemised price</h4>
+          <h4 id="rec-e" className="label mb-3">E · Services included</h4>
           <ul className="space-y-1.5 text-[14px]" data-testid="rec-lines">
-            {q.lines.map((l) => <li key={l.key} className="flex justify-between gap-3"><span>{l.label}{l.qty > 1 ? ` × ${l.qty}` : ""}</span><span className="tabular-nums">{formatINR(l.total)}</span></li>)}
+            {q.lines.map((l) => <li key={l.key} className="flex justify-between gap-3"><span>{l.label}{l.qty > 1 ? ` × ${l.qty}` : ""}</span>{null}</li>)}
             {q.lines.length === 0 && <li className="text-mute">No items selected.</li>}
           </ul>
           <div className="mt-3 flex items-baseline justify-between border-t border-line pt-3"><span className="font-display text-lg">F · Estimated total</span><span className="font-display text-2xl" data-testid="rec-total"><Money value={q.total} /></span></div>
@@ -354,7 +354,7 @@ function RecommendationView() {
                   <p className="text-[15px]">{u.title}</p>
                   <p className="mt-1 text-[13px] text-mute">{u.why}</p>
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                    <span className="text-[14px] tabular-nums">+ {formatINR(u.delta)}{within === false && <span className="ml-2 text-[12px] text-flame-strong">above your budget</span>}</span>
+                    <span className="text-[13px] text-mute">{within === false ? <span className="text-flame-strong">Above your budget</span> : within === true ? "Fits your budget" : "Optional"}</span>
                     {pending === u.id ? (
                       <span className="flex items-center gap-3 text-[12px] uppercase tracking-label">
                         Go over budget?

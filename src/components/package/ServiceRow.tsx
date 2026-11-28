@@ -2,7 +2,6 @@
 
 import { Check } from "lucide-react";
 import type { Service } from "@/data/pricing";
-import { formatINR } from "@/lib/package/engine";
 import { Stepper } from "./ui";
 
 /** Accessible checkbox row (real input) with price, optional quantity stepper and notes. */
@@ -40,10 +39,7 @@ export function ServiceRow({
           {quote ? (
             <span className="rounded-full border border-line px-2.5 py-1 text-[11px] uppercase tracking-label text-mute">Request a Quote</span>
           ) : (
-            <span className="text-[15px] tabular-nums">
-              {formatINR(service.price as number)}
-              {service.priceNote && <span className="ml-1 text-[12px] text-mute">{service.priceNote}</span>}
-            </span>
+            service.priceNote && <span className="text-[12px] text-mute">{service.priceNote}</span>
           )}
         </span>
       </label>

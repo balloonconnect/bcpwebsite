@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef } from "react";
 import { Reveal, SplitText } from "@/components/AnimationWrapper";
-import { PackageProvider, VIEWS, usePackage, type View } from "@/lib/package/store";
+import { VIEWS, usePackage, type View } from "@/lib/package/store";
 import { Assistant } from "./Assistant";
 import { Builder } from "./Builder";
 import { Compare } from "./Compare";
@@ -126,6 +126,13 @@ function Panels() {
 }
 
 function Inner() {
+  const { setView } = usePackage();
+  // arriving from another page (e.g. the floating chat) with #assistant / #builder …
+  useEffect(() => {
+    const h = window.location.hash.replace("#", "") as View;
+    if (VIEWS.some((v) => v.id === h)) setView(h);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <div className="bg-bone" data-testid="package-page">
       <Hero />
@@ -138,9 +145,5 @@ function Inner() {
 }
 
 export default function PackageExperience() {
-  return (
-    <PackageProvider>
-      <Inner />
-    </PackageProvider>
-  );
+  return <Inner />;
 }

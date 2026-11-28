@@ -48,13 +48,13 @@ export default function MobileMenu({ open, onClose }: { open: boolean; onClose: 
             ))}
           </svg>
 
-          <ul className="relative my-auto flex flex-col items-center gap-1 text-center">
+          <ul className="relative my-auto flex flex-col items-center gap-0.5 text-center">
             {links.map((l, i) => {
               const active = isActive(path, l.href);
               return (
                 <li key={l.href} className="overflow-hidden">
                   <motion.div initial={{ y: "105%" }} animate={{ y: 0 }} exit={{ y: "105%" }} transition={{ duration: 0.8, delay: 0.12 + i * 0.06, ease: EASE }}>
-                    <Link href={l.href} onClick={onClose} aria-current={active ? "page" : undefined} className={`block font-display text-[clamp(3rem,13vw,4.5rem)] leading-[1.08] ${active ? "italic" : ""}`}>
+                    <Link href={l.href} onClick={onClose} aria-current={active ? "page" : undefined} className={`block py-2 font-sans text-[clamp(1.25rem,5.4vw,1.6rem)] font-medium leading-tight tracking-[0.01em] ${active ? "underline decoration-paper/60 decoration-1 underline-offset-[6px]" : ""}`}>
                       {l.label}
                     </Link>
                   </motion.div>

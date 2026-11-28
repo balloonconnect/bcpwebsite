@@ -22,10 +22,7 @@ export function validateEvent(ev: EventEntry, today = new Date()): Errors {
   if (!ev.start) e.start = "Add a start time.";
   if (!ev.end) e.end = "Add an end time.";
   if (ev.start && ev.end && toMinutes(ev.end) <= toMinutes(ev.start)) e.end = "End time must be after the start time.";
-  if (!ev.venue.trim()) e.venue = "Add the venue name.";
-  if (!ev.location.trim()) e.location = "Add the city or area.";
-  if (!ev.setting) e.setting = "Choose indoor or outdoor.";
-  if (ev.guests && (!/^\d+$/.test(ev.guests) || Number(ev.guests) > 20000)) e.guests = "Enter a valid number of guests.";
+  if (!ev.venue.trim()) e.venue = "Add the venue and city.";
   return e;
 }
 

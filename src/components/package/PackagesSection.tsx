@@ -4,7 +4,7 @@ import Image from "next/image";
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { Reveal } from "@/components/AnimationWrapper";
-import { catalogue, eventLabel, serviceById, type PackageConcept } from "@/data/pricing";
+import { catalogue, eventLabel, type PackageConcept } from "@/data/pricing";
 import { formatINR } from "@/lib/package/engine";
 import { usePackage } from "@/lib/package/store";
 import { newEvent } from "@/lib/package/types";
@@ -12,7 +12,7 @@ import { SectionHeading } from "./ui";
 
 export const TBC = "Confirmed in your quote";
 export const photoSrc = (id: string) => `/portfolio/bcp-ig-${id}.webp`;
-export const priceLabel = (p: PackageConcept) => (p.startingPrice === null ? "Request a Custom Quote" : `From ${formatINR(p.startingPrice)}`);
+export const priceLabel = (p: PackageConcept) => (p.startingPrice === null ? "Request a Custom Quote" : `${formatINR(p.startingPrice)} only`);
 
 function PackageCard({ pkg, index }: { pkg: PackageConcept; index: number }) {
   const { state, update, setView, setStep, compare, toggleCompare } = usePackage();
@@ -40,33 +40,38 @@ function PackageCard({ pkg, index }: { pkg: PackageConcept; index: number }) {
         <div className="relative aspect-[4/3] overflow-hidden bg-bone">
           <Image src={photoSrc(pkg.photo)} alt={`${pkg.name} — sample photograph by Balloon Connect Photography`} fill sizes="(min-width:1024px) 31vw, (min-width:640px) 47vw, 92vw" className="object-cover transition-transform duration-[1.2s] ease-soft hover:scale-[1.04]" />
           <span className="absolute left-3 top-3 rounded-full bg-white/92 px-3 py-1 text-[11px] uppercase tracking-label">{String(index + 1).padStart(2, "0")} · {pkg.category}</span>
+          {pkg.badge && pkg.startingPrice !== null && <span className="absolute right-3 top-3 rounded-full bg-flame px-3 py-1 text-[11px] uppercase tracking-label text-white">{pkg.badge}</span>}
         </div>
         <div className="flex flex-1 flex-col p-5">
           <h3 className="font-display text-[1.5rem] leading-tight">{pkg.name}</h3>
           <p className="mt-2 text-[14px] leading-relaxed text-mute">{pkg.blurb}</p>
           <p className="mt-4 font-medium" data-testid="package-price">{priceLabel(pkg)}</p>
-          <p className="text-[12px] text-mute">Rate card: photography from {formatINR(serviceById("ph-traditional-half")?.price ?? 0)} per event (half day)</p>
 
           {open && (
             <dl className="mt-4" data-testid="package-details">
               {row("Event category", pkg.events.map((e) => eventLabel(e)).join(" + "))}
-              {row("Included services", pkg.included?.join(", "))}
-              {row("Photographers / videographers", pkg.crew)}
-              {row("Coverage duration", pkg.coverage)}
-              {row("Album", pkg.album)}
-              {row("Video deliverables", pkg.video)}
+              {pkg.groups ? pkg.groups.map((g) => (
+                <div key={g.title} className="border-t border-line py-2.5 text-[13px]" data-testid="package-group">
+                  <dt className="mb-1.5 text-[11px] uppercase tracking-label text-flame-strong">{g.title}</dt>
+                  <dd><ul className="space-y-1">{g.items.map((it) => <li key={it} className="flex gap-2"><span className="diamond mt-[7px] shrink-0" aria-hidden />{it}</li>)}</ul></dd>
+                </div>
+              )) : row("Included services", pkg.included?.join(", "))}
+              {!pkg.groups && row("Photographers / videographers", pkg.crew)}
+              {!pkg.groups && row("Coverage duration", pkg.coverage)}
+              {!pkg.groups && row("Album", pkg.album)}
+              {!pkg.groups && row("Video deliverables", pkg.video)}
               <div className="border-t border-line py-2.5 text-[13px]">
-                <dt className="mb-1.5 text-mute">Add-on options (rate card)</dt>
+                <dt className="mb-1.5 text-mute">Optional add-ons</dt>
                 <dd>
                   <ul className="space-y-1">
                     {pkg.addOns.map((id) => {
                       const s = catalogue.services.find((x) => x.id === id);
-                      return s ? <li key={id} className="flex justify-between gap-3"><span>{s.name}</span><span className="tabular-nums text-mute">{s.price === null ? "Request a Quote" : formatINR(s.price)}</span></li> : null;
+                      return s ? <li key={id}>{s.name}</li> : null;
                     })}
                   </ul>
                 </dd>
               </div>
-              <p className="border-t border-line pt-2.5 text-[12px] text-mute">Package inclusions and pricing are configured by BCP. Customize this package to build it from the rate card.</p>
+              <p className="border-t border-line pt-2.5 text-[12px] text-mute">{pkg.startingPrice === null ? "Inclusions and pricing for this package are confirmed in your quote. Customize it to build your own." : "Package as advertised by BCP. Dates are confirmed after availability is checked. Customize it to adjust."}</p>
             </dl>
           )}
 
@@ -90,10 +95,10 @@ export function PackagesSection() {
   return (
     <section aria-labelledby="packages-h" data-testid="packages-section">
       <SectionHeading eyebrow="11 smart packages" title="Start from a concept, then make it yours">
-        Each concept is a starting point — nothing is fixed. Pricing is shown only where BCP has configured it; otherwise you&apos;ll receive a custom quote.
+        Each concept is a starting point — nothing is fixed. Prices are shown where BCP has published them; otherwise you&apos;ll receive a custom quote.
       </SectionHeading>
       <h2 id="packages-h" className="sr-only">Packages</h2>
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {catalogue.packages.map((p, i) => (
           <PackageCard key={p.id} pkg={p} index={i} />
         ))}

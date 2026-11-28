@@ -5,11 +5,13 @@ import { emptyState, newEvent } from "../src/lib/package/types";
 import { emptyRequirements, mergeRequirements, parseMessage } from "../src/lib/package/parse";
 import { recommend, stateFromRecommendation } from "../src/lib/package/recommend";
 import { normalizeWhatsApp, validateCustomer, validateEvent } from "../src/lib/package/validate";
+import { answer, wantsPlanning } from "../src/lib/chat/knowledge";
 import { buildSummaryText, whatsappUrl } from "../src/lib/package/message";
 
 // Pure logic — run once, not per viewport.
 test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop-1440", "logic tests run once"));
 
+const T = (b: number) => b + Math.round((b * 15) / 100);
 const base = () => {
   const s = emptyState();
   const ev = newEvent("wedding", { date: "2026-12-22", start: "06:00", end: "11:00", venue: "Hall", location: "Coimbatore", setting: "Indoor" });
@@ -27,7 +29,14 @@ test("rate card prices match BCP's published rates", () => {
   expect([p("frame-12x8"), p("frame-12x10"), p("frame-12x18"), p("calendar"), p("pendrive"), p("pendrive-premium"), p("outdoor")]).toEqual([600, 650, 600, 500, 1000, 1500, 5000]);
   expect(catalogue.services.filter((x) => x.group === "digital").every((x) => x.price === null)).toBe(true);
   expect(catalogue.packages).toHaveLength(11);
-  expect(catalogue.packages.every((x) => x.startingPrice === null)).toBe(true);
+  const price = (id: string) => catalogue.packages.find((x) => x.id === id)?.startingPrice;
+  expect([price("wedding-essential"), price("wedding-signature"), price("wedding-grand"), price("baby-shower-memories"), price("baby-kids-memories")]).toEqual([33000, 45000, 85000, 7499, 5499]);
+  expect(catalogue.packages.filter((x) => x.startingPrice === null)).toHaveLength(6);
+  expect(catalogue.rules.markupPercent).toBe(15);
+  // Grand Wedding Package: complimentary-gifts section removed
+  const grand = JSON.stringify(catalogue.packages.find((x) => x.id === "wedding-grand")).toLowerCase();
+  expect(grand).not.toMatch(/complimentary|honeymoon|wonderla|amusement|invitation poster/);
+  expect(grand).toContain("exclusive choice");
 });
 
 test("total, 15/55/30 schedule and the ₹28,500 example", () => {
@@ -39,8 +48,10 @@ test("total, 15/55/30 schedule and the ₹28,500 example", () => {
   s = toggleExtra(s, "calendar");
   const q = computeQuote(s);
   expect(q.subtotal).toBe(28500);
-  expect(q.total).toBe(28500);
-  expect(q.schedule.map((x) => x.amount)).toEqual([4275, 15675, 8550]);
+  expect(q.markupPercent).toBe(15);
+  expect(q.markup).toBe(4275);
+  expect(q.total).toBe(32775); // subtotal + 15%
+  expect(q.schedule.map((x) => x.amount)).toEqual([4916, 18026, 9833]);
   expect(q.schedule.reduce((a, b) => a + b.amount, 0)).toBe(q.total);
   expect(q.count).toBe(5);
 });
@@ -55,7 +66,8 @@ test("half and full day cannot be selected together for the same service and eve
   const ev2 = newEvent("reception");
   s.events.push(ev2);
   s = toggleEventService(s, ev2.id, "ph-traditional-half"); // other event is independent
-  expect(computeQuote(s).total).toBe(9000 + 6000 + 4500);
+  expect(computeQuote(s).subtotal).toBe(9000 + 6000 + 4500);
+  expect(computeQuote(s).total).toBe(T(19500));
 });
 
 test("album sheets, extra sheets and quantities", () => {
@@ -63,12 +75,12 @@ test("album sheets, extra sheets and quantities", () => {
   s = toggleExtra(s, "alb-12x18-40");
   s = toggleExtra(s, "alb-12x18-extra");
   s = setExtraQty(s, "alb-12x18-extra", 5);
-  expect(computeQuote(s).total).toBe(5000 + 5 * 450);
+  expect(computeQuote(s).subtotal).toBe(5000 + 5 * 450);
   s = toggleExtra(s, "alb-12x8-30");
   s = toggleExtra(s, "alb-12x8-extra");
   s = setExtraQty(s, "alb-12x8-extra", 4);
   s = setExtraQty(s, "alb-12x8-30", 2);
-  expect(computeQuote(s).total).toBe(5000 + 2250 + 2 * 2700 + 4 * 350);
+  expect(computeQuote(s).subtotal).toBe(5000 + 2250 + 2 * 2700 + 4 * 350);
   const lone = toggleExtra(toggleExtra(emptyState(), "alb-12x18-extra"), "frame-12x8");
   expect(computeQuote(lone).warnings.join(" ")).toContain("without a matching album");
 });
@@ -80,7 +92,7 @@ test("unconfigured prices are never invented", () => {
   expect(q.total).toBe(0);
   expect(q.lines).toHaveLength(0);
   expect(q.quoteLines.map((x) => x.label)).toEqual(["Highlight Video", "Cinematic Reel"]);
-  expect(computeQuote(toggleExtra(s, "outdoor")).total).toBe(5000);
+  expect(computeQuote(toggleExtra(s, "outdoor")).subtotal).toBe(5000);
 });
 
 test("configured discount applies; invalid code is flagged; rounding always adds up", () => {
@@ -90,14 +102,14 @@ test("configured discount applies; invalid code is flagged; rounding always adds
   s = { ...s, promo: "test10" };
   const q = computeQuote(s, cat);
   expect(q.discount).toBe(900);
-  expect(q.total).toBe(8100);
-  expect(q.schedule.reduce((a, b) => a + b.amount, 0)).toBe(8100);
+  expect(q.total).toBe(T(8100)); // markup applies after the discount
+  expect(q.schedule.reduce((a, b) => a + b.amount, 0)).toBe(T(8100));
   expect(computeQuote({ ...s, promo: "NOPE" }, cat).warnings.join(" ")).toContain("isn't valid");
   expect(computeQuote({ ...s, promo: "TEST10" }).discount).toBe(0); // no discounts in the real catalogue
   let odd = toggleExtra(emptyState(), "calendar");
   odd = toggleExtra(odd, "frame-12x10"); // 1,150
   const qo = computeQuote(odd);
-  expect(qo.schedule.reduce((a, b) => a + b.amount, 0)).toBe(1150);
+  expect(qo.schedule.reduce((a, b) => a + b.amount, 0)).toBe(T(1150));
 });
 
 const TODAY = new Date(2026, 10, 28);
@@ -132,7 +144,7 @@ test("recommendation: example fits ₹35,000 with the rate card only", () => {
   const rec = recommend(req);
   const st = stateFromRecommendation(rec, rec.items, rec.notes);
   const q = computeQuote(st);
-  expect(q.total).toBe(3 * (4500 + 6000) + 3000);
+  expect(q.markup).toBe(Math.round(q.subtotal * 0.15));
   expect(q.total).toBeLessThanOrEqual(35000);
   expect(rec.overBudget).toBe(false);
   expect(rec.items.every((i) => i.reason.length > 10)).toBe(true);
@@ -178,12 +190,33 @@ test("WhatsApp message: encoded, itemised, estimate-only", () => {
   s.customer = { name: "Asha K", whatsapp: "9876543210", email: "", city: "Coimbatore", contact: "WhatsApp", notes: "Need bridal makeup shots & 'details'" };
   const text = buildSummaryText(s);
   expect(text).toContain("Hello Balloon Connect Photography!");
-  expect(text).toContain("Candid Photography – Half Day — Wedding × 1 @ ₹6,000 = ₹6,000");
+  expect(text).toContain("- Candid Photography – Half Day — Wedding");
+  expect(text).not.toMatch(/@ ₹|Subtotal|Discount/);
   expect(text).toContain("Highlight Video × 1 — Request a Quote");
-  expect(text).toContain("Estimated Total: ₹6,000");
+  expect(text).toContain(`Estimated Total: ${formatINR(T(6000))}`);
   expect(text).toContain("not a confirmed booking");
   const url = whatsappUrl(s);
   expect(url.startsWith("https://wa.me/917094295334?text=")).toBe(true);
   expect(decodeURIComponent(url.split("text=")[1])).toBe(text);
   expect(formatINR(1234567)).toBe("₹12,34,567");
+});
+
+test("floating chat: answers only from published details, hands planning to the planner, never invents", () => {
+  const t = (q: string) => answer(q, TODAY).text;
+  expect(t("what is the budget wedding package price")).toContain("₹33,000");
+  expect(t("grand wedding package")).not.toMatch(/honeymoon|complimentary|wonderla/i);
+  expect(t("grand wedding package")).toContain("Receiving video");
+  expect(t("wedding packages")).toMatch(/₹33,000[\s\S]*₹45,000[\s\S]*₹85,000/);
+  expect(t("baby shower")).toContain("₹7,499");
+  expect(t("baby packages")).toContain("₹5,499");
+  expect(t("how can I contact you")).toContain("70942 95307");
+  expect(t("which areas do you cover?")).toContain("Tamil Nadu");
+  expect(t("what are the payment terms")).toMatch(/15%.*55%.*30%/);
+  expect(t("is 5 march available")).not.toMatch(/\bis available\b|confirmed for/i);
+  expect(answer("do you offer drone shots and a helicopter entry?", TODAY).text).toContain("don't have that detail");
+  // planning requests are handed over, details are not answered from thin air
+  expect(wantsPlanning("I want to build a custom package", TODAY)).toBe(true);
+  expect(wantsPlanning("wedding on 5 December 6 AM to 10 AM budget 40000", TODAY)).toBe(true);
+  expect(wantsPlanning("what are your packages", TODAY)).toBe(false);
+  expect(answer("budget 35000 wedding 22 december", TODAY).actions?.some((a) => a.plan)).toBe(true);
 });

@@ -117,14 +117,14 @@ export function SummaryView() {
       )}
 
       {/* itemised */}
-      <section aria-labelledby="sum-items">
+      <section aria-labelledby="sum-items" data-testid="summary-items">
         <h3 id="sum-items" className="label mb-3">Itemised summary</h3>
         {q.lines.length === 0 && q.quoteLines.length === 0 ? (
           <p className="rounded-[10px] border border-line bg-white p-5 text-[14px] text-mute">No services selected yet. <button className="link-underline" onClick={() => goBuilder(3)}>Choose services</button></p>
         ) : (
           <div className="overflow-hidden rounded-[10px] border border-line bg-white">
-            <div className="hidden grid-cols-[1fr_6.5rem_3.5rem_6.5rem_2.5rem] gap-3 border-b border-line bg-bone/60 px-4 py-2.5 text-[11px] uppercase tracking-label text-mute sm:grid" aria-hidden>
-              <span>Service</span><span className="text-right">Price</span><span className="text-center">Qty</span><span className="text-right">Total</span><span />
+            <div className="hidden grid-cols-[1fr_3.5rem_2.5rem] gap-3 border-b border-line bg-bone/60 px-4 py-2.5 text-[11px] uppercase tracking-label text-mute sm:grid" aria-hidden>
+              <span>Service</span><span className="text-center">Qty</span><span />
             </div>
             {LINE_GROUPS.map((g) => {
               const rows = q.lines.filter((l) => l.group === g);
@@ -133,15 +133,13 @@ export function SummaryView() {
                 <div key={g} data-testid={`group-${g}`}>
                   <p className="bg-bone/40 px-4 py-2 text-[11px] uppercase tracking-label text-flame-strong">{g}</p>
                   {rows.map((l) => (
-                    <div key={l.key} className="grid grid-cols-[1fr_auto_auto] items-center gap-x-3 gap-y-0.5 border-t border-line px-4 py-3 sm:grid-cols-[1fr_6.5rem_3.5rem_6.5rem_2.5rem]" data-testid="summary-line">
+                    <div key={l.key} className="grid grid-cols-[1fr_auto_auto] items-center gap-x-3 gap-y-0.5 border-t border-line px-4 py-3 sm:grid-cols-[1fr_3.5rem_2.5rem]" data-testid="summary-line">
                       <div className="min-w-0">
                         <p className="text-[14px] leading-snug">{l.label}</p>
                         {l.detail && <p className="text-[12px] text-mute">{l.detail}</p>}
-                        <p className="text-[12px] text-mute sm:hidden">{formatINR(l.unitPrice)} × {l.qty}</p>
+                        {l.qty > 1 && <p className="text-[12px] text-mute sm:hidden">Quantity {l.qty}</p>}
                       </div>
-                      <span className="hidden text-right text-[14px] tabular-nums sm:block">{formatINR(l.unitPrice)}</span>
                       <span className="hidden text-center text-[14px] tabular-nums sm:block">{l.qty}</span>
-                      <span className="text-right text-[15px] font-medium tabular-nums sm:text-[14px]">{formatINR(l.total)}</span>
                       <button onClick={() => removeLine(l)} aria-label={`Remove ${l.label}`} className="flex h-9 w-9 items-center justify-center justify-self-end rounded-full text-mute transition-colors hover:bg-bone hover:text-flame-strong" data-testid="remove-line">
                         <X className="h-4 w-4" />
                       </button>
@@ -172,8 +170,7 @@ export function SummaryView() {
       <section className="grid gap-6 md:grid-cols-2" aria-label="Totals">
         <div className="rounded-[10px] border border-line bg-white p-5">
           <dl className="space-y-2 text-[15px]">
-            <div className="flex justify-between"><dt className="text-mute">Subtotal</dt><dd><Money value={q.subtotal} /></dd></div>
-            <div className="flex justify-between"><dt className="text-mute">Discount{q.discountLabel ? ` (${q.discountLabel})` : ""}</dt><dd>{q.discount ? <>− <Money value={q.discount} /></> : <Money value={0} />}</dd></div>
+            {q.discount > 0 && <div className="flex justify-between"><dt className="text-mute">Discount{q.discountLabel ? ` (${q.discountLabel})` : ""}</dt><dd>− <Money value={q.discount} /></dd></div>}
             <div className="flex items-baseline justify-between border-t border-line pt-3"><dt className="font-display text-xl">Estimated total</dt><dd className="font-display text-2xl" data-testid="summary-total"><Money value={q.total} /></dd></div>
           </dl>
         </div>

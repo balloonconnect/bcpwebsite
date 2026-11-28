@@ -12,8 +12,7 @@ function Breakdown({ testPrefix }: { testPrefix: string }) {
   return (
     <dl className="space-y-1.5 text-[14px]" data-testid={`${testPrefix}-breakdown`}>
       <div className="flex justify-between"><dt className="text-mute">Selected services</dt><dd className="tabular-nums" data-testid={`${testPrefix}-count`}>{q.count}</dd></div>
-      <div className="flex justify-between"><dt className="text-mute">Subtotal</dt><dd><Money value={q.subtotal} /></dd></div>
-      <div className="flex justify-between"><dt className="text-mute">Discount</dt><dd>{q.discount ? <>− <Money value={q.discount} /></> : <Money value={0} />}</dd></div>
+      {q.discount > 0 && <div className="flex justify-between"><dt className="text-mute">Discount</dt><dd>− <Money value={q.discount} /></dd></div>}
       <div className="flex items-baseline justify-between border-t border-line pt-2"><dt className="font-medium">Estimated total</dt><dd className="font-display text-xl" data-testid={`${testPrefix}-total`}><Money value={q.total} /></dd></div>
       <div className="space-y-1 border-t border-line pt-2 text-[13px]">
         {q.schedule.map((s) => (

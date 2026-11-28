@@ -40,15 +40,15 @@ export async function buildQuotationPdf(state: PackageState): Promise<Blob> {
     y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 18;
   }
 
-  const body: (string | number)[][] = q.lines.map((l) => [l.group, l.label, rs(l.unitPrice), l.qty, rs(l.total)]);
-  for (const l of q.quoteLines) body.push(["Quote", l.label, "Request a Quote", l.qty, "-"]);
+  const body: (string | number)[][] = q.lines.map((l) => [l.group, l.label, l.qty]);
+  for (const l of q.quoteLines) body.push(["Quote", l.label, l.qty]);
   autoTable(doc, {
     startY: y,
-    head: [["Category", "Item", "Price", "Qty", "Total"]],
-    body: body.length ? body : [["-", "No services selected", "-", "-", "-"]],
+    head: [["Category", "Item", "Qty"]],
+    body: body.length ? body : [["-", "No services selected", "-"]],
     styles: { fontSize: 9, cellPadding: 5 },
     headStyles: { fillColor: [17, 17, 17] },
-    columnStyles: { 2: { halign: "right" }, 3: { halign: "center" }, 4: { halign: "right" } },
+    columnStyles: { 2: { halign: "center" } },
     margin: { left: M, right: M },
   });
   y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 14;
@@ -56,8 +56,6 @@ export async function buildQuotationPdf(state: PackageState): Promise<Blob> {
   autoTable(doc, {
     startY: y,
     body: [
-      ["Subtotal", rs(q.subtotal)],
-      ["Discount", q.discount ? `- ${rs(q.discount)}` : rs(0)],
       ["Estimated Total", rs(q.total)],
       ...q.schedule.map((s) => [`${s.label} (${s.pct}%) - ${s.when}`, rs(s.amount)]),
     ],
@@ -66,7 +64,7 @@ export async function buildQuotationPdf(state: PackageState): Promise<Blob> {
     tableWidth: 300,
     margin: { left: W - M - 300 },
     didParseCell: (d) => {
-      if (d.row.index === 2) d.cell.styles.fontStyle = "bold";
+      if (d.row.index === 0) d.cell.styles.fontStyle = "bold";
     },
   });
   y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 20;

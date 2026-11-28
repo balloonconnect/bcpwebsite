@@ -15,14 +15,14 @@ export function buildSummaryText(state: PackageState): string {
   L.push("Hello Balloon Connect Photography!", "", "I would like to enquire about a customized photography package.", "");
   L.push("CUSTOMER DETAILS:", `Name: ${c.name || "-"}`, `WhatsApp: ${c.whatsapp || "-"}`, `Location: ${c.city || "-"}`);
   if (c.email) L.push(`Email: ${c.email}`);
-  L.push(`Preferred contact: ${c.contact}`, "");
+  L.push("");
   L.push("EVENT DETAILS:");
   if (!state.events.length) L.push("No events added yet");
   state.events.forEach((ev, i) => {
     L.push(`Event ${i + 1}: ${eventName(state.events, ev)}`);
     L.push(`Date: ${formatDate(ev.date) || "-"}`);
     L.push(`Time: ${ev.start && ev.end ? `${formatTime(ev.start)} – ${formatTime(ev.end)}` : "-"}`);
-    L.push(`Venue: ${[ev.venue, ev.location].filter(Boolean).join(", ") || "-"}${ev.setting ? ` (${ev.setting})` : ""}`);
+    L.push(`Venue: ${[ev.venue, ev.location].filter(Boolean).join(", ") || "-"}`);
     if (ev.guests) L.push(`Guests: ${ev.guests}`);
     if (ev.locations > 1) L.push(`Locations: ${ev.locations}`);
     if (ev.notes) L.push(`Requirements: ${ev.notes}`);
@@ -30,9 +30,9 @@ export function buildSummaryText(state: PackageState): string {
   });
   L.push("SELECTED SERVICES:");
   if (!q.lines.length && !q.quoteLines.length) L.push("None selected yet");
-  for (const l of q.lines) L.push(`- ${l.label} × ${l.qty} @ ${inr(l.unitPrice)} = ${inr(l.total)}`);
+  for (const l of q.lines) L.push(`- ${l.label}${l.qty > 1 ? ` × ${l.qty}` : ""}`);
   for (const l of q.quoteLines) L.push(`- ${l.label} × ${l.qty} — Request a Quote`);
-  L.push("", "PACKAGE SUMMARY:", `Subtotal: ${inr(q.subtotal)}`, `Discount: ${q.discount ? `-${inr(q.discount)}${q.discountLabel ? ` (${q.discountLabel})` : ""}` : inr(0)}`, `Estimated Total: ${inr(q.total)}`);
+  L.push("", "PACKAGE SUMMARY:", `Estimated Total: ${inr(q.total)}`);
   L.push(`Advance Amount: ${inr(q.schedule[0]?.amount ?? 0)}`);
   L.push(`Payment Schedule: ${q.schedule.map((s) => `${s.pct}% ${s.when.toLowerCase()} ${inr(s.amount)}`).join("; ")}`);
   if (q.notes.length) L.push("", ...q.notes.map((n) => `Note: ${n}`));

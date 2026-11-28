@@ -55,7 +55,7 @@ export function StepDetails({ errors }: { errors: Record<string, Errors> }) {
   const addAnother = (ev: EventEntry) =>
     update((s) => {
       const i = s.events.findIndex((e) => e.id === ev.id);
-      const copy = newEvent(ev.type, { venue: ev.venue, location: ev.location, setting: ev.setting, locations: ev.locations });
+      const copy = newEvent(ev.type, { venue: ev.venue });
       const events = [...s.events];
       events.splice(i + 1, 0, copy);
       return { ...s, events };
@@ -86,31 +86,14 @@ export function StepDetails({ errors }: { errors: Record<string, Errors> }) {
               <Field label="End time" error={e.end} htmlFor={`${p}-end`}>
                 <input id={`${p}-end`} type="time" value={ev.end} onChange={(x) => patch(ev.id, { end: x.target.value })} className={inputCls} aria-invalid={!!e.end} data-testid="ev-end" />
               </Field>
-              <Field label="Venue name" error={e.venue} htmlFor={`${p}-venue`}>
-                <input id={`${p}-venue`} value={ev.venue} onChange={(x) => patch(ev.id, { venue: x.target.value })} className={inputCls} autoComplete="off" aria-invalid={!!e.venue} data-testid="ev-venue" />
-              </Field>
-              <Field label="Location (city / area)" error={e.location} htmlFor={`${p}-loc`}>
-                <input id={`${p}-loc`} value={ev.location} onChange={(x) => patch(ev.id, { location: x.target.value })} className={inputCls} autoComplete="off" aria-invalid={!!e.location} data-testid="ev-location" />
-              </Field>
-              <Field label="Indoor / Outdoor" error={e.setting}>
-                <div className="flex gap-2" role="radiogroup" aria-label="Indoor or outdoor">
-                  {(["Indoor", "Outdoor"] as const).map((o) => (
-                    <label key={o} className={`flex h-12 flex-1 cursor-pointer items-center justify-center rounded-[4px] border text-[14px] transition-colors ${ev.setting === o ? "border-flame bg-flame/10" : "border-line bg-paper hover:border-ink/30"}`}>
-                      <input type="radio" name={`${p}-setting`} className="peer sr-only" checked={ev.setting === o} onChange={() => patch(ev.id, { setting: o })} data-testid={`ev-${o.toLowerCase()}`} />
-                      <span className="peer-focus-visible:underline">{o}</span>
-                    </label>
-                  ))}
-                </div>
-              </Field>
-              <Field label="Number of guests" optional error={e.guests} htmlFor={`${p}-guests`}>
-                <input id={`${p}-guests`} inputMode="numeric" value={ev.guests} onChange={(x) => patch(ev.id, { guests: x.target.value.replace(/[^\d]/g, "") })} className={inputCls} />
-              </Field>
-              <Field label="Number of locations">
-                <Stepper value={ev.locations} onChange={(n) => patch(ev.id, { locations: n })} max={10} label="locations" />
-              </Field>
               <div className="sm:col-span-3">
-                <Field label="Special requirements" optional htmlFor={`${p}-notes`}>
-                  <textarea id={`${p}-notes`} value={ev.notes} onChange={(x) => patch(ev.id, { notes: x.target.value })} rows={2} className="field-box !h-auto w-full py-3" />
+                <Field label="Venue & city" error={e.venue} htmlFor={`${p}-venue`}>
+                  <input id={`${p}-venue`} value={ev.venue} onChange={(x) => patch(ev.id, { venue: x.target.value })} className={inputCls} autoComplete="off" placeholder="e.g. Grand Hall, Coimbatore" aria-invalid={!!e.venue} data-testid="ev-venue" />
+                </Field>
+              </div>
+              <div className="sm:col-span-3">
+                <Field label="Anything we should know?" optional htmlFor={`${p}-notes`}>
+                  <input id={`${p}-notes`} value={ev.notes} onChange={(x) => patch(ev.id, { notes: x.target.value })} className={inputCls} />
                 </Field>
               </div>
             </div>
@@ -240,21 +223,8 @@ export function StepCustomer({ errors }: { errors: Errors }) {
       <Field label="WhatsApp number" error={errors.whatsapp} htmlFor="c-wa">
         <input id="c-wa" type="tel" inputMode="tel" value={c.whatsapp} onChange={(e) => set({ whatsapp: e.target.value })} autoComplete="tel" placeholder="98765 43210" className={inputCls} aria-invalid={!!errors.whatsapp} data-testid="c-whatsapp" />
       </Field>
-      <Field label="Email" optional error={errors.email} htmlFor="c-email">
-        <input id="c-email" type="email" value={c.email} onChange={(e) => set({ email: e.target.value })} autoComplete="email" className={inputCls} aria-invalid={!!errors.email} data-testid="c-email" />
-      </Field>
       <Field label="City" error={errors.city} htmlFor="c-city">
         <input id="c-city" value={c.city} onChange={(e) => set({ city: e.target.value })} autoComplete="address-level2" className={inputCls} aria-invalid={!!errors.city} data-testid="c-city" />
-      </Field>
-      <Field label="Preferred contact method">
-        <div className="flex gap-2" role="radiogroup" aria-label="Preferred contact method">
-          {(["WhatsApp", "Phone call", "Email"] as const).map((o) => (
-            <label key={o} className={`flex h-12 flex-1 cursor-pointer items-center justify-center rounded-[4px] border px-2 text-center text-[13px] transition-colors ${c.contact === o ? "border-flame bg-flame/10" : "border-line bg-paper hover:border-ink/30"}`}>
-              <input type="radio" name="contact" className="peer sr-only" checked={c.contact === o} onChange={() => set({ contact: o })} />
-              <span className="peer-focus-visible:underline">{o}</span>
-            </label>
-          ))}
-        </div>
       </Field>
       <div className="sm:col-span-2">
         <Field label="Additional notes" optional htmlFor="c-notes">

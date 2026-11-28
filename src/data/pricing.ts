@@ -59,6 +59,10 @@ export interface PackageConcept {
   album?: string;
   video?: string;
   included?: string[];
+  /** Grouped inclusions as printed on the BCP package poster. */
+  groups?: { title: string; items: string[] }[];
+  /** Sale label from the poster, e.g. "Mega Sale". */
+  badge?: string;
   /** Rate-card service ids offered as optional extras for this concept. */
   addOns: string[];
 }
@@ -83,6 +87,8 @@ export interface Rules {
   /** Events up to this many hours are recommended as half day, longer as full day. */
   halfDayMaxHours: number;
   defaultAlbumSize: "12x18" | "12x8";
+  /** Added on top of the rate-card subtotal for the final customer-facing estimate (individual prices are not shown). */
+  markupPercent: number;
 }
 
 export interface Catalogue {
@@ -193,16 +199,16 @@ export const catalogue: Catalogue = {
   // 11 package concepts. No package price or inclusion is configured yet, so each shows
   // "Request a Custom Quote" until BCP fills these in (admin panel / this file).
   packages: [
-    { id: "wedding-essential", name: "Wedding Essential", category: "Wedding", blurb: "A focused wedding-day package for the muhurtham and family portraits.", events: ["wedding"], photo: "DWiBQFWkn5V", startingPrice: null, addOns: ["alb-12x8-20", "frame-12x8", "pendrive"] },
-    { id: "wedding-signature", name: "Wedding Signature", category: "Wedding", blurb: "Traditional and candid storytelling for the full wedding ceremony.", events: ["wedding"], photo: "DVpVlITkpAo", startingPrice: null, addOns: ["alb-12x18-30", "frame-12x18", "calendar"] },
+    { id: "wedding-essential", name: "Budget Wedding Package", category: "Wedding", blurb: "Complete traditional photo and video coverage with a function album, frame and calendar.", events: ["wedding"], photo: "DWiBQFWkn5V", startingPrice: 33000, badge: "Mega Sale", groups: [{ title: "Complete coverage", items: ["Traditional photography", "Traditional videography", "Edited full wedding video + branded pendrive", "Function album – glossy | 30 sheets | 200 photos", "1 premium frame (12×18)", "Personalized calendar", "Instagram-ready edited photos"] }], addOns: ["alb-12x18-40", "frame-12x18", "dg-highlight"] },
+    { id: "wedding-signature", name: "Special Wedding Package", category: "Wedding", blurb: "Semi-candid photo and video coverage with a 50-sheet special album and instant stage-photo access.", events: ["wedding"], photo: "DVpVlITkpAo", startingPrice: 45000, badge: "Mega Sale", groups: [{ title: "Capture & deliverables", items: ["Semi-candid photography", "Semi-candid videography", "Edited full wedding video + branded pendrive", "Function album – SPL 50 sheets | 300 photos", "2 premium frames (12×18)", "Personalized calendar", "Instagram-ready edited photos", "Instant QR code access to stage photos"] }], addOns: ["alb-12x18-50", "pendrive-premium", "dg-cinematic"] },
     { id: "wedding-premium", name: "Wedding Premium", category: "Wedding", blurb: "Photo and video coverage with a premium album.", events: ["wedding"], photo: "DbCd3CByJmj", startingPrice: null, addOns: ["alb-12x18-40", "pendrive-premium", "dg-highlight"] },
-    { id: "wedding-grand", name: "Wedding Grand Celebration", category: "Wedding", blurb: "Everything across engagement, wedding and reception.", events: ["engagement", "wedding", "reception"], photo: "DWvFklkEpxm", startingPrice: null, addOns: ["alb-12x18-50", "outdoor", "dg-cinematic"] },
+    { id: "wedding-grand", name: "Grand Wedding Package", category: "Wedding", blurb: "Traditional + candid on a 3-camera setup, semi-cinematic video, couple and function albums and four frames.", events: ["engagement", "wedding", "reception"], photo: "DWvFklkEpxm", startingPrice: 85000, badge: "Mega Sale", groups: [{ title: "Coverage includes", items: ["Traditional + candid photography (3 camera setup)", "Semi-cinematic video coverage • Insta360 live moments", "Edited full wedding video + branded pendrive"] }, { title: "Albums & prints", items: ["Couple album & function album – 12×18 | 60 sheets (special pages)", "4 premium frames (12×18) • Personalized calendar"] }, { title: "Exclusive choice (pick one)", items: ["Receiving video (in hall)", "Outdoor couple shoot (pre/post wedding)"] }], addOns: ["outdoor", "dg-cinematic"] },
     { id: "engagement-moments", name: "Engagement Moments", category: "Engagement", blurb: "Rings, promises and relaxed couple portraits.", events: ["engagement"], photo: "DVUohoPElqY", startingPrice: null, addOns: ["frame-12x10", "calendar", "dg-reel"] },
     { id: "reception-special", name: "Reception Special", category: "Reception", blurb: "Candid coverage of your reception evening.", events: ["reception"], photo: "DTMynIfEmtv", startingPrice: null, addOns: ["alb-12x8-30", "frame-12x8", "dg-highlight"] },
     { id: "pre-wedding-experience", name: "Pre-Wedding Experience", category: "Pre-Wedding", blurb: "A styled outdoor shoot with your story at the centre.", events: ["pre-wedding"], photo: "DbXE3NGEp2Z", startingPrice: null, addOns: ["outdoor", "frame-12x18", "dg-reel"] },
-    { id: "baby-shower-memories", name: "Baby Shower Memories", category: "Baby Shower", blurb: "Seemantham and baby-shower rituals, family and décor.", events: ["baby-shower"], photo: "DQxtVndkjdn", startingPrice: null, addOns: ["alb-12x8-20", "frame-12x8", "calendar"] },
+    { id: "baby-shower-memories", name: "Baby Shower Package", category: "Baby Shower", blurb: "Semi-candid coverage of your baby shower with a 20-page glossy album, frame and calendar.", events: ["baby-shower"], photo: "DQxtVndkjdn", startingPrice: 7499, badge: "Mega Sale", groups: [{ title: "What you'll get", items: ["Semi-candid photography", "Instagram-ready edited photos", "1 premium frame (12×18)", "Personalized calendar", "12×18 premium album – 20 glossy pages"] }], addOns: ["calendar", "pendrive"] },
     { id: "maternity-story", name: "Maternity Story", category: "Maternity", blurb: "Graceful maternity portraits, indoors or outdoors.", events: ["maternity"], photo: "Da9KGSNSpnm", startingPrice: null, addOns: ["outdoor", "frame-12x10", "dg-edited"] },
-    { id: "baby-kids-memories", name: "Baby & Kids Memories", category: "Baby & Kids", blurb: "Newborn, milestone and kids portraits.", events: ["baby-shoot"], photo: "DSMFI-Gkos2", startingPrice: null, addOns: ["alb-12x8-20", "calendar", "frame-12x8"] },
+    { id: "baby-kids-memories", name: "Baby Shoot Package", category: "Baby & Kids", blurb: "Candid baby and kids photography with a frame, calendar and your choice of 12×18 album.", events: ["baby-shoot"], photo: "DSMFI-Gkos2", startingPrice: 5499, badge: "Mega Sale", groups: [{ title: "Memories package includes", items: ["Candid photography", "Instagram-ready edited photos", "1 premium frame (12×18)", "Personalized calendar"] }, { title: "Album options", items: ["12×18 big album | 20 sheets – ₹6,999", "12×18 small album | 20 sheets – ₹5,499"] }], addOns: ["calendar", "pendrive"] },
     { id: "family-celebration", name: "Family Celebration", category: "Family", blurb: "Birthdays, functions and family portraits.", events: ["birthday"], photo: "DUR6UMnkm2g", startingPrice: null, addOns: ["frame-12x10", "calendar", "pendrive"] },
   ],
 
@@ -215,7 +221,7 @@ export const catalogue: Catalogue = {
     { id: "final", label: "Final Payment", pct: 30, when: "Before album printing / delivery" },
   ],
 
-  rules: { halfDayMaxHours: 5, defaultAlbumSize: "12x18" },
+  rules: { halfDayMaxHours: 5, defaultAlbumSize: "12x18", markupPercent: 15 },
 };
 
 export const serviceById = (id: string, cat: Catalogue = catalogue) => cat.services.find((s) => s.id === id);

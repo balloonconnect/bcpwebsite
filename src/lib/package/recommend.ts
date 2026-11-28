@@ -165,6 +165,14 @@ export function recommend(req: Requirements, cat: Catalogue = catalogue): Recomm
         log("The album was left out to fit your budget. You can add one back from the upgrades.");
         return true;
       },
+      // 8. last resort: drop remaining candid photography where traditional coverage is kept for the same event
+      () => {
+        const idx = [...work].reverse().findIndex((i) => i.eventId && svc(i.serviceId, cat).style === "candid" && svc(i.serviceId, cat).group === "photography" && work.some((o) => o.eventId === i.eventId && svc(o.serviceId, cat).style === "traditional" && svc(o.serviceId, cat).group === "photography"));
+        if (idx < 0) return false;
+        const [removed] = work.splice(work.length - 1 - idx, 1);
+        log(`${svc(removed.serviceId, cat).name} was left out to fit your budget — traditional coverage is kept for that event.`);
+        return true;
+      },
     ];
     let guard = 0;
     for (const step of steps) {
@@ -180,7 +188,8 @@ export function recommend(req: Requirements, cat: Catalogue = catalogue): Recomm
   // Optional upgrades (never included in the total)
   const total = totalOf(work);
   const ups: Upgrade[] = [];
-  const fits = (delta: number) => (budget ? total + delta <= budget : null);
+  const k = 1 + (cat.rules.markupPercent ?? 0) / 100;
+  const fits = (delta: number) => (budget ? total + Math.round(delta * k) <= budget : null);
   for (const ev of events) {
     const name = eventName(events, ev, cat);
     const mine = work.filter((i) => i.eventId === ev.id);
@@ -227,6 +236,7 @@ export function recommend(req: Requirements, cat: Catalogue = catalogue): Recomm
     }
   }
 
+  for (const u of ups) u.delta = Math.round(u.delta * k);
   return { events, items: work, notes, upgrades: ups.slice(0, 8), budget, overBudget };
 }
 

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
+const T = (b: number) => b + Math.round((b * 15) / 100);
 const isDesktop = (p: Page) => (p.viewportSize()?.width ?? 1440) >= 1024;
 const inDays = (n: number) => {
   const d = new Date(Date.now() + n * 864e5);
@@ -19,9 +20,7 @@ async function fillEvent(p: Page, i: number, date: string, start: string, end: s
   await card.getByTestId("ev-date").fill(date);
   await card.getByTestId("ev-start").fill(start);
   await card.getByTestId("ev-end").fill(end);
-  await card.getByTestId("ev-venue").fill("Grand Hall");
-  await card.getByTestId("ev-location").fill("Coimbatore");
-  await card.getByText("Indoor", { exact: true }).click();
+  await card.getByTestId("ev-venue").fill("Grand Hall, Coimbatore");
 }
 
 test.beforeEach(async ({ page }) => {
@@ -33,17 +32,36 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId("package-hero")).toBeVisible();
 });
 
-test("11 package cards, no invented prices, details and customize", async ({ page }) => {
+test("11 cards: BCP poster packages with their prices, the rest on request; Grand has no complimentary section", async ({ page }) => {
   const cards = page.getByTestId("package-card");
   await expect(cards).toHaveCount(11);
+  const expected: Record<number, string> = { 0: "₹33,000 only", 1: "₹45,000 only", 3: "₹85,000 only", 7: "₹7,499 only", 9: "₹5,499 only" };
   for (let i = 0; i < 11; i++) {
-    await expect(cards.nth(i).getByTestId("package-price")).toHaveText("Request a Custom Quote");
+    await expect(cards.nth(i).getByTestId("package-price")).toHaveText(expected[i] ?? "Request a Custom Quote");
     await expect(cards.nth(i).getByTestId("package-customize")).toBeVisible();
   }
-  await cards.first().getByTestId("package-details-btn").click();
-  await expect(cards.first().getByTestId("package-details")).toContainText("Confirmed in your quote");
-  await expect(cards.first().getByTestId("package-details")).toContainText("Add-on options");
-  await cards.nth(3).getByTestId("package-customize").click(); // Wedding Grand Celebration
+  await expect(cards.nth(0)).toContainText("Budget Wedding Package");
+  await expect(cards.nth(1)).toContainText("Special Wedding Package");
+  await expect(cards.nth(3)).toContainText("Grand Wedding Package");
+  await expect(cards.nth(7)).toContainText("Baby Shower Package");
+  await expect(cards.nth(9)).toContainText("Baby Shoot Package");
+  // poster inclusions
+  await cards.nth(0).getByTestId("package-details-btn").click();
+  await expect(cards.nth(0).getByTestId("package-details")).toContainText("Function album – glossy | 30 sheets | 200 photos");
+  await expect(cards.nth(0).getByTestId("package-details")).toContainText("Edited full wedding video + branded pendrive");
+  await cards.nth(9).getByTestId("package-details-btn").click();
+  await expect(cards.nth(9).getByTestId("package-details")).toContainText("12×18 big album | 20 sheets – ₹6,999");
+  await expect(cards.nth(9).getByTestId("package-details")).toContainText("12×18 small album | 20 sheets – ₹5,499");
+  // Grand: complimentary section removed, exclusive choice kept
+  await cards.nth(3).getByTestId("package-details-btn").click();
+  const grand = cards.nth(3).getByTestId("package-details");
+  await expect(grand).toContainText("Exclusive choice");
+  await expect(grand).toContainText("3 camera setup");
+  await expect(grand).not.toContainText(/complimentary|honeymoon|wonderla|amusement|invitation poster/i);
+  // unpriced package still says quote
+  await cards.nth(2).getByTestId("package-details-btn").click();
+  await expect(cards.nth(2).getByTestId("package-details")).toContainText("confirmed in your quote");
+  await cards.nth(3).getByTestId("package-customize").click();
   await expect(page.getByTestId("step-panel-2")).toBeVisible();
   await expect(page.getByTestId("event-card")).toHaveCount(3);
 });
@@ -75,16 +93,18 @@ test("builder: validation, multi-event, services, conflicts, albums, totals, pay
   await e0("ph-traditional-full").click();
   await expect(e0("ph-traditional-half").locator("input")).not.toBeChecked();
   await expect(e0("ph-traditional-full").locator("input")).toBeChecked();
-  await expect.poll(() => live(page)).toBe(9000);
+  await expect.poll(() => live(page)).toBe(T(9000));
+  // individual prices are never shown on the services step
+  await expect(page.getByTestId("step-panel-3")).not.toContainText(/₹\s?[\d,]+/);
   await e0("ph-candid-half").click();
-  await expect.poll(() => live(page)).toBe(15000);
+  await expect.poll(() => live(page)).toBe(T(15000));
   await page.getByTestId("ev1-ph-traditional-half").click();
-  await expect.poll(() => live(page)).toBe(19500);
+  await expect.poll(() => live(page)).toBe(T(19500));
   // quantity stepper
   await page.getByTestId("service-event").first().getByTestId("qty-inc").first().click();
-  await expect.poll(() => live(page)).toBe(28500);
+  await expect.poll(() => live(page)).toBe(T(28500));
   await page.getByTestId("service-event").first().getByTestId("qty-dec").first().click();
-  await expect.poll(() => live(page)).toBe(19500);
+  await expect.poll(() => live(page)).toBe(T(19500));
   await page.getByTestId("step-next").click();
 
   // step 4 albums: 12×18 40 sheets + 5 extra sheets
@@ -92,17 +112,17 @@ test("builder: validation, multi-event, services, conflicts, albums, totals, pay
   await page.getByTestId("x-alb-12x18-extra").click();
   const extraRow = page.getByTestId("x-alb-12x18-extra").locator("xpath=..");
   for (let i = 0; i < 4; i++) await extraRow.getByTestId("qty-inc").click();
-  await expect.poll(() => live(page)).toBe(19500 + 5000 + 5 * 450);
+  await expect.poll(() => live(page)).toBe(T(19500 + 5000 + 5 * 450));
   await page.getByTestId("step-next").click();
   // step 5 frames
   await page.getByTestId("x-calendar").click();
   await page.getByTestId("x-outdoor").click();
-  await expect.poll(() => live(page)).toBe(19500 + 5000 + 2250 + 500 + 5000);
+  await expect.poll(() => live(page)).toBe(T(19500 + 5000 + 2250 + 500 + 5000));
   await page.getByTestId("step-next").click();
   // step 6 digital: quote only
   await page.getByTestId("x-dg-highlight").click();
   await expect(page.getByTestId("step-panel-6")).toContainText("Request a Quote");
-  await expect.poll(() => live(page)).toBe(32250);
+  await expect.poll(() => live(page)).toBe(T(32250));
   await page.getByTestId("step-next").click();
   // step 7 validation
   await page.getByTestId("step-next").click();
@@ -113,25 +133,24 @@ test("builder: validation, multi-event, services, conflicts, albums, totals, pay
   await page.getByTestId("step-next").click();
   await expect(page.getByTestId("field-error")).toContainText("valid 10-digit");
   await page.getByTestId("c-whatsapp").fill("+91 98765 43210");
-  await page.getByTestId("c-email").fill("not-an-email");
-  await page.getByTestId("step-next").click();
-  await expect(page.getByTestId("field-error")).toContainText("valid email");
-  await page.getByTestId("c-email").fill("asha@example.com");
+  await expect(page.getByTestId("c-email")).toHaveCount(0); // short form: no email / contact-method fields
   await page.getByTestId("step-next").click();
 
   // step 8 summary
   const sum = page.getByTestId("summary");
   await expect(sum).toBeVisible();
-  await expect(sum.getByTestId("summary-total").locator("[data-value]")).toHaveAttribute("data-value", "32250");
+  await expect(sum.getByTestId("summary-total").locator("[data-value]")).toHaveAttribute("data-value", String(T(32250)));
+  await expect(sum).not.toContainText(/Subtotal/);
+  await expect(sum.getByTestId("summary-items")).not.toContainText(/₹\s?[\d,]+/);
   await expect(sum.getByTestId("quote-lines")).toContainText("Highlight Video");
   await expect(sum.getByTestId("schedule")).toContainText("15%");
   const amounts = await sum.getByTestId("schedule").locator("[data-value]").evaluateAll((els) => els.map((e) => Number(e.getAttribute("data-value"))));
-  expect(amounts).toEqual([4838, 17738, 9674]);
-  expect(amounts.reduce((a, b) => a + b, 0)).toBe(32250);
+  expect(amounts).toEqual([5563, 20398, 11127]);
+  expect(amounts.reduce((a, b) => a + b, 0)).toBe(T(32250));
   await expect(sum.getByTestId("summary-line")).toHaveCount(7);
   // remove an item → totals update
   await sum.getByRole("button", { name: /Remove Calendar/ }).click();
-  await expect(sum.getByTestId("summary-total").locator("[data-value]")).toHaveAttribute("data-value", "31750");
+  await expect(sum.getByTestId("summary-total").locator("[data-value]")).toHaveAttribute("data-value", String(T(31750)));
   await expect(sum.getByTestId("ready-panel")).toContainText("Your Photography Package Is Ready!");
 
   // WhatsApp (opens only on click, properly encoded)
@@ -144,8 +163,9 @@ test("builder: validation, multi-event, services, conflicts, albums, totals, pay
   expect(text).toContain("Name: Asha Kumar");
   expect(text).toContain("Event 1: Wedding");
   expect(text).toContain("Event 2: Reception");
-  expect(text).toContain("12×18 Album – 40 Sheets × 1 @ ₹5,000 = ₹5,000");
-  expect(text).toContain("Estimated Total: ₹31,750");
+  expect(text).toContain("- 12×18 Album – 40 Sheets");
+  expect(text).not.toMatch(/@ ₹|Subtotal|Discount/);
+  expect(text).toContain(`Estimated Total: ₹${T(31750).toLocaleString("en-IN")}`);
   expect(text).toContain("15% at booking");
   await expect(sum.getByTestId("action-status")).toContainText("not confirmed until then");
 
@@ -158,7 +178,7 @@ test("builder: validation, multi-event, services, conflicts, albums, totals, pay
   // persistence across reload
   await page.reload();
   await page.getByTestId("tab-summary").click();
-  await expect(page.getByTestId("summary-total").locator("[data-value]")).toHaveAttribute("data-value", "31750");
+  await expect(page.getByTestId("summary-total").locator("[data-value]")).toHaveAttribute("data-value", String(T(31750)));
 
   // clear
   await page.getByTestId("clear-package").click();
@@ -216,32 +236,38 @@ test("assistant: understands the example, stays in budget, editable, hands over 
   const rec = page.getByTestId("recommendation");
   await expect(rec).toBeVisible();
   await expect(rec.getByTestId("rec-event")).toHaveCount(3);
-  await expect(rec.getByTestId("rec-total").locator("[data-value]")).toHaveAttribute("data-value", "34500");
-  await expect(rec.getByTestId("rec-diff")).toContainText("₹500 under");
+  const recTotal = async () => Number(await rec.getByTestId("rec-total").locator("[data-value]").getAttribute("data-value"));
+  const start = await recTotal();
+  expect(start).toBeLessThanOrEqual(35000); // budget includes the 15%
+  await expect(rec.getByTestId("rec-diff")).toContainText("under");
   await expect(rec.getByTestId("rec-item").first()).toContainText("half day");
-  await expect(rec.getByTestId("rec-essentials")).toHaveText("₹13,500");
+  // no individual prices in the recommendation
+  await expect(rec.getByTestId("rec-lines")).not.toContainText(/₹\s?[\d,]+/);
+  await expect(rec.getByTestId("rec-item").first()).not.toContainText(/₹\s?[\d,]+/);
 
   // remove a recommendation → total drops; add back
   await rec.getByTestId("rec-remove").first().click();
-  await expect(rec.getByTestId("rec-total").locator("[data-value]")).toHaveAttribute("data-value", "30000");
+  await expect.poll(recTotal).toBeLessThan(start);
   await rec.getByTestId("rec-restore").click();
-  await expect(rec.getByTestId("rec-total").locator("[data-value]")).toHaveAttribute("data-value", "34500");
-  // replace half → full for the first item (same service, no duplicates)
-  await rec.getByTestId("rec-replace").first().selectOption({ label: "Traditional Photography – Full Day — ₹9,000" });
-  await expect(rec.getByTestId("rec-total").locator("[data-value]")).toHaveAttribute("data-value", "39000");
-  await expect(rec.getByTestId("rec-diff")).toContainText("over your");
-  await rec.getByTestId("rec-replace").first().selectOption({ label: "Traditional Photography – Half Day — ₹4,500" });
+  await expect.poll(recTotal).toBe(start);
+  // replace half → full (same service, no duplicates) → more expensive, and flagged against the budget when it no longer fits
+  await rec.getByTestId("rec-replace").first().selectOption({ label: "Traditional Photography – Full Day" });
+  await expect.poll(recTotal).toBeGreaterThan(start);
+  await rec.getByTestId("rec-replace").first().selectOption({ label: "Traditional Photography – Half Day" });
+  await expect.poll(recTotal).toBe(start);
   // an upgrade over budget needs explicit permission
-  const up = rec.getByTestId("rec-upgrade").filter({ hasText: "above your budget" }).first();
-  await up.getByTestId("upgrade-add").click();
-  await expect(up.getByTestId("upgrade-confirm")).toBeVisible();
-  await expect(rec.getByTestId("rec-total").locator("[data-value]")).toHaveAttribute("data-value", "34500");
+  const up = rec.getByTestId("rec-upgrade").filter({ hasText: "Above your budget" }).first();
+  if (await up.count()) {
+    await up.getByTestId("upgrade-add").click();
+    await expect(up.getByTestId("upgrade-confirm")).toBeVisible();
+    await expect.poll(recTotal).toBe(start);
+  }
 
   // hand over to builder → events/services carried over
   await rec.getByTestId("rec-open-builder").click();
   await expect(page.getByTestId("step-panel-2")).toBeVisible();
   await expect(page.getByTestId("event-card")).toHaveCount(3);
-  await expect.poll(() => live(page)).toBe(34500);
+  await expect.poll(() => live(page)).toBe(start);
 });
 
 test("assistant: tight budget → smaller package, never silently over budget", async ({ page }) => {
@@ -292,18 +318,18 @@ test("mobile bottom bar / desktop panel show live totals and the 15/55/30 split"
   await page.getByTestId("step-next").click();
   await page.getByTestId("ev0-ph-candid-full").click();
   await page.getByTestId("ev0-vd-traditional-full").click();
-  await expect.poll(() => live(page)).toBe(21000);
+  await expect.poll(() => live(page)).toBe(T(21000));
   if (isDesktop(page)) {
     await expect(page.getByTestId("live-panel")).toBeVisible();
     await expect(page.getByTestId("live-bar")).toBeHidden();
-    await expect(page.getByTestId("live-advance").locator("[data-value]")).toHaveAttribute("data-value", "3150");
-    await expect(page.getByTestId("live-event").locator("[data-value]")).toHaveAttribute("data-value", "11550");
-    await expect(page.getByTestId("live-final").locator("[data-value]")).toHaveAttribute("data-value", "6300");
+    await expect(page.getByTestId("live-advance").locator("[data-value]")).toHaveAttribute("data-value", "3623");
+    await expect(page.getByTestId("live-event").locator("[data-value]")).toHaveAttribute("data-value", "13283");
+    await expect(page.getByTestId("live-final").locator("[data-value]")).toHaveAttribute("data-value", "7244");
   } else {
     await expect(page.getByTestId("live-bar")).toBeVisible();
     await expect(page.getByTestId("live-panel")).toBeHidden();
     await page.getByTestId("bar-toggle").click();
-    await expect(page.getByTestId("bar-advance").locator("[data-value]")).toHaveAttribute("data-value", "3150");
+    await expect(page.getByTestId("bar-advance").locator("[data-value]")).toHaveAttribute("data-value", "3623");
     await expect(page.getByTestId("bar-count")).toHaveText("2");
   }
 });
