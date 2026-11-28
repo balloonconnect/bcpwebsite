@@ -1,0 +1,62 @@
+import { expect, test } from "@playwright/test";
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __opened: string[] }).__opened = [];
+    window.open = ((u: string) => ((window as unknown as { __opened: string[] }).__opened.push(String(u)), null)) as typeof window.open;
+  });
+  await page.goto("/about/");
+  await expect(async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event("bcp:open-offer")));
+    await expect(page.getByTestId("offer-popup")).toBeVisible({ timeout: 800 });
+  }).toPass({ timeout: 10000 });
+});
+
+test("offer: 10% off, WhatsApp number field, fits the viewport", async ({ page }) => {
+  const d = page.getByTestId("offer-popup");
+  await expect(d).toContainText("Get 10% Off");
+  await expect(d.getByTestId("offer-input")).toBeFocused();
+  const box = await d.boundingBox();
+  const vp = page.viewportSize()!;
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(vp.width);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(vp.height);
+  // 16px input so iOS does not zoom
+  expect(await d.getByTestId("offer-input").evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(16);
+});
+
+test("offer: invalid number shows an error, nothing is opened", async ({ page }) => {
+  await page.getByTestId("offer-input").fill("12345");
+  await page.getByTestId("offer-submit").click();
+  await expect(page.getByTestId("offer-error")).toContainText("10-digit");
+  expect(await page.evaluate(() => (window as unknown as { __opened: string[] }).__opened)).toEqual([]);
+});
+
+test("offer: valid number opens WhatsApp to BCP with that number; shows confirmation", async ({ page }) => {
+  await page.getByTestId("offer-input").fill("+91 98765 43210");
+  await page.getByTestId("offer-updates").check();
+  await page.getByTestId("offer-submit").click();
+  await expect(page.getByTestId("offer-done")).toContainText("+91 98765 43210");
+  const opened = await page.evaluate(() => (window as unknown as { __opened: string[] }).__opened);
+  expect(opened).toHaveLength(1);
+  expect(opened[0]).toContain("https://wa.me/917094295334?text=");
+  const text = decodeURIComponent(opened[0].split("text=")[1]);
+  expect(text).toContain("10% offer");
+  expect(text).toContain("+91 98765 43210");
+  expect(text).toContain("updates and offers");
+});
+
+test("offer: Escape closes it and it stays away after being dismissed", async ({ page }) => {
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("offer-popup")).toHaveCount(0);
+  const stored = await page.evaluate(() => localStorage.getItem("bcp-offer-v1"));
+  expect(stored).not.toBeNull();
+});
+
+test("offer: never covers the booking builder", async ({ page }) => {
+  await page.goto("/build-your-package/");
+  await expect(page.getByTestId("package-hero")).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("bcp:open-offer")));
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId("offer-popup")).toHaveCount(0);
+});

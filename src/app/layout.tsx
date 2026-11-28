@@ -11,6 +11,7 @@ import { CartProvider } from "@/lib/cart";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import CartDrawer from "@/components/CartDrawer";
+import OfferPopup from "@/components/OfferPopup";
 import CookieBanner from "@/components/CookieBanner";
 import { MotionConfig } from "@/components/MotionConfig";
 import { PackageProvider } from "@/lib/package/store";
@@ -46,6 +47,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <Footer />
               <CartDrawer />
               <FloatingChat />
+              <OfferPopup />
               <CookieBanner />
             </PackageProvider>
           </CartProvider>
