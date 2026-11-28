@@ -5,11 +5,13 @@ type Props = {
   variant: number;
   /** 0 = full painting, 1 & 2 = detail crops, 3 = room mockup */
   view?: number;
+  /** Canvas-grain noise filter. Costly to rasterise — turn off where many tiles render at once. */
+  grain?: boolean;
   className?: string;
   label?: string;
 };
 
-function Painting({ palette, variant, uid }: { palette: Palette; variant: number; uid: string }) {
+function Painting({ palette, variant, uid, grain = true }: { palette: Palette; variant: number; uid: string; grain?: boolean }) {
   const [a, b, c, d] = palette;
   const comps: Record<number, JSX.Element> = {
     0: ( // table scene
@@ -92,7 +94,7 @@ function Painting({ palette, variant, uid }: { palette: Palette; variant: number
   return (
     <>
       {comps[variant % 8]}
-      <rect x="-10" y="-10" width="120" height="120" filter={`url(#${uid}n)`} />
+      {grain && <rect x="-10" y="-10" width="120" height="120" filter={`url(#${uid}n)`} />}
     </>
   );
 }
@@ -101,10 +103,10 @@ function Painting({ palette, variant, uid }: { palette: Palette; variant: number
  * Generative, clearly-placeholder "paintings" drawn in SVG.
  * Replace with <Image src=… /> once real artwork photography is supplied.
  */
-export default function PlaceholderArt({ palette, variant, view = 0, className = "", label }: Props) {
+export default function PlaceholderArt({ palette, variant, view = 0, className = "", label, grain = true }: Props) {
   const uid = `p${variant}${view}${palette[1].slice(1)}`;
   const aria = label ? `${label} — placeholder artwork` : "Placeholder artwork";
-  const defs = (
+  const defs = grain && (
     <defs>
       <filter id={`${uid}n`}>
         <feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" stitchTiles="stitch" />
@@ -122,7 +124,7 @@ export default function PlaceholderArt({ palette, variant, view = 0, className =
         <rect y="78" width="100" height="22" fill="#D9CFC3" />
         <rect x="31" y="12" width="38" height="46" fill="#1d1a18" />
         <svg x="33" y="14" width="34" height="42" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice">
-          <Painting palette={palette} variant={variant} uid={uid} />
+          <Painting palette={palette} variant={variant} uid={uid} grain={grain} />
         </svg>
         <rect x="18" y="66" width="64" height="14" fill="#B58A5F" />
         <rect x="22" y="80" width="2" height="6" fill="#7a5b3d" />
@@ -136,7 +138,7 @@ export default function PlaceholderArt({ palette, variant, view = 0, className =
   return (
     <svg viewBox={vb} preserveAspectRatio="xMidYMid slice" className={`block h-full w-full ${className}`} role="img" aria-label={aria}>
       {defs}
-      <Painting palette={palette} variant={variant} uid={uid} />
+      <Painting palette={palette} variant={variant} uid={uid} grain={grain} />
     </svg>
   );
 }
