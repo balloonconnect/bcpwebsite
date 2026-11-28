@@ -7,7 +7,7 @@ import { useEffect } from "react";
 import { NAV, isActive } from "./Navigation";
 import { EASE } from "./AnimationWrapper";
 import { useCart } from "@/lib/cart";
-import { site } from "@/data/catalog";
+import { site, telLink, waLink } from "@/data/catalog";
 
 export default function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   const path = usePathname();
@@ -70,10 +70,10 @@ export default function MobileMenu({ open, onClose }: { open: boolean; onClose: 
                 Cart <span className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-paper px-1 text-[10px] text-accent">{count}</span>
               </button>
             </div>
-            <div className="flex items-center justify-center gap-6 border-t border-paper/20 pt-5 text-sm">
-              <span className="text-[11px] uppercase tracking-label text-paper/60">Follow</span>
+            <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-paper/20 pt-5 text-sm">
+              <a href={waLink()} target="_blank" rel="noreferrer">WhatsApp</a>
+              <a href={telLink}>{site.phone}</a>
               <a href={site.instagram} target="_blank" rel="noreferrer">Instagram</a>
-              <a href={site.tiktok} target="_blank" rel="noreferrer">TikTok</a>
             </div>
           </motion.div>
         </motion.div>

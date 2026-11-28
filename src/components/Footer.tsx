@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { footerLinks, site } from "@/data/catalog";
+import { footerLinks, site, telLink, waLink } from "@/data/catalog";
 import Social from "./Social";
 import { openCookieSettings } from "./CookieBanner";
 
@@ -33,7 +33,14 @@ export default function Footer() {
   return (
     <footer className="mt-32 border-t border-line px-[var(--gutter)] py-10">
       <FooterContent />
-      <p className="mt-8 text-[11px] text-mute">© {new Date().getFullYear()} {site.artist}. {site.placeholderNotice}</p>
+      <address className="mt-8 flex flex-wrap gap-x-6 gap-y-2 border-t border-line pt-6 text-[13px] not-italic" data-testid="footer-contact">
+        <span className="font-medium">{site.artist}</span>
+        <a href={telLink} className="link-underline">{site.phone}</a>
+        <a href={waLink()} target="_blank" rel="noreferrer" className="link-underline">WhatsApp</a>
+        <a href={`mailto:${site.email}`} className="link-underline">{site.email}</a>
+        <a href={site.instagram} target="_blank" rel="noreferrer" className="link-underline">{site.instagramHandle}</a>
+      </address>
+      <p className="mt-4 text-[11px] text-mute">© {new Date().getFullYear()} {site.artist}. {site.placeholderNotice}</p>
     </footer>
   );
 }

@@ -31,14 +31,17 @@ export type Collection = { slug: string; number: string; title: string; descript
 
 export const site = {
   artist: "Balloon Connect Photography",
-  tagline: "Paintings — [Your city, Country]",
+  tagline: "Photography by Vignesh Kannan",
   announcement: "The new collection, Small Hours, will be available from [month year].",
-  email: "hello@example.com",
-  instagram: "https://www.instagram.com/",
-  tiktok: "https://www.tiktok.com/",
+  // Contact details (shown across the site)
+  phone: "+91 70942 95334",
+  whatsapp: "917094295334",
+  email: "balloonconnectcbe@gmail.com",
+  instagram: "https://www.instagram.com/balloon_connect_photography/",
+  instagramHandle: "@balloon_connect_photography",
   intro:
     "Every painting belongs to a collection — a series made in the same season, around the same questions. Choose a work to see it up close.",
-  placeholderNotice: "Demo site — all names, works, prices and copy are placeholders.",
+  placeholderNotice: "Artwork images, prices and some copy are placeholders.",
 };
 
 export const collections: Collection[] = [
@@ -110,3 +113,8 @@ export const footerLinks = [
   { href: "/privacy/", label: "Privacy" },
   { href: "/terms/", label: "Terms" },
 ];
+
+/** Contact links */
+export const waLink = (text = "Hi Balloon Connect Photography, I'd like to know more.") =>
+  `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(text)}`;
+export const telLink = `tel:${site.phone.replace(/\s/g, "")}`;

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { site } from "@/data/catalog";
+import { site, telLink, waLink } from "@/data/catalog";
 import Social from "@/components/Social";
 import ContactForm from "@/components/ContactForm";
 import { Reveal, SplitText } from "@/components/AnimationWrapper";
@@ -16,10 +16,13 @@ export default function ContactPage() {
         </h1>
         <Reveal delay={0.2}>
           <p className="mt-8 max-w-md text-[15px] leading-relaxed text-mute">
-            Questions about a painting, an original, prints or a collaboration? Send a message. [Placeholder: add the real response time.]
+            Questions about a shoot, prints or a collaboration? Call or WhatsApp us, or send a message below.
           </p>
-          <dl className="mt-12 space-y-6 text-sm">
-            <div><dt className="label">Email</dt><dd className="mt-1"><a href={`mailto:${site.email}`} className="link-underline">{site.email}</a> <span className="text-mute">(placeholder)</span></dd></div>
+          <dl className="mt-12 space-y-6 text-sm" data-testid="contact-details">
+            <div><dt className="label">Business name</dt><dd className="mt-1">{site.artist}</dd></div>
+            <div><dt className="label">Phone / WhatsApp</dt><dd className="mt-1 flex flex-wrap gap-x-4"><a href={telLink} className="link-underline">{site.phone}</a><a href={waLink()} target="_blank" rel="noreferrer" className="link-underline">Chat on WhatsApp ↗</a></dd></div>
+            <div><dt className="label">Email</dt><dd className="mt-1"><a href={`mailto:${site.email}`} className="link-underline">{site.email}</a></dd></div>
+            <div><dt className="label">Instagram</dt><dd className="mt-1"><a href={site.instagram} target="_blank" rel="noreferrer" className="link-underline">{site.instagramHandle}</a></dd></div>
           </dl>
           <div className="mt-10"><Social /></div>
         </Reveal>
