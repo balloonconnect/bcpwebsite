@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
 const pages = [
-  "/", "/collections/", "/collections/wedding/", "/collections/engagement-pre-wedding/", "/collections/maternity/",
+  "/", "/collections/", "/build-your-package/", "/collections/wedding/", "/collections/engagement-pre-wedding/", "/collections/maternity/",
   "/collections/baby-shower/", "/collections/newborn-baby/", "/collections/family-celebrations/", "/collections/albums-prints/",
   "/collections/films/", "/collections/glamour-model/", "/products/after-dinner/", "/products/the-blue-blouse/",
   "/about/", "/contact/", "/account/", "/cart/", "/press/", "/shipping-returns/", "/privacy/", "/terms/",

@@ -1,0 +1,222 @@
+/**
+ * BCP rate card — the ONE place prices live.
+ *
+ * Nothing in the UI hard-codes a price: every component reads this catalogue through the pricing engine
+ * (src/lib/package/engine.ts). The shape mirrors the database tables (services, packages, discounts,
+ * events, payment schedule) so it can later be served from an admin-managed backend unchanged.
+ *
+ * Rules for editing:
+ *  - `price: null` means "no configured rate" and is always shown as "Request a Quote" — never estimated.
+ *  - Package concepts have NO configured package price yet (`startingPrice: null`) → "Request a Custom Quote".
+ *  - Set `enabled: false` to hide a service everywhere.
+ */
+
+export type Group = "photography" | "videography" | "album" | "frame" | "addon" | "digital";
+
+export interface Service {
+  id: string;
+  group: Group;
+  name: string;
+  /** Rupees. null = not configured → "Request a Quote". */
+  price: number | null;
+  /** True when the item is priced per event (photography / videography). Otherwise once per package. */
+  perEvent: boolean;
+  /** Services sharing a conflictKey cannot be selected together for the same event (half vs full day). */
+  conflictKey?: string;
+  coverage?: "half" | "full";
+  style?: "traditional" | "candid";
+  size?: "12x18" | "12x8";
+  sheets?: number;
+  /** Extra-sheet line (priced per sheet, quantity = sheets). */
+  extraSheet?: boolean;
+  detail?: string;
+  /** Shown beside the price (e.g. "+ travel"). */
+  priceNote?: string;
+  /** Rate must be double-checked by BCP before the price is published. */
+  verifyRate?: boolean;
+  enabled: boolean;
+}
+
+export interface EventType {
+  id: string;
+  label: string;
+}
+
+export interface PackageConcept {
+  id: string;
+  name: string;
+  category: string;
+  blurb: string;
+  /** Event types pre-selected when "Customize Package" is used (editable). */
+  events: string[];
+  /** Portfolio photo id (public/portfolio/bcp-ig-<id>.webp). */
+  photo: string;
+  /** null → "Request a Custom Quote". */
+  startingPrice: number | null;
+  /** Only set values BCP has defined. Unset fields render as "Confirmed in your quote". */
+  crew?: string;
+  coverage?: string;
+  album?: string;
+  video?: string;
+  included?: string[];
+  /** Rate-card service ids offered as optional extras for this concept. */
+  addOns: string[];
+}
+
+export interface Discount {
+  code: string;
+  label: string;
+  type: "percent" | "flat";
+  value: number;
+  minSubtotal?: number;
+  enabled: boolean;
+}
+
+export interface PaymentStep {
+  id: string;
+  label: string;
+  pct: number;
+  when: string;
+}
+
+export interface Rules {
+  /** Events up to this many hours are recommended as half day, longer as full day. */
+  halfDayMaxHours: number;
+  defaultAlbumSize: "12x18" | "12x8";
+}
+
+export interface Catalogue {
+  services: Service[];
+  events: EventType[];
+  packages: PackageConcept[];
+  discounts: Discount[];
+  payment: PaymentStep[];
+  rules: Rules;
+}
+
+const ph = (style: "traditional" | "candid", coverage: "half" | "full", price: number): Service => ({
+  id: `ph-${style}-${coverage}`,
+  group: "photography",
+  name: `${style === "traditional" ? "Traditional" : "Candid"} Photography – ${coverage === "half" ? "Half Day" : "Full Day"}`,
+  price,
+  perEvent: true,
+  conflictKey: `photo-${style}`,
+  coverage,
+  style,
+  enabled: true,
+});
+const vd = (style: "traditional" | "candid", coverage: "half" | "full", price: number): Service => ({
+  id: `vd-${style}-${coverage}`,
+  group: "videography",
+  name: `${style === "traditional" ? "Traditional" : "Candid"} Videography – ${coverage === "half" ? "Half Day" : "Full Day"}`,
+  price,
+  perEvent: true,
+  conflictKey: `video-${style}`,
+  coverage,
+  style,
+  enabled: true,
+});
+const album = (size: "12x18" | "12x8", sheets: number, price: number): Service => ({
+  id: `alb-${size}-${sheets}`,
+  group: "album",
+  name: `${size === "12x18" ? "12×18" : "12×8"} Album – ${sheets} Sheets`,
+  price,
+  perEvent: false,
+  size,
+  sheets,
+  enabled: true,
+});
+const digital = (id: string, name: string): Service => ({ id, group: "digital", name, price: null, perEvent: false, enabled: true });
+
+export const catalogue: Catalogue = {
+  services: [
+    // Photography
+    ph("traditional", "half", 4500),
+    ph("traditional", "full", 9000),
+    ph("candid", "half", 6000),
+    ph("candid", "full", 12000),
+    // Videography
+    vd("traditional", "half", 4500),
+    vd("traditional", "full", 9000),
+    vd("candid", "half", 6000),
+    vd("candid", "full", 12000),
+    // Albums — 12×18
+    album("12x18", 20, 3000),
+    album("12x18", 30, 4000),
+    album("12x18", 40, 5000),
+    album("12x18", 50, 6000),
+    { id: "alb-12x18-extra", group: "album", name: "12×18 Extra Sheet", price: 450, perEvent: false, size: "12x18", extraSheet: true, enabled: true },
+    // Albums — 12×8
+    album("12x8", 20, 2000),
+    album("12x8", 30, 2700),
+    album("12x8", 40, 3400),
+    album("12x8", 50, 4200),
+    { id: "alb-12x8-extra", group: "album", name: "12×8 Extra Sheet", price: 350, perEvent: false, size: "12x8", extraSheet: true, enabled: true },
+    // Other albums
+    { id: "alb-combo", group: "album", name: "Special Combo Mixed Sheet", price: 3000, perEvent: false, enabled: true },
+    { id: "alb-a4", group: "album", name: "A4 Album", price: 3499, perEvent: false, detail: "20 sheets / 40 sides", enabled: true },
+    { id: "alb-a3", group: "album", name: "A3 Album", price: 4999, perEvent: false, detail: "20 sheets / 40 sides", enabled: true },
+    // Frames
+    { id: "frame-12x8", group: "frame", name: "12×8 Frame", price: 600, perEvent: false, enabled: true },
+    { id: "frame-12x10", group: "frame", name: "12×10 Frame", price: 650, perEvent: false, enabled: true },
+    { id: "frame-12x18", group: "frame", name: "12×18 Frame", price: 600, perEvent: false, verifyRate: true, detail: "Rate to be verified by BCP before publishing", enabled: true },
+    // Add-ons
+    { id: "calendar", group: "addon", name: "Calendar", price: 500, perEvent: false, enabled: true },
+    { id: "pendrive", group: "addon", name: "Pendrive", price: 1000, perEvent: false, enabled: true },
+    { id: "pendrive-premium", group: "addon", name: "Premium Pendrive", price: 1500, perEvent: false, enabled: true },
+    { id: "outdoor", group: "addon", name: "Outdoor Photoshoot", price: 5000, perEvent: false, priceNote: "+ travel", detail: "Travel charges are quoted separately by BCP", enabled: true },
+    // Video & digital deliverables — no configured rate yet → Request a Quote
+    digital("dg-highlight", "Highlight Video"),
+    digital("dg-full-video", "Full Event Video"),
+    digital("dg-cinematic", "Cinematic Reel"),
+    digital("dg-reel", "Short Instagram Reel"),
+    digital("dg-gallery", "Digital Photo Gallery"),
+    digital("dg-edited", "Edited Digital Photos"),
+    digital("dg-extra-edit", "Additional Photo Editing"),
+  ],
+
+  events: [
+    { id: "engagement", label: "Engagement" },
+    { id: "wedding", label: "Wedding" },
+    { id: "reception", label: "Reception" },
+    { id: "pre-wedding", label: "Pre-Wedding" },
+    { id: "post-wedding", label: "Post-Wedding" },
+    { id: "baby-shower", label: "Baby Shower" },
+    { id: "maternity", label: "Maternity" },
+    { id: "birthday", label: "Birthday" },
+    { id: "baby-shoot", label: "Baby Shoot" },
+    { id: "puberty", label: "Puberty Function" },
+    { id: "housewarming", label: "Housewarming" },
+    { id: "other", label: "Other" },
+  ],
+
+  // 11 package concepts. No package price or inclusion is configured yet, so each shows
+  // "Request a Custom Quote" until BCP fills these in (admin panel / this file).
+  packages: [
+    { id: "wedding-essential", name: "Wedding Essential", category: "Wedding", blurb: "A focused wedding-day package for the muhurtham and family portraits.", events: ["wedding"], photo: "DWiBQFWkn5V", startingPrice: null, addOns: ["alb-12x8-20", "frame-12x8", "pendrive"] },
+    { id: "wedding-signature", name: "Wedding Signature", category: "Wedding", blurb: "Traditional and candid storytelling for the full wedding ceremony.", events: ["wedding"], photo: "DVpVlITkpAo", startingPrice: null, addOns: ["alb-12x18-30", "frame-12x18", "calendar"] },
+    { id: "wedding-premium", name: "Wedding Premium", category: "Wedding", blurb: "Photo and video coverage with a premium album.", events: ["wedding"], photo: "DbCd3CByJmj", startingPrice: null, addOns: ["alb-12x18-40", "pendrive-premium", "dg-highlight"] },
+    { id: "wedding-grand", name: "Wedding Grand Celebration", category: "Wedding", blurb: "Everything across engagement, wedding and reception.", events: ["engagement", "wedding", "reception"], photo: "DWvFklkEpxm", startingPrice: null, addOns: ["alb-12x18-50", "outdoor", "dg-cinematic"] },
+    { id: "engagement-moments", name: "Engagement Moments", category: "Engagement", blurb: "Rings, promises and relaxed couple portraits.", events: ["engagement"], photo: "DVUohoPElqY", startingPrice: null, addOns: ["frame-12x10", "calendar", "dg-reel"] },
+    { id: "reception-special", name: "Reception Special", category: "Reception", blurb: "Candid coverage of your reception evening.", events: ["reception"], photo: "DTMynIfEmtv", startingPrice: null, addOns: ["alb-12x8-30", "frame-12x8", "dg-highlight"] },
+    { id: "pre-wedding-experience", name: "Pre-Wedding Experience", category: "Pre-Wedding", blurb: "A styled outdoor shoot with your story at the centre.", events: ["pre-wedding"], photo: "DbXE3NGEp2Z", startingPrice: null, addOns: ["outdoor", "frame-12x18", "dg-reel"] },
+    { id: "baby-shower-memories", name: "Baby Shower Memories", category: "Baby Shower", blurb: "Seemantham and baby-shower rituals, family and décor.", events: ["baby-shower"], photo: "DQxtVndkjdn", startingPrice: null, addOns: ["alb-12x8-20", "frame-12x8", "calendar"] },
+    { id: "maternity-story", name: "Maternity Story", category: "Maternity", blurb: "Graceful maternity portraits, indoors or outdoors.", events: ["maternity"], photo: "Da9KGSNSpnm", startingPrice: null, addOns: ["outdoor", "frame-12x10", "dg-edited"] },
+    { id: "baby-kids-memories", name: "Baby & Kids Memories", category: "Baby & Kids", blurb: "Newborn, milestone and kids portraits.", events: ["baby-shoot"], photo: "DSMFI-Gkos2", startingPrice: null, addOns: ["alb-12x8-20", "calendar", "frame-12x8"] },
+    { id: "family-celebration", name: "Family Celebration", category: "Family", blurb: "Birthdays, functions and family portraits.", events: ["birthday"], photo: "DUR6UMnkm2g", startingPrice: null, addOns: ["frame-12x10", "calendar", "pendrive"] },
+  ],
+
+  // No discounts are configured. Add entries here (or via the admin panel) to enable promo codes.
+  discounts: [],
+
+  payment: [
+    { id: "advance", label: "Booking Advance", pct: 15, when: "At booking" },
+    { id: "event", label: "Event Day Payment", pct: 55, when: "On event day" },
+    { id: "final", label: "Final Payment", pct: 30, when: "Before album printing / delivery" },
+  ],
+
+  rules: { halfDayMaxHours: 5, defaultAlbumSize: "12x18" },
+};
+
+export const serviceById = (id: string, cat: Catalogue = catalogue) => cat.services.find((s) => s.id === id);
+export const eventLabel = (type: string, cat: Catalogue = catalogue) => cat.events.find((e) => e.id === type)?.label ?? type;
