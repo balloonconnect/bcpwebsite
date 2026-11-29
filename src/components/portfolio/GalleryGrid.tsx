@@ -7,9 +7,11 @@ import type { PortfolioItem } from "@/data/portfolio";
 import GalleryFilters from "./GalleryFilters";
 import GalleryLightbox from "./GalleryLightbox";
 import PlaceholderSlot from "./PlaceholderSlot";
+import { T, useLang } from "@/lib/i18n";
 
 /** Masonry photo gallery with subcategory filters and a lightbox. Images lazy-load. */
 export default function GalleryGrid({ items, subcategories }: { items: PortfolioItem[]; subcategories: string[] }) {
+  const { t } = useLang();
   const [filter, setFilter] = useState("All");
   const [open, setOpen] = useState<number | null>(null);
 
@@ -40,7 +42,7 @@ export default function GalleryGrid({ items, subcategories }: { items: Portfolio
               onClick={() => setOpen(k)}
               className="group relative mb-2 block w-full break-inside-avoid overflow-hidden rounded-[4px] bg-bone sm:mb-3"
               style={{ aspectRatio: `${it.width} / ${it.height}` }}
-              aria-label={`Open ${it.subcategory} photo`}
+              aria-label={t("Open {s} photo").replace("{s}", t(it.subcategory))}
               data-testid="gallery-item"
             >
               <img
@@ -54,7 +56,7 @@ export default function GalleryGrid({ items, subcategories }: { items: Portfolio
               />
               <span className="absolute inset-0 bg-black/0 transition-colors duration-500 group-hover:bg-black/20" />
               <span className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-[11px] uppercase tracking-label text-white opacity-0 transition-opacity duration-500 group-hover:opacity-100">
-                {it.subcategory}
+                {t(it.subcategory)}
                 <Expand className="h-4 w-4" />
               </span>
             </motion.button>

@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { PortfolioItem } from "@/data/portfolio";
+import { T, useLang } from "@/lib/i18n";
 
 /** Full-screen photo viewer: prev/next and close icons, ← → Esc keys, swipe on touch, focus kept inside. */
 export default function GalleryLightbox({
@@ -68,6 +69,7 @@ export default function GalleryLightbox({
   }, [index, items, n]);
 
   if (typeof document === "undefined") return null;
+  const { t } = useLang();
   const item = index !== null ? items[index] : null;
 
   return createPortal(
@@ -77,7 +79,7 @@ export default function GalleryLightbox({
           ref={dialogRef}
           role="dialog"
           aria-modal="true"
-          aria-label="Photo viewer"
+          aria-label={t("Photo viewer")}
           className="fixed inset-0 z-[80] flex flex-col bg-[rgba(12,10,10,0.96)] text-white"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -96,12 +98,12 @@ export default function GalleryLightbox({
         >
           <div className="flex items-center justify-between px-[var(--gutter)] py-4">
             <p className="text-[12px] uppercase tracking-label text-white/70" data-testid="lightbox-counter">
-              {index! + 1} / {n} <span className="mx-2 text-white/30">·</span> {item.subcategory}
+              {index! + 1} / {n} <span className="mx-2 text-white/30">·</span> {t(item.subcategory)}
             </p>
             <button
               ref={closeRef}
               onClick={onClose}
-              aria-label="Close"
+              aria-label={t("Close")}
               className="flex h-11 w-11 items-center justify-center rounded-full border border-white/25 transition-colors hover:bg-white hover:text-ink"
               data-testid="lightbox-close"
             >
@@ -130,7 +132,7 @@ export default function GalleryLightbox({
               <>
                 <button
                   onClick={() => go(-1)}
-                  aria-label="Previous photo"
+                  aria-label={t("Previous photo")}
                   className="absolute left-2 top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 backdrop-blur transition-colors hover:bg-white hover:text-ink sm:left-5"
                   data-testid="lightbox-prev"
                 >
@@ -138,7 +140,7 @@ export default function GalleryLightbox({
                 </button>
                 <button
                   onClick={() => go(1)}
-                  aria-label="Next photo"
+                  aria-label={t("Next photo")}
                   className="absolute right-2 top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 backdrop-blur transition-colors hover:bg-white hover:text-ink sm:right-5"
                   data-testid="lightbox-next"
                 >
@@ -147,7 +149,7 @@ export default function GalleryLightbox({
               </>
             )}
           </div>
-          <p className="pb-5 text-center text-[11px] uppercase tracking-label text-white/40 sm:hidden">Swipe to browse</p>
+          <p className="pb-5 text-center text-[11px] uppercase tracking-label text-white/40 sm:hidden"><T>Swipe to browse</T></p>
         </motion.div>
       )}
     </AnimatePresence>,

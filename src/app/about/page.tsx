@@ -143,7 +143,7 @@ export default function AboutPage() {
       </section>
 
       {/* Founder's note */}
-      <section className="mx-auto mt-28 max-w-[900px] text-center" aria-label="A little note from the founder">
+      <section className="mx-auto mt-28 max-w-[900px] text-center">
         <Reveal><p className="eyebrow"><T>A little note from the founder</T></p></Reveal>
         <blockquote className="mt-6">
           <p className="display-m font-display italic">
@@ -167,7 +167,7 @@ export default function AboutPage() {
             <T>Your wedding, your baby's first moments, your family celebration or your personal milestone — every story deserves to be remembered. Let's make your moments unforgettable.</T>
           </p>
           <p className="mt-6 font-display text-xl italic"><T>Preview. Smile. Refer.</T></p>
-          <ul className="mt-6 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[12px] uppercase tracking-label text-mute" aria-label="Locations we serve">
+          <ul className="mt-6 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[12px] uppercase tracking-label text-mute">
             {CITIES.map((c, i) => <li key={c}>{i > 0 && <span aria-hidden className="mr-4">·</span>}<T>{c}</T></li>)}
           </ul>
           <div className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-2 text-[15px]">

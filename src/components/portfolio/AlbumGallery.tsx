@@ -5,6 +5,7 @@ import type { PortfolioItem } from "@/data/portfolio";
 import PlaceholderSlot from "./PlaceholderSlot";
 import VideoCard from "./VideoCard";
 import VideoPlayer from "./VideoPlayer";
+import { T, useLang } from "@/lib/i18n";
 
 /** Albums & Prints — one shelf per product type: album walkthrough videos plus labelled photo slots. */
 export default function AlbumGallery({ items, subcategories }: { items: PortfolioItem[]; subcategories: string[] }) {
@@ -20,8 +21,8 @@ export default function AlbumGallery({ items, subcategories }: { items: Portfoli
           <section key={s} aria-labelledby={`a-${k}`} className="grid gap-6 md:grid-cols-[minmax(0,15rem)_1fr] md:gap-10" data-testid="album-shelf">
             <div className="border-t border-line pt-4">
               <p className="text-[13px] tracking-label text-flame">{String(k + 1).padStart(2, "0")}</p>
-              <h2 id={`a-${k}`} className="mt-2 font-display text-[clamp(1.5rem,1.2rem+1vw,2.25rem)] leading-tight">{s}</h2>
-              {vids.length > 0 && <p className="label mt-3">{vids.length} {vids.length === 1 ? "video" : "videos"}</p>}
+              <h2 id={`a-${k}`} className="mt-2 font-display text-[clamp(1.5rem,1.2rem+1vw,2.25rem)] leading-tight"><T>{s}</T></h2>
+              {vids.length > 0 && <p className="label mt-3">{vids.length} <T>{vids.length === 1 ? "video" : "videos"}</T></p>}
             </div>
             <div className="grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 xl:grid-cols-4">
               {vids.map((v) => (

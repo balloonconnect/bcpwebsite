@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, Loader2 } from "lucide-react";
 import { waLink } from "@/data/catalog";
 import { EASE } from "./AnimationWrapper";
+import { T, useLang } from "@/lib/i18n";
 
 type Fields = { name: string; email: string; subject: string; message: string };
 type Errors = Partial<Record<keyof Fields, string>>;
@@ -33,6 +34,7 @@ export function validateContact(f: Fields): Errors {
 }
 
 export default function ContactForm() {
+  const { t } = useLang();
   const [f, setF] = useState<Fields>({ name: "", email: "", subject: "", message: "" });
   const [errors, setErrors] = useState<Errors>({});
   const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
@@ -69,7 +71,7 @@ export default function ContactForm() {
     <AnimatePresence>
       {errors[k] && (
         <motion.p id={`cf-${k}-err`} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-2 text-xs text-clay" role="alert">
-          {errors[k]}
+          {t(errors[k]!)}
         </motion.p>
       )}
     </AnimatePresence>
@@ -80,46 +82,46 @@ export default function ContactForm() {
       {state === "sent" ? (
         <motion.div key="ok" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: EASE }} className="bg-bone p-10" role="status" data-testid="contact-success">
           <span className="grid h-12 w-12 place-items-center rounded-full bg-ink text-paper"><Check size={20} /></span>
-          <p className="mt-6 font-display text-4xl">Thank you, {f.name.split(" ")[0]}.</p>
+          <p className="mt-6 font-display text-4xl">{t("Thank you,")} {f.name.split(" ")[0]}.</p>
           <p className="mt-3 text-[15px] text-mute">
-            {ENDPOINT ? "Your message has been sent. You'll hear back soon." : "WhatsApp is opening with your message — press send there and BCP will reply soon."}
+            {t(ENDPOINT ? "Your message has been sent. You'll hear back soon." : "WhatsApp is opening with your message — press send there and BCP will reply soon.")}
           </p>
           <button onClick={() => { setF({ name: "", email: "", subject: "", message: "" }); setState("idle"); }} className="btn-ghost mt-8">
-            Send another
+            {t("Send another")}
           </button>
         </motion.div>
       ) : (
         <motion.form key="form" onSubmit={submit} noValidate exit={{ opacity: 0, y: -10 }} className="space-y-8" data-testid="contact-form">
           <div className="grid gap-8 sm:grid-cols-2">
             <div>
-              <label htmlFor="cf-name" className="label">Name</label>
+              <label htmlFor="cf-name" className="label">{t("Name")}</label>
               <input id="cf-name" className="field" value={f.name} onChange={set("name")} aria-invalid={!!errors.name} aria-describedby="cf-name-err" autoComplete="name" />
               <Err k="name" />
             </div>
             <div>
-              <label htmlFor="cf-email" className="label">Email</label>
+              <label htmlFor="cf-email" className="label">{t("Email")}</label>
               <input id="cf-email" type="email" className="field" value={f.email} onChange={set("email")} aria-invalid={!!errors.email} aria-describedby="cf-email-err" autoComplete="email" />
               <Err k="email" />
             </div>
           </div>
           <div>
-            <label htmlFor="cf-subject" className="label">Subject</label>
+            <label htmlFor="cf-subject" className="label">{t("Subject")}</label>
             <select id="cf-subject" className="field appearance-none" value={f.subject} onChange={set("subject")} aria-invalid={!!errors.subject} aria-describedby="cf-subject-err">
-              <option value="">Choose…</option>
+              <option value="">{t("Choose…")}</option>
               {Object.entries(SUBJECTS).map(([v, l]) => (
-                <option key={v} value={v}>{l}</option>
+                <option key={v} value={v}>{t(l)}</option>
               ))}
             </select>
             <Err k="subject" />
           </div>
           <div>
-            <label htmlFor="cf-message" className="label">Message</label>
+            <label htmlFor="cf-message" className="label">{t("Message")}</label>
             <textarea id="cf-message" rows={6} className="field resize-none" value={f.message} onChange={set("message")} aria-invalid={!!errors.message} aria-describedby="cf-message-err" />
             <Err k="message" />
           </div>
-          {state === "failed" && <p className="text-sm text-clay" role="alert">Something went wrong. Please try again or email directly.</p>}
+          {state === "failed" && <p className="text-sm text-clay" role="alert">{t("Something went wrong. Please try again or email directly.")}</p>}
           <button className="btn-primary w-full sm:w-auto" disabled={state === "sending"} data-testid="contact-submit">
-            {state === "sending" ? (<><Loader2 size={16} className="mr-2 animate-spin" /> Sending…</>) : "Send message"}
+            {state === "sending" ? (<><Loader2 size={16} className="mr-2 animate-spin" /> {t("Sending…")}</>) : t("Send message")}
           </button>
         </motion.form>
       )}

@@ -1,4 +1,5 @@
 import { ImagePlus } from "lucide-react";
+import { T, useLang } from "@/lib/i18n";
 
 /** Clearly labelled temporary slot shown where real photos are still to be added. */
 export default function PlaceholderSlot({ label, ratio = "aspect-[4/5]" }: { label: string; ratio?: string }) {
@@ -8,8 +9,8 @@ export default function PlaceholderSlot({ label, ratio = "aspect-[4/5]" }: { lab
       data-testid="placeholder-slot"
     >
       <ImagePlus className="h-7 w-7 text-mute" strokeWidth={1.25} />
-      <p className="font-display text-lg">{label}</p>
-      <p className="label">Photos coming soon</p>
+      <p className="font-display text-lg"><T>{label}</T></p>
+      <p className="label"><T>Photos coming soon</T></p>
     </div>
   );
 }

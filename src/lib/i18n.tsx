@@ -4,8 +4,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { TA as TA0 } from "./i18n-ta";
 import { TA_PAGES } from "./i18n-ta-pages";
 import { TA_APP } from "./i18n-ta-app";
+import { TA_CHAT, translateDynamic } from "./i18n-chat";
 
-const TA: Record<string, string> = { ...TA0, ...TA_PAGES, ...TA_APP };
+const TA: Record<string, string> = { ...TA0, ...TA_PAGES, ...TA_APP, ...TA_CHAT };
 
 export type Lang = "en" | "ta";
 const KEY = "bcp-lang";
@@ -35,7 +36,7 @@ export function LangProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   }, []);
 
-  const t = useCallback((en: string) => (lang === "ta" ? TA[en] ?? en : en), [lang]);
+  const t = useCallback((en: string) => (lang === "ta" ? TA[en] ?? translateDynamic(en, TA) ?? en : en), [lang]);
   const value = useMemo(() => ({ lang, setLang, t }), [lang, setLang, t]);
   return <LangContext.Provider value={value}>{children}</LangContext.Provider>;
 }

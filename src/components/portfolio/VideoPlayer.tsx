@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { embedUrl, type PortfolioItem } from "@/data/portfolio";
+import { T, useLang } from "@/lib/i18n";
 
 /** Video lightbox. The player only loads when opened and never autoplays. */
 export default function VideoPlayer({
@@ -41,6 +42,7 @@ export default function VideoPlayer({
   }, [open, index, n, onClose, onIndex]);
 
   if (typeof document === "undefined") return null;
+  const { t } = useLang();
   const it = index !== null ? items[index] : null;
 
   return createPortal(
@@ -49,7 +51,7 @@ export default function VideoPlayer({
         <motion.div
           role="dialog"
           aria-modal="true"
-          aria-label={it.title}
+          aria-label={t(it.title)}
           className="fixed inset-0 z-[80] flex flex-col bg-[rgba(12,10,10,0.96)] text-white"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -58,9 +60,9 @@ export default function VideoPlayer({
         >
           <div className="flex items-center justify-between gap-4 px-[var(--gutter)] py-4">
             <p className="min-w-0 truncate text-[12px] uppercase tracking-label text-white/70">
-              {index! + 1} / {n} <span className="mx-2 text-white/30">·</span> {it.title}
+              {index! + 1} / {n} <span className="mx-2 text-white/30">·</span> {t(it.title)}
             </p>
-            <button ref={closeRef} onClick={onClose} aria-label="Close" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/25 hover:bg-white hover:text-ink" data-testid="video-close">
+            <button ref={closeRef} onClick={onClose} aria-label={t("Close")} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/25 hover:bg-white hover:text-ink" data-testid="video-close">
               <X className="h-5 w-5" />
             </button>
           </div>
@@ -69,7 +71,7 @@ export default function VideoPlayer({
               <iframe
                 key={it.id}
                 src={embedUrl(it.videoUrl!)}
-                title={it.title}
+                title={t(it.title)}
                 className="h-full w-full"
                 allow="encrypted-media; picture-in-picture; fullscreen"
                 allowFullScreen
@@ -79,10 +81,10 @@ export default function VideoPlayer({
             </div>
             {n > 1 && (
               <>
-                <button onClick={() => onIndex((index! - 1 + n) % n)} aria-label="Previous video" className="absolute left-2 top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 hover:bg-white hover:text-ink sm:left-5">
+                <button onClick={() => onIndex((index! - 1 + n) % n)} aria-label={t("Previous video")} className="absolute left-2 top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 hover:bg-white hover:text-ink sm:left-5">
                   <ChevronLeft className="h-6 w-6" />
                 </button>
-                <button onClick={() => onIndex((index! + 1) % n)} aria-label="Next video" className="absolute right-2 top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 hover:bg-white hover:text-ink sm:right-5">
+                <button onClick={() => onIndex((index! + 1) % n)} aria-label={t("Next video")} className="absolute right-2 top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 hover:bg-white hover:text-ink sm:right-5">
                   <ChevronRight className="h-6 w-6" />
                 </button>
               </>

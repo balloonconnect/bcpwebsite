@@ -6,6 +6,7 @@ import type { PortfolioItem } from "@/data/portfolio";
 import GalleryFilters from "./GalleryFilters";
 import VideoCard from "./VideoCard";
 import VideoPlayer from "./VideoPlayer";
+import { T, useLang } from "@/lib/i18n";
 
 /** Films grouped into separate collections (one section per subcategory), with filters. */
 export default function VideoGallery({ items, subcategories }: { items: PortfolioItem[]; subcategories: string[] }) {
@@ -27,8 +28,8 @@ export default function VideoGallery({ items, subcategories }: { items: Portfoli
         {groups.map(({ s, list }) => (
           <section key={s} aria-labelledby={`h-${s}`} data-testid="video-collection">
             <div className="flex items-end justify-between border-b border-line pb-3 pt-8">
-              <h2 id={`h-${s}`} className="font-display text-[clamp(1.5rem,1.2rem+1vw,2.25rem)]">{s}</h2>
-              {list.length > 0 && <span className="label">{list.length} {list.length === 1 ? "video" : "videos"}</span>}
+              <h2 id={`h-${s}`} className="font-display text-[clamp(1.5rem,1.2rem+1vw,2.25rem)]"><T>{s}</T></h2>
+              {list.length > 0 && <span className="label">{list.length} <T>{list.length === 1 ? "video" : "videos"}</T></span>}
             </div>
             {list.length ? (
               <div className="mt-6 grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
@@ -39,7 +40,7 @@ export default function VideoGallery({ items, subcategories }: { items: Portfoli
             ) : (
               <div className="mt-6 flex items-center gap-4 rounded-[4px] border border-dashed border-ink/20 bg-bone/60 p-6" data-testid="placeholder-slot">
                 <Film className="h-6 w-6 shrink-0 text-mute" strokeWidth={1.25} />
-                <p className="text-[14px] text-mute">Films coming soon.</p>
+                <p className="text-[14px] text-mute"><T>Films coming soon.</T></p>
               </div>
             )}
           </section>

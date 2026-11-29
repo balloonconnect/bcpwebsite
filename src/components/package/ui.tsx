@@ -4,6 +4,7 @@ import { animate, useReducedMotion } from "framer-motion";
 import { Minus, Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { formatINR } from "@/lib/package/engine";
+import { T, useLang } from "@/lib/i18n";
 
 /** Price that counts smoothly to its new value (instant when reduced motion is on). */
 export function Money({ value, className = "" }: { value: number; className?: string }) {
@@ -46,7 +47,7 @@ export function Field({ label, error, optional, children, htmlFor }: { label: st
     <div>
       <label htmlFor={htmlFor} className="label mb-2 flex items-center gap-2">
         {label}
-        {optional && <span className="normal-case tracking-normal text-mute/70">(optional)</span>}
+        {optional && <span className="normal-case tracking-normal text-mute/70"><T>(optional)</T></span>}
       </label>
       {children}
       {error && (
@@ -64,12 +65,13 @@ export function useFieldId() {
   return useId();
 }
 
-export function SectionHeading({ eyebrow, title, children }: { eyebrow?: string; title: string; children?: React.ReactNode }) {
+export function SectionHeading({ eyebrow, title, children }: { eyebrow?: string; title: string; children?: string }) {
+  const { t } = useLang();
   return (
     <div className="mb-8 max-w-[60ch]">
-      {eyebrow && <p className="eyebrow flex items-center gap-3"><span className="diamond" />{eyebrow}</p>}
-      <h2 className="display-m mt-3 font-display">{title}</h2>
-      {children && <p className="mt-3 text-[15px] leading-relaxed text-mute">{children}</p>}
+      {eyebrow && <p className="eyebrow flex items-center gap-3"><span className="diamond" />{t(eyebrow)}</p>}
+      <h2 className="display-m mt-3 font-display">{t(title)}</h2>
+      {children && <p className="mt-3 text-[15px] leading-relaxed text-mute">{t(children)}</p>}
     </div>
   );
 }

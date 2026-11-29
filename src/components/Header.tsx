@@ -38,7 +38,7 @@ export default function Header() {
         }`}
       >
         <div className="grid h-[var(--header-h)] grid-cols-[1fr_auto] items-center gap-x-8 px-[var(--gutter)] xl:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)]">
-          <Link href="/" className="flex items-center gap-2.5 whitespace-nowrap font-display text-[clamp(1rem,0.9rem+0.45vw,1.35rem)] leading-none tracking-[-0.02em]" aria-label={`${site.artist} — home`}>
+          <Link href="/" className="flex items-center gap-2.5 whitespace-nowrap font-display text-[clamp(1rem,0.9rem+0.45vw,1.35rem)] leading-none tracking-[-0.02em]" aria-label={`${t(site.artist)} — ${t("home")}`}>
             <Image src="/brand/bcp-logo-96.png" alt="" width={44} height={44} priority className="h-9 w-9 shrink-0 sm:h-11 sm:w-11" />
             <span className="hidden min-[400px]:inline">{site.artist}</span>
             <span className="min-[400px]:hidden">Balloon Connect</span>

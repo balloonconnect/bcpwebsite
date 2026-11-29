@@ -2,6 +2,7 @@
 
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useReducedMotion } from "framer-motion";
+import { useLang } from "@/lib/i18n";
 import photos from "@/data/instagram.json";
 
 type Photo = (typeof photos)[number];
@@ -52,6 +53,7 @@ const WallTile = memo(function WallTile({ t, h, primary, lite }: { t: Tile; h: n
 });
 
 export default function Artwall() {
+  const { t } = useLang();
   const reduce = useReducedMotion();
   const rows = useMemo(buildRows, []);
   const [h, setH] = useState(0); // tile height (px)
@@ -198,7 +200,7 @@ export default function Artwall() {
   return (
     <section
       ref={wall}
-      aria-label="Photo wall from our Instagram — scroll or drag to explore"
+      aria-label={t("Photo wall from our Instagram — scroll or drag to explore")}
       className="artwall fixed inset-0 touch-none select-none overflow-hidden bg-paper [&.is-dragging]:cursor-grabbing [&.is-dragging_a]:pointer-events-none"
       style={{ cursor: "grab", contain: "strict" }}
       data-testid="artwall"

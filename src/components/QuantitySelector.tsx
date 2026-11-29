@@ -1,6 +1,7 @@
 "use client";
 
 import { Minus, Plus } from "lucide-react";
+import { useLang } from "@/lib/i18n";
 
 export default function QuantitySelector({
   value,
@@ -17,15 +18,16 @@ export default function QuantitySelector({
   size?: "sm" | "md";
   label?: string;
 }) {
+  const { t } = useLang();
   const h = size === "sm" ? "h-9" : "h-12";
   return (
-    <div className={`inline-flex ${h} items-center border border-line`} role="group" aria-label={label}>
+    <div className={`inline-flex ${h} items-center border border-line`} role="group" aria-label={t(label)}>
       <button
         type="button"
         className="grid h-full w-10 place-items-center transition-colors hover:bg-bone disabled:opacity-30"
         onClick={() => onChange(Math.max(min, value - 1))}
         disabled={value <= min}
-        aria-label="Decrease quantity"
+        aria-label={t("Decrease quantity")}
       >
         <Minus size={14} strokeWidth={1.5} />
       </button>
@@ -37,7 +39,7 @@ export default function QuantitySelector({
         className="grid h-full w-10 place-items-center transition-colors hover:bg-bone disabled:opacity-30"
         onClick={() => onChange(Math.min(max, value + 1))}
         disabled={value >= max}
-        aria-label="Increase quantity"
+        aria-label={t("Increase quantity")}
       >
         <Plus size={14} strokeWidth={1.5} />
       </button>
