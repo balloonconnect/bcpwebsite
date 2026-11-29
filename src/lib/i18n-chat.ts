@@ -12,7 +12,7 @@ export const TA_CHAT: Record<string, string> = {
   Calendar: "நாட்காட்டி", Pendrive: "பென்டிரைவ்", "Premium Pendrive": "பிரீமியம் பென்டிரைவ்", "Outdoor Photoshoot": "வெளிப்புற போட்டோஷூட்", "+ travel": "+ பயணச் செலவு", "Travel charges are quoted separately by BCP": "பயணச் செலவை BCP தனியாகத் தெரிவிக்கும்",
   "Highlight Video": "ஹைலைட் வீடியோ", "Full Event Video": "முழு நிகழ்வு வீடியோ", "Cinematic Reel": "சினிமா ரீல்", "Short Instagram Reel": "சிறிய இன்ஸ்டாகிராம் ரீல்", "Digital Photo Gallery": "டிஜிட்டல் புகைப்பட கேலரி", "Edited Digital Photos": "எடிட் செய்யப்பட்ட டிஜிட்டல் புகைப்படங்கள்", "Additional Photo Editing": "கூடுதல் புகைப்பட எடிட்டிங்",
   "At booking": "முன்பதிவின் போது", "On event day": "நிகழ்வு நாளில்", "Before album printing / delivery": "ஆல்பம் பிரிண்டிங் / ஒப்படைப்புக்கு முன்",
-  "Booking Advance": "முன்பதிவு முன்பணம்", "Event Day Payment": "நிகழ்வு நாள் கட்டணம்", "Final Payment": "இறுதிக் கட்டணம்",
+  "Booking Advance": "முன்பதிவு முன்பணம்", "Photo Delivery": "புகைப்பட விநியோகம்", "Video & Album Layout": "வீடியோ & ஆல்பம் வடிவமைப்பு", "Album & Frame Delivery": "ஆல்பம் & பிரேம் விநியோகம்", "Before photo delivery": "புகைப்பட விநியோகத்துக்கு முன்", "Before video and album layout delivery": "வீடியோ & ஆல்பம் வடிவமைப்பு விநியோகத்துக்கு முன்", "Event Day Payment": "நிகழ்வு நாள் கட்டணம்", "Final Payment": "இறுதிக் கட்டணம்",
   // ── packages ──
   "Budget Wedding Package": "பட்ஜெட் திருமணத் தொகுப்பு", "Special Wedding Package": "ஸ்பெஷல் திருமணத் தொகுப்பு", "Grand Wedding Package": "கிராண்ட் திருமணத் தொகுப்பு", "Baby Shower Package": "வளைகாப்புத் தொகுப்பு", "Baby Shoot Package": "குழந்தை படப்பிடிப்புத் தொகுப்பு",
   "Mega Sale": "மெகா சேல்",

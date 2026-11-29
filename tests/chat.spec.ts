@@ -48,7 +48,7 @@ test("chat answers business questions from published details and never invents",
   await expect(last()).toContainText("70942 95307");
   await expect(last()).toContainText("70942 95334");
   await ask(page, "how do payments work");
-  await expect(last()).toContainText("15%");
+  await expect(last()).toContainText("10%");
   await ask(page, "do you provide helicopter entry shots?");
   await expect(last()).toContainText("don't have that detail");
   const wa = page.getByTestId("fc-action").filter({ hasText: "WhatsApp" }).last();

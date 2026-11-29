@@ -1,0 +1,249 @@
+import QRCode from "qrcode";
+import { site } from "../../data/catalog";
+import { PORTAL, upiLink, type Order } from "./api";
+
+// The built-in PDF fonts have no ₹ glyph, so documents use "Rs.".
+const rs = (n: number) => `Rs. ${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const today = () => new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+const ACCENT: [number, number, number] = [226, 94, 36];
+const INK: [number, number, number] = [17, 17, 17];
+const MUTE: [number, number, number] = [105, 105, 105];
+
+export type DocKind = "quotation" | "invoice";
+export const docNumber = (kind: DocKind, reference: string) => `${kind === "invoice" ? "INV" : "QTN"}-${reference}`;
+export const docFileName = (kind: DocKind, reference: string) => `BCP-${kind === "invoice" ? "Invoice" : "Quotation"}-${reference}.pdf`;
+
+async function dataUrl(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    return await new Promise((ok) => {
+      const r = new FileReader();
+      r.onload = () => ok(String(r.result));
+      r.onerror = () => ok(null);
+      r.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** The package + extra items as printable lines. Older orders with no package details still get one line. */
+export function orderLines(o: Order) {
+  const pkgTotal = o.packageTotal ?? Math.max(0, o.total - (o.extrasTotal || 0));
+  const lines = [
+    {
+      name: o.packageName || `${o.eventType || "Photography"} package`,
+      details: o.packageDetails || [],
+      qty: 1,
+      rate: pkgTotal,
+      amount: pkgTotal,
+    },
+    ...(o.items || []).map((i) => ({ name: i.name, details: [] as string[], qty: i.qty, rate: i.price, amount: i.amount })),
+  ];
+  return { lines, pkgTotal, extras: o.extrasTotal || 0 };
+}
+
+/** Builds a quotation or invoice PDF in the browser (jsPDF is loaded on demand) and returns it as a Blob. */
+export async function buildOrderPdf(o: Order, kind: DocKind, contact?: { phone?: string; email?: string }): Promise<Blob> {
+  const [{ jsPDF }, autoTable] = await Promise.all([import("jspdf"), import("jspdf-autotable").then((m) => m.default)]);
+  const doc = new jsPDF({ unit: "pt", format: "a4" });
+  const W = doc.internal.pageSize.getWidth();
+  const H = doc.internal.pageSize.getHeight();
+  const M = 40;
+  const last = () => (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
+  const isInvoice = kind === "invoice";
+  const { lines, pkgTotal, extras } = orderLines(o);
+  const ms = o.milestones || [];
+
+  // ── Letterhead ────────────────────────────────────────────
+  const logo = await dataUrl("/brand/bcp-logo-256.png");
+  let y = 44;
+  if (logo) doc.addImage(logo, "PNG", M, y - 8, 52, 52);
+  const tx = logo ? M + 64 : M;
+  doc.setTextColor(...INK).setFont("helvetica", "bold").setFontSize(17).text(site.artist, tx, y + 10);
+  doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(...MUTE).text(site.tagline, tx, y + 25);
+  doc.text(`Serving ${site.serviceText}`, tx, y + 38);
+  const right = [site.address, site.phone, site.email, site.instagramHandle, site.url.replace(/^https?:\/\//, "")].filter(Boolean);
+  doc.setFontSize(8.5).text(right, W - M, y, { align: "right", lineHeightFactor: 1.5 });
+  y += 62;
+  doc.setDrawColor(...ACCENT).setLineWidth(1.6).line(M, y, W - M, y);
+
+  // ── Title + document details ──────────────────────────────
+  y += 34;
+  doc.setTextColor(...INK).setFont("helvetica", "bold").setFontSize(22).text(isInvoice ? "INVOICE" : "QUOTATION", M, y);
+  const meta: [string, string][] = [
+    [isInvoice ? "Invoice no." : "Quotation no.", docNumber(kind, o.reference)],
+    ["Date", today()],
+    ["Booking ref.", o.reference],
+  ];
+  doc.setFontSize(9.5);
+  meta.forEach(([k, v], i) => {
+    doc.setFont("helvetica", "normal").setTextColor(...MUTE).text(k, W - M - 190, y - 14 + i * 14);
+    doc.setFont("helvetica", "bold").setTextColor(...INK).text(v, W - M, y - 14 + i * 14, { align: "right" });
+  });
+
+  y += 26;
+  doc.setFont("helvetica", "bold").setFontSize(8.5).setTextColor(...MUTE).text(isInvoice ? "BILLED TO" : "PREPARED FOR", M, y);
+  doc.setFont("helvetica", "bold").setFontSize(11).setTextColor(...INK).text(o.customerName || "-", M, y + 15);
+  const billTo = [o.eventType ? `Event: ${o.eventType}${o.eventDate ? ` · ${o.eventDate}` : ""}` : "", contact?.phone ? `Mobile: ${contact.phone}` : "", contact?.email ? `Email: ${contact.email}` : ""].filter(Boolean);
+  doc.setFont("helvetica", "normal").setFontSize(9.5).setTextColor(...MUTE).text(billTo, M, y + 29, { lineHeightFactor: 1.45 });
+  y += 36 + billTo.length * 14;
+
+  // ── Items ─────────────────────────────────────────────────
+  autoTable(doc, {
+    startY: y,
+    head: [["#", "Description", "Qty", "Rate", "Amount"]],
+    body: lines.map((l, i) => [String(i + 1), l.details.length ? `${l.name}\n${l.details.map((d) => `• ${d}`).join("\n")}` : l.name, String(l.qty), rs(l.rate), rs(l.amount)]),
+    styles: { fontSize: 9.5, cellPadding: 6, textColor: INK, lineColor: [225, 225, 225], lineWidth: 0.4 },
+    headStyles: { fillColor: INK, textColor: 255 },
+    columnStyles: { 0: { cellWidth: 26, halign: "center" }, 2: { cellWidth: 38, halign: "center" }, 3: { cellWidth: 80, halign: "right" }, 4: { cellWidth: 86, halign: "right" } },
+    didParseCell: (d) => {
+      if (d.section === "head") d.cell.styles.halign = ({ 0: "center", 2: "center", 3: "right", 4: "right" } as Record<number, "center" | "right">)[d.column.index] || "left";
+      if (d.section === "body" && d.column.index === 1 && String(d.cell.raw).includes("\n")) d.cell.styles.fontSize = 9;
+    },
+    margin: { left: M, right: M },
+  });
+  y = last() + 12;
+
+  // ── Totals ────────────────────────────────────────────────
+  const totals: [string, string, boolean?][] = [["Package", rs(pkgTotal)]];
+  if (extras > 0) totals.push(["Additional items", rs(extras)]);
+  totals.push(["Total", rs(o.total), true]);
+  if (isInvoice) {
+    totals.push(["Paid", rs(o.paid)]);
+    totals.push([o.balance > 0 ? "Balance due" : "Balance", o.balance > 0 ? rs(o.balance) : "Rs. 0 - PAID IN FULL", true]);
+  }
+  autoTable(doc, {
+    startY: y,
+    body: totals.map(([k, v]) => [k, v]),
+    styles: { fontSize: 10, cellPadding: 5, lineColor: [225, 225, 225], lineWidth: 0.4 },
+    columnStyles: { 0: { cellWidth: 110 }, 1: { halign: "right" } },
+    tableWidth: 290,
+    margin: { left: W - M - 290, right: M },
+    didParseCell: (d) => {
+      if (totals[d.row.index]?.[2]) d.cell.styles.fontStyle = "bold";
+    },
+  });
+  y = last() + 20;
+
+  // ── Payment schedule ──────────────────────────────────────
+  if (ms.length) {
+    const label: Record<string, string> = { paid: "Paid", proof_pending: "Under review", due: "Due now", upcoming: "Upcoming" };
+    if (y > H - 220) { doc.addPage(); y = 48; }
+    doc.setFont("helvetica", "bold").setFontSize(10).setTextColor(...INK).text("Payment schedule", M, y);
+    autoTable(doc, {
+      startY: y + 6,
+      head: [["Stage", "Share", "Amount", isInvoice ? "Status" : "When"]],
+      body: ms.map((m) => [
+        m.key === "album" && extras > 0 ? `${m.label} (incl. additional items)` : m.label,
+        `${m.pct}%`,
+        rs(m.amount),
+        isInvoice ? label[m.status] || "" : m.due,
+      ]),
+      styles: { fontSize: 9, cellPadding: 5, lineColor: [225, 225, 225], lineWidth: 0.4 },
+      headStyles: { fillColor: [245, 245, 245], textColor: INK },
+      columnStyles: { 1: { halign: "center", cellWidth: 44 }, 2: { halign: "right", cellWidth: 86 } },
+      didParseCell: (d) => {
+        if (d.section === "head") d.cell.styles.halign = ({ 1: "center", 2: "right" } as Record<number, "center" | "right">)[d.column.index] || "left";
+      },
+      margin: { left: M, right: M },
+    });
+    y = last() + 16;
+  }
+
+  // ── Payments received (invoice) ───────────────────────────
+  const received = (o.history || []).filter((h) => h.kind === "verified" || h.kind === "earlier");
+  if (isInvoice && received.length) {
+    if (y > H - 200) { doc.addPage(); y = 48; }
+    doc.setFont("helvetica", "bold").setFontSize(10).setTextColor(...INK).text("Payments received", M, y);
+    autoTable(doc, {
+      startY: y + 6,
+      head: [["Date", "Reference", "Amount"]],
+      body: received.map((h) => [h.at ? new Date(h.at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "Earlier payments", h.utr ? `UTR ${h.utr}` : "-", rs(h.amount)]),
+      styles: { fontSize: 9, cellPadding: 5, lineColor: [225, 225, 225], lineWidth: 0.4 },
+      headStyles: { fillColor: [245, 245, 245], textColor: INK },
+      columnStyles: { 2: { halign: "right", cellWidth: 90 } },
+      didParseCell: (d) => {
+        if (d.section === "head" && d.column.index === 2) d.cell.styles.halign = "right";
+      },
+      margin: { left: M, right: M },
+    });
+    y = last() + 16;
+  }
+
+  // ── How to pay ────────────────────────────────────────────
+  const dueNow = isInvoice ? o.balance : ms[0]?.amount ?? o.total;
+  const showPay = dueNow > 0;
+  const qr = showPay ? await QRCode.toDataURL(upiLink({ reference: o.reference, balance: dueNow }, dueNow), { errorCorrectionLevel: "M", margin: 1, width: 300 }).catch(() => null) : null;
+  const blockH = 104;
+  if (y > H - blockH - 80) { doc.addPage(); y = 48; }
+  if (showPay) {
+    doc.setDrawColor(225).setLineWidth(0.6).roundedRect(M, y, W - M * 2, blockH, 4, 4);
+    if (qr) doc.addImage(qr, "PNG", M + 10, y + 10, 84, 84);
+    const px = M + (qr ? 108 : 14);
+    doc.setFont("helvetica", "bold").setFontSize(10).setTextColor(...INK).text(isInvoice ? "Pay the balance by UPI" : "Pay the booking advance by UPI", px, y + 24);
+    doc.setFont("helvetica", "normal").setFontSize(9.5).setTextColor(...MUTE);
+    doc.text([`Amount: ${rs(dueNow)}`, `UPI ID: ${PORTAL.upiId}`, `Payee: ${PORTAL.payee}`, `Then share the payment proof at ${site.url.replace(/^https?:\/\//, "")}/account/ (booking ref. ${o.reference}).`], px, y + 40, { lineHeightFactor: 1.5, maxWidth: W - M - px - 10 });
+    y += blockH + 16;
+  }
+
+  // ── Terms + thank-you ─────────────────────────────────────
+  const terms = [
+    "Payments are made in four stages (10% booking, 50% photos, 30% video and album layout, 10% album and frame delivery) and each delivery is released once its stage is paid.",
+    "Additional items added after booking are collected with the final stage.",
+    "Dates are confirmed once availability is checked. Edited photos are delivered through a private online gallery.",
+  ];
+  const wrapped = doc.splitTextToSize(terms.map((t) => `• ${t}`).join("\n"), W - M * 2);
+  if (y + wrapped.length * 11 + 60 > H - 40) { doc.addPage(); y = 48; }
+  doc.setFont("helvetica", "bold").setFontSize(9.5).setTextColor(...INK).text("Terms", M, y);
+  doc.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(...MUTE).text(wrapped, M, y + 14, { lineHeightFactor: 1.4 });
+  y += 24 + wrapped.length * 11;
+  doc.setFont("helvetica", "italic").setFontSize(10).setTextColor(...INK).text("Thank you for choosing Balloon Connect Photography.", M, y);
+
+  // ── Footer on every page ──────────────────────────────────
+  const pages = doc.getNumberOfPages();
+  for (let p = 1; p <= pages; p++) {
+    doc.setPage(p);
+    doc.setDrawColor(225).setLineWidth(0.5).line(M, H - 34, W - M, H - 34);
+    doc.setFont("helvetica", "normal").setFontSize(8).setTextColor(...MUTE);
+    doc.text(`${site.artist}  |  ${site.phone}  |  ${site.email}`, M, H - 20);
+    doc.text(`${docNumber(kind, o.reference)}  ·  Page ${p} of ${pages}`, W - M, H - 20, { align: "right" });
+  }
+  return doc.output("blob");
+}
+
+export function downloadBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+/** A ready-to-send WhatsApp message (one tap from the admin panel). The customer downloads the PDFs from the portal link. */
+export function whatsappMessage(o: Order, kind: DocKind | "reminder"): string {
+  const link = `${site.url}/account/?ref=${encodeURIComponent(o.reference)}`;
+  const name = (o.customerName || "").split(" ")[0] || "there";
+  const { lines } = orderLines(o);
+  const itemsTxt = lines.map((l) => `• ${l.name}${l.qty > 1 ? ` × ${l.qty}` : ""} — ${rs(l.amount)}`).join("\n");
+  const head = `Hi ${name}, this is Balloon Connect Photography.`;
+  if (kind === "quotation") {
+    return `${head}\n\nYour quotation ${docNumber("quotation", o.reference)}:\n${itemsTxt}\n\nTotal: ${rs(o.total)}\nBooking advance (10%): ${rs(o.milestones?.[0]?.amount ?? 0)}\n\nView your package, payment schedule and download the quotation PDF here:\n${link}\n\nThank you!`;
+  }
+  if (kind === "invoice") {
+    return `${head}\n\nYour invoice ${docNumber("invoice", o.reference)}:\n${itemsTxt}\n\nTotal: ${rs(o.total)}\nPaid: ${rs(o.paid)}\nBalance: ${rs(o.balance)}\n\nDownload the invoice PDF and pay by UPI here:\n${link}\n\nThank you!`;
+  }
+  const next = (o.milestones || []).find((m) => m.status === "due");
+  return `${head}\n\nA small reminder for booking ${o.reference}: ${next ? `${next.label} of ${rs(Math.max(0, next.amount - next.paid))} is due.` : `balance ${rs(o.balance)} is due.`}\n\nPay by UPI and share the proof here:\n${link}\n\nThank you!`;
+}
+
+/** wa.me link to the customer's own number (10-digit Indian mobile). */
+export function whatsappLink(phone: string, text: string) {
+  const digits = phone.replace(/\D/g, "").slice(-10);
+  return `https://wa.me/91${digits}?text=${encodeURIComponent(text)}`;
+}

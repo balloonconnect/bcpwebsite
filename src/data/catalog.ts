@@ -8,6 +8,8 @@ export const site = {
   phone: "+91 70942 95334",
   whatsapp: "917094295334",
   email: "balloonconnectcbe@gmail.com",
+  /** Printed on quotations and invoices. */
+  address: "Coimbatore, Tamil Nadu",
   instagram: "https://www.instagram.com/balloon_connect_photography/",
   instagramHandle: "@balloon_connect_photography",
   /** Cities BCP shoots in. */

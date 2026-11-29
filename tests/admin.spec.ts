@@ -20,7 +20,7 @@ async function setup(page: Page, orders: O[]) {
     if (b.action === "admin.setStage") return reply({ ok: true, data: { stage: b.stage } });
     if (b.action === "admin.saveOrder") {
       if (String(b.phone).replace(/\D/g, "").length !== 10) return reply({ ok: false, error: "invalid_phone", message: "Enter the 10-digit mobile number." });
-      const o = mk({ reference: b.reference || "BCP-2026-0201", customerName: b.customerName, phone: b.phone, eventType: b.eventType, total: Number(b.total), paid: Number(b.paid), balance: Number(b.total) - Number(b.paid), stage: b.stage });
+      const o = mk({ reference: b.reference || "BCP-2026-0201", customerName: b.customerName, phone: b.phone, eventType: b.eventType, packageName: b.packageName, packageDetails: String(b.packageDetails || "").split("\n").filter(Boolean), packageTotal: Number(b.packageTotal), items: (b.items || []).map((i: O) => ({ name: i.name, qty: Number(i.qty), price: Number(i.price), amount: Number(i.qty) * Number(i.price) })), total: Number(b.packageTotal) + (b.items || []).reduce((n: number, i: O) => n + Number(i.qty) * Number(i.price), 0), paid: Number(b.paid), balance: Number(b.packageTotal) + (b.items || []).reduce((n: number, i: O) => n + Number(i.qty) * Number(i.price), 0) - Number(b.paid), stage: b.stage });
       return reply({ ok: true, data: { order: o } });
     }
     if (b.action === "admin.decide") return reply({ ok: true, data: { order: mk({ status: "PARTIALLY_PAID", paid: 7000, balance: 5000 }) } });
@@ -63,7 +63,7 @@ test("admin can create an order and validation errors show", async ({ page }) =>
   await page.getByLabel("Mobile number").fill("123");
   await page.getByLabel("Event type").fill("Wedding");
   await page.getByLabel("Event date").fill("2026-12-20");
-  await page.getByLabel("Total (₹)").fill("50000");
+  await page.getByLabel("Package price (₹)").fill("50000");
   await page.getByTestId("admin-save").click();
   await expect(page.getByTestId("admin-form-error")).toContainText("10-digit");
   await page.getByLabel("Mobile number").fill("9876543210");
@@ -107,4 +107,36 @@ test("new order shows the auto-generated reference hint", async ({ page }) => {
   await page.getByTestId("admin-new").click();
   await expect(page.getByTestId("admin-ref-hint")).toContainText("BCP-NOV26-001");
   await expect(page.getByLabel("Booking reference")).toHaveAttribute("placeholder", "Auto: BCP-NOV26-001");
+});
+
+test("admin adds extra items, sees the total, and gets quotation / invoice / WhatsApp actions", async ({ page }) => {
+  const calls = await setup(page, [mk()]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-new").click();
+  await page.getByLabel("Customer name").fill("Test Customer");
+  await page.getByLabel("Mobile number").fill("9876543210");
+  await page.getByLabel("Event type").fill("Wedding");
+  await page.getByLabel("Event date").fill("2026-12-20");
+  await page.getByLabel("Package name (shown to the customer)").fill("Wedding Gold");
+  await page.getByLabel("Package details — one inclusion per line").fill("Full day coverage\nCandid album");
+  await page.getByLabel("Package price (₹)").fill("50000");
+  await page.getByTestId("admin-add-item").click();
+  await page.getByLabel("Item name").fill("Extra album sheet");
+  await page.getByLabel("Quantity").fill("4");
+  await page.getByLabel("Price each").fill("500");
+  await expect(page.getByTestId("admin-total-calc")).toContainText("52,000");
+  await page.getByTestId("admin-save").click();
+  await expect(page.getByTestId("admin-detail")).toContainText("Test Customer");
+  const save = calls.filter((c) => c.action === "admin.saveOrder").pop() as O;
+  expect(save.packageTotal).toBe("50000");
+  expect(save.items).toEqual([{ name: "Extra album sheet", qty: "4", price: "500" }]);
+  await expect(page.getByTestId("admin-item-list")).toContainText("Extra album sheet");
+  await expect(page.getByTestId("admin-item-list")).toContainText("2,000");
+  const wa = await page.getByTestId("admin-wa-invoice").getAttribute("href");
+  expect(wa).toContain("https://wa.me/919876543210?text=");
+  expect(decodeURIComponent(wa || "")).toContain("Extra album sheet");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByTestId("admin-pdf-invoice").click()]);
+  expect(dl.suggestedFilename()).toBe("BCP-Invoice-BCP-2026-0201.pdf");
+  const [dl2] = await Promise.all([page.waitForEvent("download"), page.getByTestId("admin-pdf-quotation").click()]);
+  expect(dl2.suggestedFilename()).toBe("BCP-Quotation-BCP-2026-0201.pdf");
 });

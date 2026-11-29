@@ -27,7 +27,7 @@ var HEADERS = [
   'CustomerEmailStatus', 'WhatsAppStatus', 'PaymentAmount', 'PaymentLog'
 ];
 // Optional columns: added by setupPortal(); the API works without them (older sheets keep working).
-var OPTIONAL_HEADERS = ['Stage', 'AlbumApprovedAt', 'AlbumComment', 'CopyNotice'];
+var OPTIONAL_HEADERS = ['Stage', 'AlbumApprovedAt', 'AlbumComment', 'CopyNotice', 'PackageName', 'PackageDetails', 'Items'];
 // Project stages, in order. A blank Stage means "Booked".
 var STAGES = ['Booked', 'Shoot done', 'Copy files', 'Culling', 'Editing', 'Instagram prep', 'Album design', 'Customer review', 'Delivered'];
 // Default payment split on every order. Photos unlock once the first two are paid.
@@ -318,7 +318,7 @@ function actionAdminDecide_(body) {
       var total = num_(found.order.Total);
       var newPaid = round2_(num_(found.order.Paid) + received);
       var complete = newPaid >= total - 1e-9;
-      var photoLine = milestones_(total, 0, 0)[PHOTO_MILESTONE].upTo;
+      var photoLine = milestones_(total, 0, 0, itemsTotal_(itemsOf_(found.order)))[PHOTO_MILESTONE].upTo;
       if (newPaid >= photoLine - 1e-9 && lockDelivery_()) {
         driveUrl = driveUrl || cleanDriveUrl_(found.order.DriveUrl);
         if (!driveUrl) throw new ApiError('invalid_drive_url', 'This approval pays the photo-delivery milestone — add the Google Drive link for the photos (https://drive.google.com/…).');
@@ -415,6 +415,27 @@ function parseMoney_(v, label) {
   return n;
 }
 
+// Extra items the studio adds after booking (e.g. extra album sheets). Stored as JSON in the Items column.
+function parseItems_(raw) {
+  var list = typeof raw === 'string' ? raw : JSON.stringify(raw || []);
+  var arr;
+  try { arr = JSON.parse(list || '[]'); } catch (e) { arr = []; }
+  if (!Array.isArray(arr)) arr = [];
+  if (arr.length > 40) throw new ApiError('invalid_items', 'Add at most 40 extra items.');
+  return arr.map(function (it, i) {
+    var name = String((it && it.name) || '').trim().slice(0, 80);
+    var qty = Number(it && it.qty);
+    var price = parseMoney_(it && it.price === undefined ? 0 : it.price, 'Item price');
+    if (!name) throw new ApiError('invalid_items', 'Item ' + (i + 1) + ' needs a name.');
+    if (!isFinite(qty) || qty < 1 || qty > 999 || Math.floor(qty) !== qty) throw new ApiError('invalid_items', 'Quantity for "' + name + '" must be a whole number from 1 to 999.');
+    return { name: name, qty: qty, price: price, amount: round2_(qty * price) };
+  });
+}
+function itemsOf_(o) {
+  try { return parseItems_(String(o.Items || '[]')); } catch (e) { return []; }
+}
+function itemsTotal_(items) { return round2_(items.reduce(function (n, it) { return n + it.amount; }, 0)); }
+
 function parseIsoDate_(v) {
   var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || '').trim());
   if (!m) throw new ApiError('invalid_date', 'Enter the event date.');
@@ -440,7 +461,14 @@ function actionAdminSaveOrder_(body) {
   if (email && !/^\S+@\S+\.\S+$/.test(email)) throw new ApiError('invalid_email', 'Enter a valid email or leave it blank.');
   if (!eventType) throw new ApiError('invalid_event', 'Enter the event type.');
   var eventDate = parseIsoDate_(body.eventDate);
-  var total = parseMoney_(body.total, 'Total');
+  var items = parseItems_(body.items);
+  var extras = itemsTotal_(items);
+  var packageName = String(body.packageName || '').trim().slice(0, 120);
+  var packageDetails = String(body.packageDetails || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean).slice(0, 60).map(function (l) { return l.slice(0, 160); }).join('\n');
+  // The form sends the package price; the order total is that plus any extra items. (Older callers may still send "total".)
+  var total = body.packageTotal !== undefined && body.packageTotal !== ''
+    ? round2_(parseMoney_(body.packageTotal, 'Package price') + extras)
+    : parseMoney_(body.total, 'Total');
   var paid = parseMoney_(body.paid === undefined || body.paid === '' ? 0 : body.paid, 'Amount paid');
   if (total <= 0) throw new ApiError('invalid_amount', 'Total must be greater than zero.');
   if (paid > total + 1e-9) throw new ApiError('invalid_amount', 'Amount paid cannot be more than the total.');
@@ -455,6 +483,7 @@ function actionAdminSaveOrder_(body) {
   lock.waitLock(20000);
   var ref;
   try {
+    ensureOptionalColumns_();
     var data = readAll_();
     if (body.existing === true) {
       ref = normRef_(body.reference);
@@ -463,7 +492,7 @@ function actionAdminSaveOrder_(body) {
       var status = normStatus_(found.order.Status);
       var patch = {
         CustomerName: name, Email: email, EventType: eventType, EventDate: eventDate,
-        Total: total, Paid: paid, Stage: stage
+        Total: total, Paid: paid, Stage: stage, PackageName: packageName, PackageDetails: packageDetails, Items: JSON.stringify(items)
       };
       if (stage === 'Delivered' && String(found.order.Stage || '').trim() !== 'Delivered') {
         var bl = deliveryBlockers_(found.order);
@@ -487,7 +516,7 @@ function actionAdminSaveOrder_(body) {
         var v = {
           Reference: ref, CustomerName: name, Phone: phone, Email: email, EventType: eventType, EventDate: eventDate,
           Total: total, Paid: paid, Status: (paid >= total - 1e-9 && driveUrl) ? ST.APPROVED : (paid > 0 ? ST.PARTIALLY_PAID : ST.NOT_SUBMITTED),
-          DriveUrl: driveUrl, Stage: stage
+          DriveUrl: driveUrl, Stage: stage, PackageName: packageName, PackageDetails: packageDetails, Items: JSON.stringify(items)
         }[h];
         return v === undefined ? '' : v;
       });
@@ -607,10 +636,17 @@ function publicOrder_(o) {
   if (status === ST.APPROVED) paid = total;
   var balance = Math.max(0, round2_(total - paid));
   var pendingAmt = status === ST.PENDING ? num_(o.PaymentAmount) : 0;
-  var ms = milestones_(total, paid, pendingAmt);
+  var items = itemsOf_(o);
+  var extras = itemsTotal_(items);
+  var ms = milestones_(total, paid, pendingAmt, extras);
   var photosUnlocked = !lockDelivery_() || paid >= ms[PHOTO_MILESTONE].upTo - 1e-9;
   return {
     reference: String(o.Reference || '').trim(),
+    packageName: String(o.PackageName || '').trim(),
+    packageDetails: String(o.PackageDetails || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean),
+    packageTotal: round2_(total - extras),
+    extrasTotal: extras,
+    items: items,
     customerName: String(o.CustomerName || '').trim(),
     eventType: String(o.EventType || '').trim(),
     eventDate: fmtDate_(o.EventDate),
@@ -640,12 +676,14 @@ function lockDelivery_() {
 }
 
 // Milestones are paid in order against the running total. status: paid | proof_pending | due | upcoming.
-function milestones_(total, paid, pending) {
+function milestones_(total, paid, pending, extras) {
+  // The 10/50/30/10 split applies to the package price; any extra items added later fall into the final milestone.
+  var base = round2_(total - (extras || 0));
   var out = [];
   var cum = 0;
   var used = 0;
   MILESTONES.forEach(function (m, i) {
-    var amount = i === MILESTONES.length - 1 ? round2_(total - used) : round2_(total * m.pct / 100);
+    var amount = i === MILESTONES.length - 1 ? round2_(total - used) : round2_(base * m.pct / 100);
     used = round2_(used + amount);
     var start = cum;
     cum = round2_(cum + amount);
@@ -718,6 +756,18 @@ function fmtDate_(v) {
 }
 
 /* ─────────────────────────────── Sheet access ───────────────────────────────── */
+
+// Adds any missing optional column to the Orders sheet, so the studio never has to re-run setupPortal() after an update.
+function ensureOptionalColumns_() {
+  var sheet = ordersSheet_();
+  var existing = sheet.getRange(1, 1, 1, Math.max(sheet.getLastColumn(), 1)).getValues()[0].map(function (h) { return String(h).trim(); });
+  OPTIONAL_HEADERS.forEach(function (h) {
+    if (existing.indexOf(h) === -1) {
+      existing.push(h);
+      sheet.getRange(1, existing.length).setValue(h);
+    }
+  });
+}
 
 function ordersSheet_() {
   var sheet = portalSheet_().getSheetByName(SHEET_ORDERS);

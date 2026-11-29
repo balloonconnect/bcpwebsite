@@ -7,6 +7,7 @@ import { EASE, SplitText } from "../AnimationWrapper";
 import { site, waLink } from "@/data/catalog";
 import { ApiError, PORTAL, albumReview, fetchStatus, inr, lookupOrder, submitProof, upiLink, type Order } from "@/lib/account/api";
 import UpiQr from "./UpiQr";
+import { buildOrderPdf, docFileName, downloadBlob, type DocKind } from "@/lib/account/documents";
 import { prepareImage } from "@/lib/account/image";
 import { deriveProgress } from "@/lib/account/progress";
 import { useLang } from "@/lib/i18n";
@@ -257,12 +258,41 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
         </div>
 
         <div className="space-y-10">
+          {(order.packageName || (order.packageDetails && order.packageDetails.length > 0)) && (
+            <section aria-labelledby="acct-package" data-testid="acct-package">
+              <h2 id="acct-package" className="eyebrow">{tr("Your package")}</h2>
+              {order.packageName && <p className="mt-3 font-display text-[1.5rem] leading-tight" data-testid="acct-package-name">{order.packageName}</p>}
+              {order.packageDetails && order.packageDetails.length > 0 && (
+                <ul className="mt-3 list-disc space-y-1.5 pl-5 text-[15px] text-mute">
+                  {order.packageDetails.map((d) => <li key={d}>{d}</li>)}
+                </ul>
+              )}
+            </section>
+          )}
+
+          {order.items && order.items.length > 0 && (
+            <section aria-labelledby="acct-items" data-testid="acct-items">
+              <h2 id="acct-items" className="eyebrow">{tr("Additional items")}</h2>
+              <ul className="mt-4 divide-y divide-line border-y border-line text-[15px]">
+                {order.items.map((it, i) => (
+                  <li key={i} className="flex items-start justify-between gap-4 py-3" data-testid="acct-item">
+                    <span>{it.name}<span className="block text-[13px] text-mute">{it.qty} × {inr(it.price)}</span></span>
+                    <span className="shrink-0">{inr(it.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-[13px] text-mute">{tr("Additional items are added to your final payment.")}</p>
+            </section>
+          )}
+
           {/* summary */}
           <section aria-labelledby="acct-summary">
             <h2 id="acct-summary" className="eyebrow">{tr("Your booking")}</h2>
             <dl className="mt-4 divide-y divide-line border-y border-line text-[15px]">
               <Row k={tr("Event")} v={order.eventType} />
               <Row k={tr("Event date")} v={order.eventDate} />
+              {order.extrasTotal ? <Row k={tr("Package")} v={inr(order.packageTotal ?? order.total - order.extrasTotal)} /> : null}
+              {order.extrasTotal ? <Row k={tr("Additional items")} v={inr(order.extrasTotal)} /> : null}
               <Row k={tr("Total")} v={inr(order.total)} />
               <Row k={tr("Paid")} v={inr(order.paid)} />
               <Row k={tr("Balance")} v={inr(order.balance)} strong testId="acct-balance" />
@@ -275,7 +305,7 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
                     <li key={m.key} data-status={m.status} className="flex items-start justify-between gap-4 py-3">
                       <span>
                         <span className="block text-ink">{m.pct}% · {tr(m.label)}</span>
-                        <span className="block text-mute">{tr(m.due)}</span>
+                        <span className="block text-mute">{tr(m.due)}{m.key === "album" && order.extrasTotal ? ` · ${tr("includes additional items")}` : ""}</span>
                       </span>
                       <span className="shrink-0 text-right">
                         <span className="block text-ink">{inr(m.amount)}</span>
@@ -303,10 +333,33 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
             )}
           </section>
 
+          <Documents order={order} />
+
           {due && <PayCard order={order} token={token} onDone={onRefresh} />}
         </div>
       </div>
     </div>
+  );
+}
+
+function Documents({ order }: { order: Order }) {
+  const { t: tr } = useLang();
+  const [busy, setBusy] = useState<DocKind | "">("");
+  const [err, setErr] = useState("");
+  const get = async (kind: DocKind) => {
+    setBusy(kind);
+    setErr("");
+    try { downloadBlob(await buildOrderPdf(order, kind), docFileName(kind, order.reference)); } catch { setErr("We couldn't prepare the PDF. Please try again."); } finally { setBusy(""); }
+  };
+  return (
+    <section aria-labelledby="acct-docs" data-testid="acct-docs">
+      <h2 id="acct-docs" className="eyebrow">{tr("Quotation & invoice")}</h2>
+      <div className="mt-4 flex flex-wrap gap-3">
+        <button type="button" className="btn-ghost !min-h-[44px] !px-5" disabled={!!busy} onClick={() => get("quotation")} data-testid="acct-quotation">{busy === "quotation" ? tr("Preparing…") : tr("Download quotation")}</button>
+        <button type="button" className="btn-ghost !min-h-[44px] !px-5" disabled={!!busy} onClick={() => get("invoice")} data-testid="acct-invoice">{busy === "invoice" ? tr("Preparing…") : tr("Download invoice")}</button>
+      </div>
+      {err && <p role="alert" className="mt-3 text-[14px] text-flame-strong">{tr(err)}</p>}
+    </section>
   );
 }
 

@@ -187,7 +187,7 @@ export function computeQuote(state: PackageState, cat: Catalogue = catalogue): Q
   const markup = Math.round((base * markupPercent) / 100);
   const total = base + markup;
 
-  // 15 / 55 / 30 — last instalment takes the rounding remainder so the parts always add up to the total.
+  // 10 / 50 / 30 / 10 — last instalment takes the rounding remainder so the parts always add up to the total.
   let allocated = 0;
   const schedule = cat.payment.map((p, i) => {
     const amount = i === cat.payment.length - 1 ? total - allocated : Math.round((total * p.pct) / 100);

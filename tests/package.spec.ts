@@ -98,7 +98,7 @@ test("chat plans a custom package, shows the total and payment split, no per-ite
   const total = Number(await plan.getByTestId("fc-plan-total").getAttribute("data-value"));
   expect(total).toBeLessThanOrEqual(35000);
   await expect(plan.getByTestId("fc-plan-diff")).toContainText("under");
-  await expect(plan.getByTestId("fc-plan-schedule").locator("li")).toHaveCount(3);
+  await expect(plan.getByTestId("fc-plan-schedule").locator("li")).toHaveCount(4);
   await expect(plan.getByTestId("fc-plan-events")).not.toContainText(/₹\s?[\d,]+/);
 });
 

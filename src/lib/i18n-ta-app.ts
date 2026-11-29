@@ -104,4 +104,12 @@ export const TA_APP: Record<string, string> = {
   "Quantity": "எண்ணிக்கை",
   "Package as advertised by BCP. Dates are confirmed after availability is checked. Customize it to adjust.": "BCP அறிவித்த தொகுப்பு இது. கிடைக்கும் தன்மையைச் சரிபார்த்த பின் தேதிகள் உறுதிசெய்யப்படும். மாற்றங்களுக்கு தனிப்பயனாக்கவும்.",
   "Baby shower": "வளைகாப்பு",
+  "Your package": "உங்கள் தொகுப்பு",
+  "Package": "தொகுப்பு",
+  "Additional items": "கூடுதல் பொருட்கள்",
+  "Additional items are added to your final payment.": "கூடுதல் பொருட்களின் தொகை உங்கள் இறுதி கட்டணத்துடன் சேர்க்கப்படும்.",
+  "includes additional items": "கூடுதல் பொருட்களும் அடங்கும்",
+  "Quotation & invoice": "விலைப்புள்ளி & விலைப்பட்டியல்",
+  "Download invoice": "விலைப்பட்டியலைப் பதிவிறக்கு",
+  "We couldn't prepare the PDF. Please try again.": "PDF-ஐத் தயாரிக்க முடியவில்லை. மீண்டும் முயலவும்.",
 };

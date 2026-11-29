@@ -211,7 +211,7 @@ test("floating chat: answers only from published details, hands planning to the 
   expect(t("baby packages")).toContain("₹5,499");
   expect(t("how can I contact you")).toContain("70942 95307");
   expect(t("which areas do you cover?")).toContain("Tamil Nadu");
-  expect(t("what are the payment terms")).toMatch(/15%.*55%.*30%/);
+  expect(t("what are the payment terms")).toMatch(/10%.*50%.*30%.*10%/);
   expect(t("is 5 march available")).not.toMatch(/\bis available\b|confirmed for/i);
   expect(answer("do you offer drone shots and a helicopter entry?", TODAY).text).toContain("don't have that detail");
   // planning requests are handed over, details are not answered from thin air

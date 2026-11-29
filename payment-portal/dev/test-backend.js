@@ -425,4 +425,49 @@ t('overpayment is rejected', () => {
   assert.equal(g.call({ action: 'submitProof', token, utr: 'AB123', amount: 7001, image: { mime: 'image/png', data: png.toString('base64') } }).error, 'amount_too_high');
 });
 
+console.log('Package details and extra items');
+const save = (g, over = {}) => g.call(Object.assign({ action: 'admin.saveOrder', idToken: 'GOOD', existing: true, reference: 'BCP-2026-0148', customerName: 'Priya', phone: '9876543210', eventType: 'Baby Shoot', eventDate: '2026-10-12', packageTotal: 10000, paid: 1000, driveUrl: DRIVE }, over));
+t('extra items are added to the total and shown to the customer', () => {
+  const g = fresh();
+  const r = save(g, { packageName: 'Baby Shoot Gold', packageDetails: '2 hr shoot\n\n30 edited photos ', items: [{ name: 'Extra album sheet', qty: 4, price: 500 }, { name: 'Frame 12x18', qty: 1, price: 1500 }] });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const o = login(g).data.order;
+  assert.equal(o.total, 13500); assert.equal(o.packageTotal, 10000); assert.equal(o.extrasTotal, 3500);
+  assert.equal(o.packageName, 'Baby Shoot Gold');
+  assert.deepEqual(o.packageDetails, ['2 hr shoot', '30 edited photos']);
+  assert.deepEqual(o.items.map((i) => i.amount), [2000, 1500]);
+});
+t('the 10/50/30/10 split stays on the package; extras land in the final milestone', () => {
+  const g = fresh();
+  save(g, { items: [{ name: 'Extra album sheet', qty: 4, price: 500 }] });
+  const ms = login(g).data.order.milestones;
+  assert.deepEqual(ms.map((m) => m.amount), [1000, 5000, 3000, 3000], 'last = 10% of 10000 + 2000 extras');
+});
+t('adding an extra to a fully paid order re-opens a balance and keeps earlier milestones paid', () => {
+  const g = fresh();
+  save(g, { paid: 10000 });
+  assert.equal(login(g).data.order.balance, 0);
+  save(g, { paid: 10000, items: [{ name: 'Extra album sheet', qty: 2, price: 500 }] });
+  const o = login(g).data.order;
+  assert.equal(o.balance, 1000); assert.equal(o.status, 'PARTIALLY_PAID');
+  assert.deepEqual(o.milestones.map((m) => m.status), ['paid', 'paid', 'paid', 'due']);
+});
+t('photos unlock at the same point whatever extras are added', () => {
+  const g = fresh();
+  save(g, { paid: 6000, items: [{ name: 'Frame', qty: 1, price: 4000 }] });
+  assert.equal(login(g).data.order.photosUnlocked, true, '60% of the 10000 package');
+});
+t('rejects blank names, bad quantities and negative prices', () => {
+  const g = fresh();
+  assert.equal(save(g, { items: [{ name: ' ', qty: 1, price: 10 }] }).error, 'invalid_items');
+  assert.equal(save(g, { items: [{ name: 'X', qty: 0, price: 10 }] }).error, 'invalid_items');
+  assert.equal(save(g, { items: [{ name: 'X', qty: 1.5, price: 10 }] }).error, 'invalid_items');
+  assert.equal(save(g, { items: [{ name: 'X', qty: 1, price: -5 }] }).error, 'invalid_amount');
+});
+t('works on an older sheet without the new columns (they are added on save)', () => {
+  const g = fresh();
+  const o = login(g).data.order;
+  assert.equal(o.packageTotal, 12000); assert.deepEqual(o.items, []);
+});
+
 console.log(`\n${passed} backend checks passed`);

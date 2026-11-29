@@ -211,3 +211,34 @@ test("a short mobile number is rejected when no reference is given", async ({ pa
   await page.getByTestId("acct-submit").click();
   await expect(page.getByText("10-digit mobile number")).toBeVisible();
 });
+
+test("customer sees package details, additional items, and can download quotation and invoice", async ({ page }) => {
+  const ms = [
+    { key: "booking", label: "Booking advance", pct: 10, due: "Due on booking", amount: 1000, paid: 1000, status: "paid" },
+    { key: "photos", label: "Photo delivery", pct: 50, due: "Due by the invoice due date", amount: 5000, paid: 4000, status: "due" },
+    { key: "video", label: "Video & album layout", pct: 30, due: "Due by the invoice due date", amount: 3000, paid: 0, status: "upcoming" },
+    { key: "album", label: "Album & frame delivery", pct: 10, due: "Due before print handover", amount: 3000, paid: 0, status: "upcoming" },
+  ] as Order["milestones"];
+  await mockApi(page, order({
+    total: 12000, paid: 5000, balance: 7000, packageName: "Baby Shoot Gold", packageDetails: ["2 hour shoot", "30 edited photos"], packageTotal: 10000,
+    items: [{ name: "Extra album sheet", qty: 4, price: 500, amount: 2000 }], extrasTotal: 2000, milestones: ms,
+  }));
+  await login(page);
+  await expect(page.getByTestId("acct-package-name")).toHaveText("Baby Shoot Gold");
+  await expect(page.getByTestId("acct-package")).toContainText("30 edited photos");
+  await expect(page.getByTestId("acct-item")).toContainText("Extra album sheet");
+  await expect(page.getByTestId("acct-item")).toContainText("2,000");
+  await expect(page.getByTestId("acct-milestones")).toContainText("includes additional items");
+  const [q] = await Promise.all([page.waitForEvent("download"), page.getByTestId("acct-quotation").click()]);
+  expect(q.suggestedFilename()).toBe("BCP-Quotation-BCP-2026-0148.pdf");
+  const [i] = await Promise.all([page.waitForEvent("download"), page.getByTestId("acct-invoice").click()]);
+  expect(i.suggestedFilename()).toBe("BCP-Invoice-BCP-2026-0148.pdf");
+});
+
+test("orders without package details still show documents and no empty package section", async ({ page }) => {
+  await mockApi(page, order());
+  await login(page);
+  await expect(page.getByTestId("acct-package")).toHaveCount(0);
+  await expect(page.getByTestId("acct-items")).toHaveCount(0);
+  await expect(page.getByTestId("acct-docs")).toBeVisible();
+});

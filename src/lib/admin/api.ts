@@ -36,7 +36,10 @@ export type OrderForm = {
   email: string;
   eventType: string;
   eventDate: string; // yyyy-mm-dd
-  total: string;
+  packageName: string;
+  packageDetails: string; // one inclusion per line
+  packageTotal: string;
+  items: { name: string; qty: string; price: string }[];
   paid: string;
   stage: string;
   driveUrl: string;

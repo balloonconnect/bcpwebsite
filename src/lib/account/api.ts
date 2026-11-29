@@ -11,8 +11,18 @@ export const PORTAL = {
 
 export type OrderStatus = "NOT_SUBMITTED" | "PENDING" | "NEEDS_CORRECTION" | "PARTIALLY_PAID" | "APPROVED";
 
+export type OrderItem = { name: string; qty: number; price: number; amount: number };
+
 export type Order = {
   reference: string;
+  /** Package the customer booked, and what it includes (one line each). */
+  packageName?: string;
+  packageDetails?: string[];
+  /** Package price, before extra items. */
+  packageTotal?: number;
+  /** Extra items the studio added after booking (e.g. extra album sheets). */
+  items?: OrderItem[];
+  extrasTotal?: number;
   customerName: string;
   eventType: string;
   eventDate: string; // "dd MMM yyyy" or free text from the sheet

@@ -210,9 +210,10 @@ export const catalogue: Catalogue = {
   discounts: [],
 
   payment: [
-    { id: "advance", label: "Booking Advance", pct: 15, when: "At booking" },
-    { id: "event", label: "Event Day Payment", pct: 55, when: "On event day" },
-    { id: "final", label: "Final Payment", pct: 30, when: "Before album printing / delivery" },
+    { id: "advance", label: "Booking Advance", pct: 10, when: "At booking" },
+    { id: "photos", label: "Photo Delivery", pct: 50, when: "Before photo delivery" },
+    { id: "video", label: "Video & Album Layout", pct: 30, when: "Before video and album layout delivery" },
+    { id: "final", label: "Album & Frame Delivery", pct: 10, when: "Before album printing / delivery" },
   ],
 
   rules: { halfDayMaxHours: 5, defaultAlbumSize: "12x18", markupPercent: 15 },
