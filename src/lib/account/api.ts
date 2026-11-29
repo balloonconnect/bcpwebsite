@@ -1,7 +1,7 @@
 /** Customer portal API — talks to the same Google Apps Script backend as the BCP Photo Delivery Portal.
  *  These values are public (they are visible on the payment portal too); nothing here is a secret. */
 export const PORTAL = {
-  apiUrl: process.env.NEXT_PUBLIC_PORTAL_API_URL || "https://script.google.com/macros/s/AKfycbw96gnjtZ7bphLvChEj7E-C-pVU1LW1hgq2n60yC_2ttbHBJ9zmJTSDa_UNjbsyVkESzg/exec",
+  apiUrl: process.env.NEXT_PUBLIC_PORTAL_API_URL || "https://script.google.com/macros/s/AKfycbzJBwYYtakqoNDD2MazNwtqD8vTAbmyK6Eh77B5oXAF1CqEg9cQwFnWtnhu_ntTJxOr/exec",
   upiId: "7094295334@okbizaxis",
   payee: "Balloon Connect Photography",
   qrImage: "/brand/upi-qr.png",
