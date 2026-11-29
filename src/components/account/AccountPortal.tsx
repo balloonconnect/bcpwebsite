@@ -78,9 +78,9 @@ export default function AccountPortal() {
   return (
     <div className="px-[var(--gutter)] pb-24 pt-[calc(var(--header-h)+3rem)]">
       <div className="mx-auto max-w-[1100px]">
-        <p className="eyebrow">Customer login</p>
+        <p className="eyebrow">Your orders</p>
         <h1 className="display-l mt-3 font-display">
-          <SplitText text={view === "order" && order ? `Hello, ${order.customerName.split(" ")[0] || "there"}` : "My orders"} />
+          <SplitText text={view === "order" && order ? `Hello, ${order.customerName.split(" ")[0] || "there"}` : "Customer login"} />
         </h1>
 
         <AnimatePresence mode="wait">

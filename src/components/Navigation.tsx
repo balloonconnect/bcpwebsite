@@ -8,7 +8,7 @@ export const NAV = [
   { href: "/collections/", label: "Work" },
   { href: "/about/", label: "About" },
   { href: "/build-your-package/", label: "Build Your Package" },
-  { href: "/account/", label: "My Orders" },
+  { href: "/account/", label: "Customer Login" },
 ];
 
 export const isActive = (path: string, href: string) =>
