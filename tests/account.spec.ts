@@ -31,6 +31,8 @@ const login = async (page: Page, phone = "9999999999") => {
 test("progress is derived from real order data only", () => {
   expect(parseEventDate("15 Mar 2026")?.getMonth()).toBe(2);
   expect(parseEventDate("sometime soon")).toBeNull();
+  expect(parseEventDate("25/10/2026")?.getMonth()).toBe(9);
+  expect(parseEventDate("2026-10-26")?.getDate()).toBe(26);
   const today = new Date(2026, 5, 1);
   const s = deriveProgress(order(), today);
   expect(s.map((x) => x.state)).toEqual(["done", "done", "done", "current", "upcoming", "upcoming"]);

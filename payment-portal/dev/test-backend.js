@@ -299,12 +299,13 @@ t('creates an order with an auto reference and the customer can log in with it',
   const body = { action: 'admin.saveOrder', idToken: 'GOOD', customerName: 'Test Customer', phone: '98765 00000', eventType: 'Wedding', eventDate: '2026-12-20', total: 50000, paid: 7500 };
   const r = g.call(body);
   assert.equal(r.ok, true, JSON.stringify(r));
-  assert.match(r.data.order.reference, /^BCP-\d{4}-\d{4}$/);
+  assert.match(r.data.order.reference, /^BCP-[A-Z]{3}\d{2}-\d{3}$/);
   assert.equal(r.data.order.balance, 42500);
   const l = g.call({ action: 'lookup', ref: r.data.order.reference, phone: '9876500000' });
   assert.equal(l.ok, true); assert.equal(l.data.order.customerName, 'Test Customer');
   const r2 = g.call(body);
   assert.notEqual(r2.data.order.reference, r.data.order.reference);
+  assert.equal(Number(r2.data.order.reference.slice(-3)), Number(r.data.order.reference.slice(-3)) + 1);
 });
 t('validates new orders', () => {
   const g = fresh();
@@ -324,6 +325,12 @@ t('edits an order and keeps the status in step with the money', () => {
   r = g.call(Object.assign({}, base, { paid: 2000, driveUrl: '' }));
   assert.equal(r.data.order.status, 'PARTIALLY_PAID');
   assert.equal(g.call({ action: 'lookup', ref: 'BCP-2026-0150', phone: '9000000002' }).data.order.driveUrl, '', 'photos stay locked until paid in full');
+});
+t('text dates typed in the sheet are readable in the admin editor', () => {
+  const g = fresh();
+  g.addOrder({ Reference: 'BCP-OCT26-009', CustomerName: 'Text Date', Phone: '9000000009', EventType: 'Baby Shower', EventDate: '25/10/2026', Total: 4500, Paid: 0, Status: '' });
+  const o = g.call({ action: 'admin.orders', idToken: 'GOOD' }).data.orders.find((x) => x.reference === 'BCP-OCT26-009');
+  assert.equal(o.eventDateRaw, '2026-10-25');
 });
 t('stage is saved, shown to the customer, and validated', () => {
   const g = fresh();

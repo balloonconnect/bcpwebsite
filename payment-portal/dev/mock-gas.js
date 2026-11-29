@@ -31,7 +31,7 @@ function fmtDate(date, tz, pattern) {
   const m2 = { Jan: '01', Feb: '02', Mar: '03', Apr: '04', May: '05', Jun: '06', Jul: '07', Aug: '08', Sep: '09', Oct: '10', Nov: '11', Dec: '12' };
   const hh = p.hour === '24' ? '00' : p.hour;
   return pattern
-    .replace('yyyy', p.year).replace('MMM', p.month).replace('MM', m2[p.month])
+    .replace('yyyy', p.year).replace('yy', p.year.slice(2)).replace('MMM', p.month).replace('MM', m2[p.month])
     .replace('dd', p.day).replace('HH', hh).replace('mm', p.minute).replace('ss', p.second);
 }
 

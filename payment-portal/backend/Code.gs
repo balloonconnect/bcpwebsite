@@ -342,22 +342,39 @@ function actionAdminOrders_(body) {
     if (!String(o.Reference || '').trim()) return;
     var a = adminOrder_(o, {});
     a.stage = String(o.Stage || '').trim();
-    a.eventDateRaw = o.EventDate instanceof Date && !isNaN(o.EventDate) ? Utilities.formatDate(o.EventDate, TZ, 'yyyy-MM-dd') : '';
+    a.eventDateRaw = sheetDateIso_(o.EventDate);
     orders.push(a);
   });
   orders.reverse();
   return { admin: admin, stages: STAGES, orders: orders };
 }
 
+// Matches the references already used in the sheet: BCP-OCT26-001, BCP-OCT26-002, …
 function nextReference_(data) {
-  var year = Utilities.formatDate(new Date(), TZ, 'yyyy');
+  var code = Utilities.formatDate(new Date(), TZ, 'MMMyy').toUpperCase();
+  var prefix = 'BCP-' + code + '-';
   var refIdx = data.headers.indexOf('Reference');
   var max = 0;
   data.rows.forEach(function (r) {
-    var m = /^BCP-(\d{4})-(\d{4})$/.exec(normRef_(r[refIdx]));
-    if (m && m[1] === year) max = Math.max(max, Number(m[2]));
+    var ref = normRef_(r[refIdx]);
+    if (ref.indexOf(prefix) === 0) {
+      var n = Number(ref.slice(prefix.length));
+      if (isFinite(n)) max = Math.max(max, n);
+    }
   });
-  return 'BCP-' + year + '-' + ('0000' + (max + 1)).slice(-4);
+  return prefix + ('000' + (max + 1)).slice(-3);
+}
+
+// EventDate may be a real date or text typed in the sheet ("25/10/2026", "2026-10-26", "15 Oct 2026").
+function sheetDateIso_(v) {
+  if (v instanceof Date && !isNaN(v)) return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
+  var t = String(v == null ? '' : v).trim();
+  var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
+  if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(t);
+  if (m) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  var d = new Date(t);
+  return t && !isNaN(d) ? Utilities.formatDate(d, TZ, 'yyyy-MM-dd') : '';
 }
 
 function parseMoney_(v, label) {
