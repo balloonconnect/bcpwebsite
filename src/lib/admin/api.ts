@@ -17,6 +17,7 @@ export type AdminOrder = Order & {
   hasProof: boolean;
   duplicateUtrRefs: string[];
   driveUnlock?: number;
+  allocation?: Allocation;
   ledger: { at: string; amount: number; utr: string; by: string; note?: string; mode?: string; pct?: number }[];
   deliveryBlockers?: string[];
   albumApprovedAt?: string;
@@ -72,3 +73,19 @@ export const saveCatalog = <K extends "packages" | "prices">(idToken: string, ki
   call<{ kind: K; data: typeof data; updatedAt: string }>("admin.saveCatalog", { idToken, kind, data });
 
 export const recordCash = (idToken: string, ref: string, p: { amount: string; note: string; date: string }) => call<{ order: AdminOrder }>("admin.recordCash", { idToken, ref, ...p });
+
+/* ── shoots, team and expenses ── */
+export type WorkStatus = "Not started" | "In progress" | "Done";
+export const WORK_STATUS: WorkStatus[] = ["Not started", "In progress", "Done"];
+export type Allocation = { shoot: string[]; shootTime: string; venue: string; design: string; video: string; shootStatus: WorkStatus; designStatus: WorkStatus; videoStatus: WorkStatus; note: string };
+export const EMPTY_ALLOCATION: Allocation = { shoot: [], shootTime: "", venue: "", design: "", video: "", shootStatus: "Not started", designStatus: "Not started", videoStatus: "Not started", note: "" };
+export type TeamMember = { name: string; role: string };
+export type Expense = { id: string; date: string; category: string; amount: number; vendor: string; mode: string; note: string; by: string };
+export const EXPENSE_CATEGORIES = ["Equipment", "Travel", "Team / freelancer pay", "Printing & albums", "Editing", "Rent", "Marketing", "Software", "Food", "Other"];
+
+export const getTeam = (idToken: string) => call<{ team: TeamMember[] }>("admin.team", { idToken });
+export const saveTeam = (idToken: string, team: TeamMember[]) => call<{ team: TeamMember[] }>("admin.saveTeam", { idToken, team });
+export const saveAllocation = (idToken: string, ref: string, allocation: Allocation) => call<{ allocation: Allocation }>("admin.saveAllocation", { idToken, ref, allocation });
+export const getExpenses = (idToken: string) => call<{ expenses: Expense[] }>("admin.expenses", { idToken });
+export const saveExpense = (idToken: string, e: Partial<Omit<Expense, "amount">> & { date: string; amount: string | number }) => call<{ id: string }>("admin.saveExpense", { idToken, ...e });
+export const deleteExpense = (idToken: string, id: string) => call<{ id: string }>("admin.deleteExpense", { idToken, id });

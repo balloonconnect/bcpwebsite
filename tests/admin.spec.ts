@@ -9,7 +9,7 @@ const mk = (o: O = {}): O => ({
 async function setup(page: Page, orders: O[]) {
   const calls: O[] = [];
   const list = [...orders];
-  const store: { packages: unknown; prices: unknown } = { packages: null, prices: null };
+  const store: { packages: unknown; prices: unknown; team: unknown[]; expenses: O[] } = { packages: null, prices: null, team: [], expenses: [] };
   await page.addInitScript(() => sessionStorage.setItem("bcp-admin-idtoken", "GOOD"));
   await page.route("https://accounts.google.com/**", (r) => r.abort());
   await page.route("https://script.google.com/**", async (route) => {
@@ -22,6 +22,17 @@ async function setup(page: Page, orders: O[]) {
       if (amt > 7000) return reply({ ok: false, error: "amount_too_high", message: "The cash amount cannot be more than the balance due (₹7,000)." });
       return reply({ ok: true, data: { order: mk({ paid: 5000 + amt, balance: 7000 - amt, status: "PARTIALLY_PAID", ledger: [{ at: "2026-11-20T06:30:00.000Z", amount: amt, utr: "CASH", by: "owner@example.com", note: b.note }] }) } });
     }
+    if (b.action === "admin.team") return reply({ ok: true, data: { team: store.team } });
+    if (b.action === "admin.saveTeam") { store.team = b.team; return reply({ ok: true, data: { team: b.team } }); }
+    if (b.action === "admin.saveAllocation") return reply({ ok: true, data: { allocation: b.allocation } });
+    if (b.action === "admin.expenses") return reply({ ok: true, data: { expenses: store.expenses } });
+    if (b.action === "admin.saveExpense") {
+      if (!(Number(b.amount) > 0)) return reply({ ok: false, error: "invalid_amount", message: "Enter the expense amount." });
+      const id = b.id || `EX-${store.expenses.length + 1}`;
+      store.expenses = [{ id, date: b.date, category: b.category, amount: Number(b.amount), vendor: b.vendor, mode: b.mode, note: b.note, by: "owner" }, ...store.expenses.filter((e) => e.id !== id)];
+      return reply({ ok: true, data: { id } });
+    }
+    if (b.action === "admin.deleteExpense") { store.expenses = store.expenses.filter((e) => e.id !== b.id); return reply({ ok: true, data: { id: b.id } }); }
     if (b.action === "admin.uploadImage") return reply({ ok: true, data: { url: "https://lh3.googleusercontent.com/d/ABCDEFGHIJKLMNOP=w1200" } });
     if (b.action === "admin.catalog") return reply({ ok: true, data: { packages: store.packages, prices: store.prices, packagesUpdatedAt: "", pricesUpdatedAt: "" } });
     if (b.action === "admin.saveCatalog") { store[b.kind as "packages" | "prices"] = b.data; return reply({ ok: true, data: { kind: b.kind, data: b.data, updatedAt: "now" } }); }
@@ -47,6 +58,7 @@ async function setup(page: Page, orders: O[]) {
 test("admin lists all orders, filters and searches", async ({ page }) => {
   await setup(page, [mk(), mk({ reference: "BCP-2026-0149", customerName: "Arun Kumar", status: "PENDING", claimedAmount: 7000, utr: "12345" })]);
   await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
   await expect(page.getByTestId("admin-row")).toHaveCount(2);
   await page.getByRole("button", { name: /^Needs review \d/ }).click();
   await expect(page.getByTestId("admin-row")).toHaveCount(1);
@@ -64,6 +76,7 @@ test("admin sees sign-in when there is no session", async ({ page }) => {
 test("admin can set the progress stage", async ({ page }) => {
   const calls = await setup(page, [mk()]);
   await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-row").click();
   await page.getByTestId("admin-stage").selectOption("Album design");
   await expect(page.getByText("Progress updated.")).toBeVisible();
@@ -73,6 +86,7 @@ test("admin can set the progress stage", async ({ page }) => {
 test("admin can create an order and validation errors show", async ({ page }) => {
   const calls = await setup(page, [mk()]);
   await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-new").click();
   await page.getByLabel("Customer name").fill("Test Customer");
   await page.getByLabel("Mobile number").fill("123");
@@ -90,6 +104,7 @@ test("admin can create an order and validation errors show", async ({ page }) =>
 test("admin reviews a pending payment: needs the verified tick, then approves", async ({ page }) => {
   const calls = await setup(page, [mk({ status: "PENDING", claimedAmount: 2000, utr: "12345", hasProof: true })]);
   await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-row").click();
   await expect(page.getByTestId("admin-review")).toBeVisible();
   await page.getByTestId("admin-verified").check();
@@ -101,6 +116,7 @@ test("admin reviews a pending payment: needs the verified tick, then approves", 
 test("admin page is usable on small screens without overflow", async ({ page }) => {
   await setup(page, [mk()]);
   await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-row").click();
   await expect(page.getByTestId("admin-detail")).toBeVisible();
   await page.waitForTimeout(700);
@@ -110,6 +126,7 @@ test("admin page is usable on small screens without overflow", async ({ page }) 
 test("Delivered is blocked with the reasons shown", async ({ page }) => {
   await setup(page, [mk({ deliveryBlockers: ["payment is not cleared (₹7,000 balance)", "the customer has not approved the album"] })]);
   await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-row").click();
   await expect(page.getByTestId("admin-blockers")).toContainText("the customer has not approved the album");
   await page.getByTestId("admin-stage").selectOption("Delivered");
@@ -119,6 +136,7 @@ test("Delivered is blocked with the reasons shown", async ({ page }) => {
 test("new order shows the auto-generated reference hint", async ({ page }) => {
   await setup(page, [mk()]);
   await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-new").click();
   await expect(page.getByTestId("admin-ref-hint")).toContainText("BCP-NOV26-001");
   await expect(page.getByLabel("Booking reference")).toHaveAttribute("placeholder", "Auto: BCP-NOV26-001");
@@ -127,6 +145,7 @@ test("new order shows the auto-generated reference hint", async ({ page }) => {
 test("admin adds extra items, sees the total, and gets quotation / invoice / WhatsApp actions", async ({ page }) => {
   const calls = await setup(page, [mk()]);
   await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-new").click();
   await page.getByLabel("Customer name").fill("Test Customer");
   await page.getByLabel("Mobile number").fill("9876543210");
@@ -159,6 +178,7 @@ test("admin adds extra items, sees the total, and gets quotation / invoice / Wha
 test("admin edits package details, adds an additional item, a customer message and a delivery plan", async ({ page }) => {
   const calls = await setup(page, [mk({ packageName: "Baby Gold", packageDetails: ["2 hr shoot"], packageTotal: 12000 })]);
   await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-row").click();
   await page.getByTestId("admin-add-request").click();
   await expect(page.getByTestId("admin-details-form")).toBeVisible();
@@ -181,6 +201,7 @@ test("admin edits package details, adds an additional item, a customer message a
 test("admin picks a website package, adds its add-on and a discount, and sees the payment plan", async ({ page }) => {
   const calls = await setup(page, [mk({ packageName: "Old", packageDetails: [], packageTotal: 12000 })]);
   await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-row").click();
   await page.getByTestId("admin-edit-details").click();
   await page.getByTestId("admin-pick").selectOption({ label: "Baby Shoot Package — ₹5,499" });
@@ -205,6 +226,7 @@ test("admin picks a website package, adds its add-on and a discount, and sees th
 test("admin edits the item price list (admin-only) and uses it in an order", async ({ page }) => {
   const calls = await setup(page, [mk()]);
   await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-tab-prices").click();
   await expect(page.locator('[data-testid="admin-prices"] input[value="Album Bag"]')).toHaveCount(1);
   const bag = page.getByTestId("admin-price-row").filter({ has: page.locator('input[value="Album Bag"]') });
@@ -224,6 +246,7 @@ test("admin edits the item price list (admin-only) and uses it in an order", asy
 test("admin adds and edits website packages and saves them to the live site", async ({ page }) => {
   const calls = await setup(page, [mk()]);
   await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-tab-packages").click();
   await expect(page.getByTestId("admin-pkg-list")).toContainText("Budget Wedding Package");
   await page.getByTestId("admin-pkg-add").click();
@@ -257,6 +280,7 @@ test("public site shows the packages saved in the admin panel", async ({ page })
 test("admin records a cash payment", async ({ page }) => {
   const calls = await setup(page, [mk()]);
   await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-row").click();
   await page.getByTestId("admin-cash-open").click();
   await page.getByLabel("Cash received (₹)").fill("99999");
@@ -275,6 +299,7 @@ test("admin records a cash payment", async ({ page }) => {
 test("delivery plan can be picked from the package details, links and item suggestions work", async ({ page }) => {
   const calls = await setup(page, [mk({ packageName: "Gold", packageDetails: ["Candid photography", "30 edited photos"], packageTotal: 12000 })]);
   await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-row").click();
   await page.getByTestId("admin-edit-details").click();
   await page.getByTestId("plan-pick-photos").selectOption("30 edited photos");
@@ -302,6 +327,7 @@ test("delivery plan can be picked from the package details, links and item sugge
 test("admin uploads a picture for a package and it is saved with the package", async ({ page }) => {
   const calls = await setup(page, [mk()]);
   await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-tab-packages").click();
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
   await page.getByTestId("admin-pkg-file").setInputFiles({ name: "pic.png", mimeType: "image/png", buffer: png });
@@ -318,4 +344,62 @@ test("public package card shows an uploaded picture", async ({ page }) => {
   await page.route("https://script.google.com/**", (route) => route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ ok: true, data: { packages: [{ id: "x", name: "Pic Package", category: "Wedding", blurb: "b", events: ["wedding"], photo: "DWiBQFWkn5V", image: "https://lh3.googleusercontent.com/d/ABCDEFGHIJKLMNOP=w1200", startingPrice: 1000, groups: [], addOns: [] }] } }) }));
   await page.goto("/build-your-package/");
   await expect(page.getByTestId("package-image")).toHaveAttribute("src", /ABCDEFGHIJKLMNOP/);
+});
+
+
+test("Shoots is the first tab and lists shoot day, customer and team allocation", async ({ page }) => {
+  const soon = new Date(Date.now() + 3 * 86400000).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const calls = await setup(page, [
+    mk({ eventDateRaw: soon, stage: "Booked", allocation: { shoot: ["Ravi"], shootTime: "7 am", venue: "Hall", design: "Divya", video: "", shootStatus: "Not started", designStatus: "In progress", videoStatus: "Not started", note: "" } }),
+    mk({ reference: "BCP-2026-0100", customerName: "Old Cust", eventDateRaw: "2025-01-05" }),
+  ]);
+  await page.goto("/admin/");
+  await expect(page.getByTestId("admin-tab-shoots")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab").first()).toHaveText("Shoots");
+  await expect(page.getByTestId("shoot-card")).toHaveCount(1);
+  await expect(page.getByTestId("shoot-card")).toContainText("Priya Raman");
+  await expect(page.getByTestId("shoot-card")).toContainText("In 3 days");
+  await expect(page.getByTestId("shoot-team-summary")).toContainText("Ravi");
+  await page.getByTestId("shoots-view-past").click();
+  await expect(page.getByTestId("shoot-card")).toContainText("Old Cust");
+  await page.getByTestId("shoots-view-upcoming").click();
+  // add team, allocate
+  await page.getByTestId("team-toggle").click();
+  await page.getByLabel("Name", { exact: true }).fill("Divya");
+  await page.getByTestId("team-add").click();
+  await expect(page.getByTestId("team-done")).toBeVisible();
+  expect(calls.find((c) => c.action === "admin.saveTeam")).toMatchObject({ team: [{ name: "Divya", role: "Photographer" }] });
+  await page.getByTestId("shoot-edit").click();
+  await page.getByTestId("shoot-pick-Divya").click();
+  await page.getByLabel("Video editing allocated to").selectOption("Divya");
+  await page.getByLabel("Video editing status").selectOption("In progress");
+  await page.getByTestId("alloc-save").click();
+  await expect(page.getByTestId("alloc-done")).toBeVisible();
+  expect(calls.find((c) => c.action === "admin.saveAllocation")).toMatchObject({ ref: "BCP-2026-0148", allocation: { shoot: ["Ravi", "Divya"].slice(1).length ? expect.arrayContaining(["Divya"]) : [], video: "Divya", videoStatus: "In progress" } });
+});
+
+test("Income & expenses tab totals the month, adds, edits and deletes expenses", async ({ page }) => {
+  const now = new Date().toISOString();
+  const calls = await setup(page, [mk({ ledger: [{ at: now, amount: 5000, utr: "123", by: "o", mode: "UPI", pct: 41.7 }, { at: now, amount: 1000, utr: "CASH", by: "o", note: "hand", mode: "Cash", pct: 8.3 }] })]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-tab-finance").click();
+  await expect(page.getByTestId("fin-income")).toHaveText("₹6,000");
+  await expect(page.getByTestId("income-row")).toHaveCount(2);
+  await page.getByLabel("Amount ₹").fill("1250");
+  await page.getByLabel("Category").selectOption("Travel");
+  await page.getByLabel("Paid to (optional)").fill("Cab");
+  await page.getByTestId("expense-save").click();
+  await expect(page.getByTestId("expense-done")).toBeVisible();
+  await expect(page.getByTestId("expense-row")).toHaveCount(1);
+  await expect(page.getByTestId("fin-expenses")).toHaveText("₹1,250");
+  await expect(page.getByTestId("fin-profit")).toHaveText("₹4,750");
+  expect(calls.find((c) => c.action === "admin.saveExpense")).toMatchObject({ category: "Travel", vendor: "Cab", amount: "1250" });
+  await page.getByTestId("expense-row").getByRole("button", { name: "Edit" }).click();
+  await page.getByLabel("Amount ₹").fill("1500");
+  await page.getByTestId("expense-save").click();
+  await expect(page.getByTestId("fin-expenses")).toHaveText("₹1,500");
+  await page.getByTestId("expense-delete").click();
+  await page.getByTestId("expense-confirm").click();
+  await expect(page.getByTestId("expense-row")).toHaveCount(0);
+  await expect(page.getByTestId("fin-profit")).toHaveText("₹6,000");
 });

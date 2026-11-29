@@ -23,6 +23,9 @@ var SHEET_ORDERS = 'Orders';
 var MSME_NO = 'UDYAM-TN-03-0160318';
 var UNLOCK_TEXT = ['10% booking advance', '10% + 50% (photo delivery)', '10% + 50% + 30%', '100% (full payment)'];
 var SHEET_CATALOG = 'Catalog';
+var SHEET_EXPENSES = 'Expenses';
+var EXPENSE_HEADERS = ['Id', 'Date', 'Category', 'Amount', 'Vendor', 'Mode', 'Note', 'By', 'CreatedAt', 'Deleted'];
+var WORK_STATUS = ['Not started', 'In progress', 'Done'];
 var HEADERS = [
   'Reference', 'CustomerName', 'Phone', 'Email', 'EventType', 'EventDate',
   'Total', 'Paid', 'Status', 'UTR', 'ProofFileId', 'SubmittedAt', 'ReviewNote',
@@ -30,7 +33,7 @@ var HEADERS = [
   'CustomerEmailStatus', 'WhatsAppStatus', 'PaymentAmount', 'PaymentLog'
 ];
 // Optional columns: added by setupPortal(); the API works without them (older sheets keep working).
-var OPTIONAL_HEADERS = ['Stage', 'AlbumApprovedAt', 'AlbumComment', 'CopyNotice', 'PackageName', 'PackageDetails', 'Items', 'CustomerNote', 'DeliveryPlan', 'Discount', 'Links', 'DriveUnlock'];
+var OPTIONAL_HEADERS = ['Stage', 'AlbumApprovedAt', 'AlbumComment', 'CopyNotice', 'PackageName', 'PackageDetails', 'Items', 'CustomerNote', 'DeliveryPlan', 'Discount', 'Links', 'DriveUnlock', 'Allocation'];
 // Project stages, in order. A blank Stage means "Booked".
 var STAGES = ['Booked', 'Shoot done', 'Copy files', 'Culling', 'Editing', 'Instagram prep', 'Album design', 'Customer review', 'Delivered'];
 // Default payment split on every order. Photos unlock once the first two are paid.
@@ -94,6 +97,12 @@ var ROUTES = {
   'admin.catalog': actionAdminCatalog_,
   'admin.saveCatalog': actionAdminSaveCatalog_,
   'admin.uploadImage': actionAdminUploadImage_,
+  'admin.team': actionAdminTeam_,
+  'admin.saveTeam': actionAdminSaveTeam_,
+  'admin.saveAllocation': actionAdminSaveAllocation_,
+  'admin.expenses': actionAdminExpenses_,
+  'admin.saveExpense': actionAdminSaveExpense_,
+  'admin.deleteExpense': actionAdminDeleteExpense_,
   albumReview: actionAlbumReview_
 };
 
@@ -659,6 +668,136 @@ function actionAdminSaveDetails_(body) {
   return { savedBy: admin, order: out };
 }
 
+
+/* ───────────────────────────── shoot allocation, team and expenses (admin only) ───────────────────────────── */
+
+function allocationOf_(o) {
+  var a = {};
+  try { a = JSON.parse(String(o.Allocation || '{}')) || {}; } catch (e) { a = {}; }
+  return cleanAllocation_(a);
+}
+
+function cleanStatus_(v) { var s = cleanText_(v, 20); return WORK_STATUS.indexOf(s) === -1 ? WORK_STATUS[0] : s; }
+
+function cleanAllocation_(a) {
+  a = a || {};
+  var shoot = (Array.isArray(a.shoot) ? a.shoot : []).map(function (n) { return cleanText_(n, 60); }).filter(Boolean).slice(0, 12);
+  return {
+    shoot: shoot,
+    shootTime: cleanText_(a.shootTime, 60),
+    venue: cleanText_(a.venue, 160),
+    design: cleanText_(a.design, 60),
+    video: cleanText_(a.video, 60),
+    shootStatus: cleanStatus_(a.shootStatus),
+    designStatus: cleanStatus_(a.designStatus),
+    videoStatus: cleanStatus_(a.videoStatus),
+    note: cleanText_(a.note, 400)
+  };
+}
+
+function actionAdminSaveAllocation_(body) {
+  var admin = requireAdmin_(body);
+  var found = findOrder_(normRef_(body.ref));
+  if (!found) throw new ApiError('not_found', 'Order not found.');
+  if (found.headers.indexOf('Allocation') === -1) ensureOptionalColumns_();
+  found = findOrder_(normRef_(body.ref));
+  var alloc = cleanAllocation_(body.allocation);
+  updateRow_(found, { Allocation: JSON.stringify(alloc) });
+  return { savedBy: admin, allocation: alloc };
+}
+
+function parseTeam_(raw) {
+  var seen = {};
+  return (Array.isArray(raw) ? raw : []).map(function (m) {
+    return { name: cleanText_(m && m.name, 60), role: cleanText_(m && m.role, 40) };
+  }).filter(function (m) {
+    if (!m.name || seen[m.name.toLowerCase()]) return false;
+    seen[m.name.toLowerCase()] = true;
+    return true;
+  }).slice(0, 40);
+}
+
+function actionAdminTeam_(body) {
+  requireAdmin_(body);
+  var t = catalogRead_('team');
+  return { team: t ? parseTeam_(t.data) : [] };
+}
+
+function actionAdminSaveTeam_(body) {
+  var admin = requireAdmin_(body);
+  var team = parseTeam_(body.team);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { catalogWrite_('team', team, admin); } finally { lock.releaseLock(); }
+  return { team: team, savedBy: admin };
+}
+
+function expensesSheet_() {
+  var ss = portalSheet_();
+  var sheet = ss.getSheetByName(SHEET_EXPENSES) || ss.insertSheet(SHEET_EXPENSES);
+  if (sheet.getLastRow() === 0) sheet.getRange(1, 1, 1, EXPENSE_HEADERS.length).setValues([EXPENSE_HEADERS]);
+  return sheet;
+}
+
+function expenseRows_() {
+  var sheet = expensesSheet_();
+  var n = sheet.getLastRow() - 1;
+  if (n < 1) return [];
+  var rows = sheet.getRange(2, 1, n, EXPENSE_HEADERS.length).getValues();
+  var out = [];
+  rows.forEach(function (r, i) {
+    if (!String(r[0] || '').trim() || String(r[9] || '') === '1') return;
+    out.push({ id: String(r[0]), date: sheetDateIso_(r[1]), category: String(r[2] || ''), amount: num_(r[3]), vendor: String(r[4] || ''), mode: String(r[5] || ''), note: String(r[6] || ''), by: String(r[7] || ''), row: i + 2 });
+  });
+  return out;
+}
+
+function actionAdminExpenses_(body) {
+  requireAdmin_(body);
+  var list = expenseRows_().map(function (e) { delete e.row; return e; });
+  list.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+  return { expenses: list };
+}
+
+function actionAdminSaveExpense_(body) {
+  var admin = requireAdmin_(body);
+  var date = String(body.date || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new ApiError('invalid_date', 'Enter the expense date.');
+  var amount = parseMoney_(body.amount, 'Expense amount');
+  if (amount <= 0) throw new ApiError('invalid_amount', 'Enter the expense amount.');
+  var category = cleanText_(body.category, 40) || 'Other';
+  var mode = cleanText_(body.mode, 20) || 'Cash';
+  var vals = [date, category, amount, cleanText_(body.vendor, 80), mode, cleanText_(body.note, 200)];
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = expensesSheet_();
+    var id = cleanText_(body.id, 40);
+    var existing = id ? expenseRows_().filter(function (e) { return e.id === id; })[0] : null;
+    if (existing) {
+      sheet.getRange(existing.row, 2, 1, 6).setValues([vals]);
+    } else {
+      id = 'EX-' + Utilities.formatDate(new Date(), TZ, 'yyMMdd-HHmmss') + '-' + Math.floor(Math.random() * 900 + 100);
+      sheet.getRange(sheet.getLastRow() + 1, 1, 1, EXPENSE_HEADERS.length).setValues([[id].concat(vals, [admin, new Date().toISOString(), ''])]);
+    }
+    return { id: id, savedBy: admin };
+  } finally { lock.releaseLock(); }
+}
+
+// Soft delete: the row stays in the sheet (Deleted = 1) as an audit trail but is never returned again.
+function actionAdminDeleteExpense_(body) {
+  requireAdmin_(body);
+  var id = cleanText_(body.id, 40);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var e = expenseRows_().filter(function (x) { return x.id === id; })[0];
+    if (!e) throw new ApiError('not_found', 'Expense not found.');
+    expensesSheet_().getRange(e.row, 10).setValue('1');
+    return { id: id };
+  } finally { lock.releaseLock(); }
+}
+
 /* ───────────────────────────── catalog: website packages + admin-only item prices ───────────────────────────── */
 
 // Stored as JSON in a "Catalog" sheet (Key | Value | UpdatedAt | UpdatedBy). 'packages' is public (the website reads it);
@@ -1043,6 +1182,7 @@ function adminOrder_(o, utrRefs) {
   base.driveUrl = cleanDriveUrl_(o.DriveUrl);
   base.driveUnlock = driveUnlockOf_(o);
   base.links = linksOf_(o);
+  base.allocation = allocationOf_(o);
   base.reviewedAt = iso_(o.ReviewedAt);
   base.verifiedAmount = o.VerifiedAmount === '' ? null : num_(o.VerifiedAmount);
   base.ledger = ledger_(o);

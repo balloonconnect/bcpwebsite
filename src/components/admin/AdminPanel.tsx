@@ -6,6 +6,7 @@ import { SplitText } from "../AnimationWrapper";
 import { catalogue, type PackageConcept } from "@/data/pricing";
 import { DEFAULT_ITEM_PRICES, itemLabel, type ItemPrice } from "@/data/itemPrices";
 import { PackagesTab, PricesTab } from "./CatalogAdmin";
+import { ShootsTab, FinanceTab } from "./OpsAdmin";
 import { fmtDateTime, inr } from "@/lib/account/api";
 import { buildOrderPdf, docFileName, downloadBlob, whatsappLink, whatsappMessage, type DocKind } from "@/lib/account/documents";
 import { GOOGLE_CLIENT_ID, STATUS_TEXT, decide, getCatalog, getProof, listOrders, recordCash, saveDetails, saveOrder, setStage, type AdminOrder, type DetailsForm, type OrderForm } from "@/lib/admin/api";
@@ -45,7 +46,7 @@ export default function AdminPanel() {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<string | null>(null);
   const [form, setForm] = useState<OrderForm | null>(null);
-  const [tab, setTab] = useState<"orders" | "packages" | "prices">("orders");
+  const [tab, setTab] = useState<"shoots" | "orders" | "finance" | "packages" | "prices">("shoots");
   const [pkgs, setPkgs] = useState<PackageConcept[]>(() => catalogue.packages.slice());
   const [prices, setPrices] = useState<ItemPrice[]>(DEFAULT_ITEM_PRICES);
 
@@ -119,12 +120,14 @@ export default function AdminPanel() {
             </div>
             {error && <p role="alert" className="mt-4 text-[14px] text-flame-strong">{error}</p>}
 
-            <div className="mt-6 flex gap-2 border-b border-line" role="tablist" aria-label="Admin sections">
-              {([["orders", "Orders"], ["packages", "Packages"], ["prices", "Item prices"]] as const).map(([id, label]) => (
+            <div className="mt-6 flex gap-1 overflow-x-auto border-b border-line [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Admin sections">
+              {([["shoots", "Shoots"], ["orders", "Orders"], ["finance", "Income & expenses"], ["packages", "Packages"], ["prices", "Item prices"]] as const).map(([id, label]) => (
                 <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} data-testid={`admin-tab-${id}`}
-                  className={`-mb-px border-b-2 px-4 py-3 text-[13px] uppercase tracking-label transition-colors ${tab === id ? "border-ink text-ink" : "border-transparent text-mute hover:text-ink"}`}>{label}</button>
+                  className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-3 text-[12px] uppercase tracking-label transition-colors sm:px-4 sm:text-[13px] ${tab === id ? "border-ink text-ink" : "border-transparent text-mute hover:text-ink"}`}>{label}</button>
               ))}
             </div>
+            {tab === "shoots" && <ShootsTab token={token} orders={orders} stages={stages} onOrder={replaceOrder} />}
+            {tab === "finance" && <FinanceTab token={token} orders={orders} />}
             {tab === "packages" && <PackagesTab token={token} packages={pkgs} onSaved={setPkgs} />}
             {tab === "prices" && <PricesTab token={token} prices={prices} onSaved={setPrices} />}
 

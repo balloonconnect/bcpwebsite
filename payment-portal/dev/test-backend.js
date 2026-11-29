@@ -672,4 +672,36 @@ t('admin uploads a package picture; only admins; bad types and sizes rejected; t
   assert.equal(pub[0].image, up.data.url); assert.equal(pub[1].image, '');
 });
 
+t('shoot allocation and team are saved by admins only and come back on the order', () => {
+  const g = fresh();
+  const team = g.call({ action: 'admin.saveTeam', idToken: 'GOOD', team: [{ name: 'Ravi', role: 'Photographer' }, { name: 'ravi', role: 'dup' }, { name: 'Divya', role: 'Designer' }] });
+  assert.equal(team.ok, true, JSON.stringify(team)); assert.equal(team.data.team.length, 2);
+  assert.equal(g.call({ action: 'admin.team', idToken: 'GOOD' }).data.team[1].name, 'Divya');
+  assert.equal(g.call({ action: 'admin.saveTeam', idToken: 'OTHER', team: [] }).error, 'forbidden');
+  const r = g.call({ action: 'admin.saveAllocation', idToken: 'GOOD', ref: 'BCP-2026-0150', allocation: { shoot: ['Ravi', ''], shootTime: '7 am', venue: 'Temple <b>hall</b>', design: 'Divya', video: '', shootStatus: 'Done', designStatus: 'bogus' } });
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.data.allocation.designStatus, 'Not started'); assert.deepEqual(r.data.allocation.shoot, ['Ravi']);
+  const o = g.call({ action: 'admin.orders', idToken: 'GOOD' }).data.orders.find((x) => x.reference === 'BCP-2026-0150');
+  assert.equal(o.allocation.design, 'Divya'); assert.equal(o.allocation.shootStatus, 'Done'); assert.equal(o.allocation.shootTime, '7 am');
+  assert.equal(g.call({ action: 'admin.saveAllocation', idToken: 'OTHER', ref: 'BCP-2026-0150', allocation: {} }).error, 'forbidden');
+  assert.equal(g.call({ action: 'admin.saveAllocation', idToken: 'GOOD', ref: 'BCP-NOPE', allocation: {} }).error, 'not_found');
+});
+
+t('expenses: add, edit, list newest first, soft delete, validation, admin only', () => {
+  const g = fresh();
+  const a = g.call({ action: 'admin.saveExpense', idToken: 'GOOD', date: '2026-11-02', category: 'Travel', amount: '1,250', vendor: 'Cab', mode: 'UPI', note: 'Wedding trip' });
+  assert.equal(a.ok, true, JSON.stringify(a));
+  const b = g.call({ action: 'admin.saveExpense', idToken: 'GOOD', date: '2026-11-10', category: 'Equipment', amount: 5000 });
+  let list = g.call({ action: 'admin.expenses', idToken: 'GOOD' }).data.expenses;
+  assert.equal(list.length, 2); assert.equal(list[0].date, '2026-11-10'); assert.equal(list[1].amount, 1250); assert.equal(list[1].mode, 'UPI');
+  assert.equal(g.call({ action: 'admin.saveExpense', idToken: 'GOOD', id: a.data.id, date: '2026-11-02', category: 'Travel', amount: 1500, mode: 'Cash' }).ok, true);
+  list = g.call({ action: 'admin.expenses', idToken: 'GOOD' }).data.expenses;
+  assert.equal(list.length, 2); assert.equal(list.find((x) => x.id === a.data.id).amount, 1500);
+  assert.equal(g.call({ action: 'admin.deleteExpense', idToken: 'GOOD', id: b.data.id }).ok, true);
+  assert.equal(g.call({ action: 'admin.expenses', idToken: 'GOOD' }).data.expenses.length, 1);
+  assert.equal(g.call({ action: 'admin.saveExpense', idToken: 'GOOD', date: 'bad', amount: 5 }).error, 'invalid_date');
+  assert.equal(g.call({ action: 'admin.saveExpense', idToken: 'GOOD', date: '2026-11-02', amount: 0 }).error, 'invalid_amount');
+  assert.equal(g.call({ action: 'admin.expenses', idToken: 'OTHER' }).error, 'forbidden');
+  assert.equal(g.call({ action: 'admin.deleteExpense', idToken: 'OTHER', id: a.data.id }).error, 'forbidden');
+});
+
 console.log(`\n${passed} backend checks passed`);
