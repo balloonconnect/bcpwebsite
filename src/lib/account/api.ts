@@ -1,0 +1,74 @@
+/** Customer portal API — talks to the same Google Apps Script backend as the BCP Photo Delivery Portal.
+ *  These values are public (they are visible on the payment portal too); nothing here is a secret. */
+export const PORTAL = {
+  apiUrl: process.env.NEXT_PUBLIC_PORTAL_API_URL || "https://script.google.com/macros/s/AKfycbw96gnjtZ7bphLvChEj7E-C-pVU1LW1hgq2n60yC_2ttbHBJ9zmJTSDa_UNjbsyVkESzg/exec",
+  upiId: "7094295334@okbizaxis",
+  payee: "Balloon Connect Photography",
+  qrImage: "/brand/upi-qr.png",
+};
+
+export type OrderStatus = "NOT_SUBMITTED" | "PENDING" | "NEEDS_CORRECTION" | "PARTIALLY_PAID" | "APPROVED";
+
+export type Order = {
+  reference: string;
+  customerName: string;
+  eventType: string;
+  eventDate: string; // "dd MMM yyyy" or free text from the sheet
+  total: number;
+  paid: number;
+  balance: number;
+  status: OrderStatus;
+  utr: string;
+  submittedAt: string;
+  claimedAmount: number;
+  history: { kind: "verified" | "earlier" | "pending" | "correction"; at: string; amount: number; utr: string }[];
+  reviewNote: string;
+  driveUrl: string;
+};
+
+export class ApiError extends Error {
+  code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+async function call<T>(action: string, payload: Record<string, unknown>): Promise<T> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 45000);
+  let res: Response;
+  try {
+    // text/plain keeps this a "simple" request, so the browser skips the CORS preflight Apps Script cannot answer.
+    res = await fetch(PORTAL.apiUrl, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action, ...payload }),
+      signal: ctrl.signal,
+      redirect: "follow",
+      credentials: "omit",
+    });
+  } catch (e) {
+    throw new ApiError("network", (e as Error)?.name === "AbortError" ? "The request timed out. Please try again." : "We couldn't reach the server. Check your internet connection and try again.");
+  } finally {
+    clearTimeout(timer);
+  }
+  let body: { ok: boolean; data?: T; error?: string; message?: string };
+  try {
+    body = await res.json();
+  } catch {
+    throw new ApiError("bad_response", "The server sent an unexpected response. Please try again.");
+  }
+  if (!body.ok) throw new ApiError(body.error || "error", body.message || "Something went wrong. Please try again.");
+  return body.data as T;
+}
+
+export const lookupOrder = (ref: string, phone: string) => call<{ token: string; order: Order }>("lookup", { ref, phone });
+export const fetchStatus = (token: string) => call<{ order: Order }>("status", { token });
+
+export const inr = (n: number) => "₹" + Number(n || 0).toLocaleString("en-IN");
+
+export function upiLink(order: Pick<Order, "reference" | "balance">, amount = order.balance) {
+  const p = new URLSearchParams({ pa: PORTAL.upiId, pn: PORTAL.payee, am: Number(amount).toFixed(2), cu: "INR", tn: order.reference });
+  return "upi://pay?" + p.toString().replace(/\+/g, "%20");
+}

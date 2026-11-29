@@ -4,7 +4,7 @@ const pages = [
   "/", "/collections/", "/build-your-package/", "/collections/wedding/", "/collections/engagement-pre-wedding/", "/collections/maternity/",
   "/collections/baby-shower/", "/collections/newborn-baby/", "/collections/family-celebrations/", "/collections/albums-prints/",
   "/collections/films/", "/collections/glamour-model/",
-  "/about/", "/contact/", "/privacy/", "/terms/",
+  "/about/", "/contact/", "/privacy/", "/terms/", "/account/",
 ];
 const compact = (p: Page) => (p.viewportSize()?.width ?? 1440) < 1024; // burger below 1024px
 
@@ -239,14 +239,14 @@ test("collections: every image keeps its own aspect ratio (no cropping)", async 
 });
 
 test("no template leftovers: no artist/painting/shop content, no Account or Cart", async ({ page }) => {
-  for (const path of ["/", "/collections/", "/about/", "/contact/", "/privacy/", "/terms/", "/build-your-package/"]) {
+  for (const path of ["/", "/collections/", "/about/", "/contact/", "/privacy/", "/terms/", "/account/", "/build-your-package/"]) {
     await page.goto(path);
     const text = (await page.locator("body").innerText()).toLowerCase();
     for (const bad of ["noa lindqvist", "painting", "placeholder", "[your city", "demo mode", "fictional", "artwork"]) expect(text, `${path} mentions "${bad}"`).not.toContain(bad);
     await expect(page.getByTestId("cart-button")).toHaveCount(0);
     await expect(page.locator("header").getByRole("link", { name: "Account" })).toHaveCount(0);
   }
-  for (const gone of ["/cart/", "/account/", "/products/after-dinner/", "/press/", "/shipping-returns/"]) {
+  for (const gone of ["/cart/", "/products/after-dinner/", "/press/", "/shipping-returns/"]) {
     const r = await page.goto(gone);
     expect(r?.status(), gone).toBe(404);
   }
