@@ -9,7 +9,7 @@ export type AdminOrder = Order & {
   eventDateRaw: string;
   hasProof: boolean;
   duplicateUtrRefs: string[];
-  ledger: { at: string; amount: number; utr: string; by: string }[];
+  ledger: { at: string; amount: number; utr: string; by: string; note?: string }[];
   deliveryBlockers?: string[];
   albumApprovedAt?: string;
 };
@@ -42,6 +42,7 @@ export type OrderForm = {
   items: { name: string; qty: string; price: string }[];
   discount: { label: string; type: "percent" | "amount"; value: string };
   customerNote: string;
+  links: { label: string; url: string }[];
   deliveryPlan: Record<"booking" | "photos" | "video" | "album", string>;
   paid: string;
   stage: string;
@@ -49,5 +50,14 @@ export type OrderForm = {
 };
 export const saveOrder = (idToken: string, f: OrderForm) => call<{ order: AdminOrder }>("admin.saveOrder", { idToken, ...f });
 
-export type DetailsForm = Pick<OrderForm, "packageName" | "packageDetails" | "packageTotal" | "items" | "discount" | "customerNote" | "deliveryPlan">;
+export type DetailsForm = Pick<OrderForm, "packageName" | "packageDetails" | "packageTotal" | "items" | "discount" | "customerNote" | "deliveryPlan" | "links">;
 export const saveDetails = (idToken: string, ref: string, f: DetailsForm) => call<{ order: AdminOrder }>("admin.saveDetails", { idToken, ref, ...f });
+
+import type { PackageConcept } from "@/data/pricing";
+import type { ItemPrice } from "@/data/itemPrices";
+export type AdminCatalog = { packages: PackageConcept[] | null; prices: ItemPrice[] | null; packagesUpdatedAt: string; pricesUpdatedAt: string };
+export const getCatalog = (idToken: string) => call<AdminCatalog>("admin.catalog", { idToken });
+export const saveCatalog = <K extends "packages" | "prices">(idToken: string, kind: K, data: K extends "packages" ? PackageConcept[] : ItemPrice[]) =>
+  call<{ kind: K; data: typeof data; updatedAt: string }>("admin.saveCatalog", { idToken, kind, data });
+
+export const recordCash = (idToken: string, ref: string, p: { amount: string; note: string; date: string }) => call<{ order: AdminOrder }>("admin.recordCash", { idToken, ref, ...p });

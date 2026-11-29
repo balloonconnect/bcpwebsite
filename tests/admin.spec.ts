@@ -9,6 +9,7 @@ const mk = (o: O = {}): O => ({
 async function setup(page: Page, orders: O[]) {
   const calls: O[] = [];
   const list = [...orders];
+  const store: { packages: unknown; prices: unknown } = { packages: null, prices: null };
   await page.addInitScript(() => sessionStorage.setItem("bcp-admin-idtoken", "GOOD"));
   await page.route("https://accounts.google.com/**", (r) => r.abort());
   await page.route("https://script.google.com/**", async (route) => {
@@ -16,6 +17,13 @@ async function setup(page: Page, orders: O[]) {
     calls.push(b);
     const reply = (j: unknown) => route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(j) });
     if (b.action === "admin.orders") return reply({ ok: true, data: { admin: "owner@example.com", nextRef: "BCP-NOV26-001", stages: ["Booked", "Shoot done", "Copy files", "Culling", "Editing", "Instagram prep", "Album design", "Customer review", "Delivered"], orders: list } });
+    if (b.action === "admin.recordCash") {
+      const amt = Number(b.amount);
+      if (amt > 7000) return reply({ ok: false, error: "amount_too_high", message: "The cash amount cannot be more than the balance due (₹7,000)." });
+      return reply({ ok: true, data: { order: mk({ paid: 5000 + amt, balance: 7000 - amt, status: "PARTIALLY_PAID", ledger: [{ at: "2026-11-20T06:30:00.000Z", amount: amt, utr: "CASH", by: "owner@example.com", note: b.note }] }) } });
+    }
+    if (b.action === "admin.catalog") return reply({ ok: true, data: { packages: store.packages, prices: store.prices, packagesUpdatedAt: "", pricesUpdatedAt: "" } });
+    if (b.action === "admin.saveCatalog") { store[b.kind as "packages" | "prices"] = b.data; return reply({ ok: true, data: { kind: b.kind, data: b.data, updatedAt: "now" } }); }
     if (b.action === "admin.setStage" && b.stage === "Delivered") return reply({ ok: false, error: "delivery_blocked", message: "Cannot mark as Delivered yet: payment is not cleared." });
     if (b.action === "admin.setStage") return reply({ ok: true, data: { stage: b.stage } });
     if (b.action === "admin.saveOrder") {
@@ -27,7 +35,7 @@ async function setup(page: Page, orders: O[]) {
       const extras = (b.items || []).reduce((n: number, i: O) => n + Number(i.qty) * Number(i.price), 0);
       const dsc = b.discount && Number(b.discount.value) > 0 ? (b.discount.type === "percent" ? Math.round(Number(b.packageTotal) * Number(b.discount.value)) / 100 : Number(b.discount.value)) : 0;
       const total = Number(b.packageTotal) - dsc + extras;
-      return reply({ ok: true, data: { order: mk({ discount: { label: b.discount?.label || "", type: b.discount?.type, value: Number(b.discount?.value || 0), amount: dsc }, packageName: b.packageName, packageDetails: String(b.packageDetails || "").split("\n").filter(Boolean), packageTotal: Number(b.packageTotal), items: (b.items || []).map((i: O) => ({ name: i.name, qty: Number(i.qty), price: Number(i.price), amount: Number(i.qty) * Number(i.price) })), customerNote: b.customerNote, deliveryPlan: b.deliveryPlan, total, balance: total - 5000, milestones: [{ key: "photos", label: "Photo delivery", pct: 50, due: "", amount: 1, paid: 0, status: "due", delivers: (b.deliveryPlan || {}).photos }] }) } });
+      return reply({ ok: true, data: { order: mk({ discount: { label: b.discount?.label || "", type: b.discount?.type, value: Number(b.discount?.value || 0), amount: dsc }, packageName: b.packageName, packageDetails: String(b.packageDetails || "").split("\n").filter(Boolean), packageTotal: Number(b.packageTotal), items: (b.items || []).map((i: O) => ({ name: i.name, qty: Number(i.qty), price: Number(i.price), amount: Number(i.qty) * Number(i.price) })), customerNote: b.customerNote, links: b.links, deliveryPlan: b.deliveryPlan, total, balance: total - 5000, milestones: [{ key: "photos", label: "Photo delivery", pct: 50, due: "", amount: 1, paid: 0, status: "due", delivers: (b.deliveryPlan || {}).photos }] }) } });
     }
     if (b.action === "admin.decide") return reply({ ok: true, data: { order: mk({ status: "PARTIALLY_PAID", paid: 7000, balance: 5000 }) } });
     return reply({ ok: false, error: "unknown_action", message: "Unknown request." });
@@ -178,8 +186,8 @@ test("admin picks a website package, adds its add-on and a discount, and sees th
   await expect(page.getByLabel("Package name (shown to the customer)")).toHaveValue("Baby Shoot Package");
   await expect(page.getByLabel("Package price (₹)")).toHaveValue("5499");
   await expect(page.getByLabel("Package details — one inclusion per line")).toHaveValue(/Candid photography[\s\S]*Personalized calendar/);
-  await page.getByTestId("admin-addon-calendar").click();
-  await expect(page.getByLabel("Item name")).toHaveValue("Calendar");
+  await page.getByTestId("admin-price-pick").selectOption({ label: "A3 Calendar – 3 Sheets — ₹500" });
+  await expect(page.getByLabel("Item name")).toHaveValue("A3 Calendar – 3 Sheets");
   await page.getByTestId("admin-discount-offer").click();
   await expect(page.getByTestId("admin-total-calc")).toContainText("549.90");
   await expect(page.getByTestId("admin-total-calc")).toContainText("Website offer");
@@ -190,5 +198,100 @@ test("admin picks a website package, adds its add-on and a discount, and sees th
   const c = calls.filter((x) => x.action === "admin.saveDetails").pop() as O;
   expect(c.packageTotal).toBe("5499");
   expect(c.discount).toEqual({ label: "Website offer", type: "percent", value: "10" });
-  expect(c.items).toEqual([{ name: "Calendar", qty: "1", price: "500" }]);
+  expect(c.items).toEqual([{ name: "A3 Calendar – 3 Sheets", qty: "1", price: "500" }]);
+});
+
+test("admin edits the item price list (admin-only) and uses it in an order", async ({ page }) => {
+  const calls = await setup(page, [mk()]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-tab-prices").click();
+  await expect(page.locator('[data-testid="admin-prices"] input[value="Album Bag"]')).toHaveCount(1);
+  const bag = page.getByTestId("admin-price-row").filter({ has: page.locator('input[value="Album Bag"]') });
+  await bag.getByLabel("Price").fill("550");
+  await page.getByTestId("admin-prices-save").click();
+  await expect(page.getByTestId("admin-prices-msg")).toContainText("Saved");
+  const c = calls.filter((x) => x.action === "admin.saveCatalog").pop() as O;
+  expect(c.kind).toBe("prices");
+  expect((c.data as O[]).find((i) => i.name === "Album Bag")).toMatchObject({ price: 550 });
+  // the order form offers the saved price
+  await page.getByTestId("admin-tab-orders").click();
+  await page.getByTestId("admin-new").click();
+  await page.getByTestId("admin-price-pick").selectOption({ label: "Album Bag — ₹550" });
+  await expect(page.getByLabel("Price each")).toHaveValue("550");
+});
+
+test("admin adds and edits website packages and saves them to the live site", async ({ page }) => {
+  const calls = await setup(page, [mk()]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-tab-packages").click();
+  await expect(page.getByTestId("admin-pkg-list")).toContainText("Budget Wedding Package");
+  await page.getByTestId("admin-pkg-add").click();
+  await page.getByLabel("Package name").fill("Engagement Gold");
+  await page.getByLabel("Category").fill("Engagement");
+  await page.getByLabel(/^Price \(₹\)/).fill("25000");
+  await page.getByLabel("Short description").fill("Candid engagement coverage.");
+  await page.getByLabel(/^Inclusions/).fill("# Coverage\nCandid photography\nEdited photos");
+  await page.getByTestId("admin-pkg-save").click();
+  await expect(page.getByTestId("admin-pkg-msg")).toContainText("Saved");
+  const c = calls.filter((x) => x.action === "admin.saveCatalog").pop() as O;
+  expect(c.kind).toBe("packages");
+  const list = c.data as O[];
+  expect(list.length).toBe(6);
+  expect(list[5]).toMatchObject({ name: "Engagement Gold", category: "Engagement", startingPrice: 25000, groups: [{ title: "Coverage", items: ["Candid photography", "Edited photos"] }] });
+  // the new package is offered when building an order
+  await page.getByTestId("admin-tab-orders").click();
+  await page.getByTestId("admin-new").click();
+  await expect(page.getByTestId("admin-pick")).toContainText("Engagement Gold");
+});
+
+test("public site shows the packages saved in the admin panel", async ({ page }) => {
+  await page.route("https://script.google.com/**", (route) => route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ ok: true, data: { packages: [{ id: "live-one", name: "Live Test Package", category: "Wedding", blurb: "From the admin.", events: ["wedding"], photo: "DWiBQFWkn5V", startingPrice: 12345, groups: [{ title: "Includes", items: ["One thing"] }], addOns: [] }] } }) }));
+  await page.goto("/build-your-package/");
+  const cards = page.getByTestId("package-card");
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText("Live Test Package");
+  await expect(cards.first()).toContainText("12,345");
+});
+
+test("admin records a cash payment", async ({ page }) => {
+  const calls = await setup(page, [mk()]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-row").click();
+  await page.getByTestId("admin-cash-open").click();
+  await page.getByLabel("Cash received (₹)").fill("99999");
+  await page.getByTestId("admin-cash-save").click();
+  await expect(page.getByTestId("admin-cash-error")).toContainText("balance");
+  await page.getByLabel("Cash received (₹)").fill("2000");
+  await page.getByLabel(/^Note/).fill("Paid at studio");
+  await page.getByTestId("admin-cash-save").click();
+  await expect(page.getByTestId("admin-cash-done")).toContainText("₹2,000");
+  await expect(page.getByTestId("admin-detail")).toContainText("Cash");
+  await expect(page.getByTestId("admin-detail")).toContainText("Paid at studio");
+  const c = calls.filter((x) => x.action === "admin.recordCash").pop() as O;
+  expect(c).toMatchObject({ ref: "BCP-2026-0148", amount: "2000", note: "Paid at studio" });
+});
+
+test("delivery plan can be picked from the package details, links and item suggestions work", async ({ page }) => {
+  const calls = await setup(page, [mk({ packageName: "Gold", packageDetails: ["Candid photography", "30 edited photos"], packageTotal: 12000 })]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-row").click();
+  await page.getByTestId("admin-edit-details").click();
+  await page.getByTestId("plan-pick-photos").selectOption("30 edited photos");
+  await expect(page.getByLabel("50% · Photo delivery")).toHaveValue("30 edited photos");
+  await page.getByTestId("plan-pick-photos").selectOption("Candid photography");
+  await expect(page.getByLabel("50% · Photo delivery")).toHaveValue("30 edited photos, Candid photography");
+  // item name suggestions come from the price list and fill the price
+  await page.getByTestId("admin-add-item").click();
+  await expect(page.locator("#item-suggestions option[value=\"Album Bag\"]")).toHaveCount(1);
+  await page.getByLabel("Item name").fill("Album Bag");
+  await expect(page.getByLabel("Price each")).toHaveValue("500");
+  // optional links
+  await page.getByTestId("admin-link-add").selectOption("Video");
+  await page.getByTestId("admin-link-add").selectOption("Album review");
+  await page.getByLabel("Link address").first().fill("https://youtu.be/abc");
+  await page.getByLabel("Link address").nth(1).fill("https://example.com/album");
+  await page.getByTestId("admin-details-save").click();
+  const c = calls.filter((x) => x.action === "admin.saveDetails").pop() as O;
+  expect(c.links).toEqual([{ label: "Video", url: "https://youtu.be/abc" }, { label: "Album review", url: "https://example.com/album" }]);
+  expect((c.deliveryPlan as O).photos).toBe("30 edited photos, Candid photography");
 });

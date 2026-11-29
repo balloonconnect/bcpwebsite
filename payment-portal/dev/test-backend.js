@@ -542,4 +542,84 @@ t('creating an order with a discount stores it', () => {
   assert.equal(r.data.order.discount.amount, 549.9); assert.equal(r.data.order.total, 4949.1);
 });
 
+console.log('Catalog: website packages and admin-only item prices');
+const PK = [{ id: 'Budget Wedding', name: 'Budget Wedding', category: 'Wedding', blurb: 'b', events: ['wedding'], photo: 'DWi<x>', startingPrice: '33,000', badge: 'Sale', groups: [{ title: 'Coverage', items: ['Photo', '', 'Video'] }], addOns: ['calendar'] }, { name: 'Custom Quote', category: 'Other', startingPrice: null }];
+const PR = [{ name: 'Album Bag', category: 'Products', price: 500 }, { name: '20 Sheets', category: '12×18 Album', price: '3,600' }];
+t('public catalog.get is empty until packages are saved, needs no sign-in', () => {
+  const g = fresh(); const r = g.call({ action: 'catalog.get' });
+  assert.equal(r.ok, true); assert.equal(r.data.packages, null);
+});
+t('only an admin can save or read the catalog', () => {
+  const g = fresh();
+  assert.equal(g.call({ action: 'admin.saveCatalog', idToken: 'OTHER', kind: 'packages', data: PK }).error, 'forbidden');
+  assert.equal(g.call({ action: 'admin.catalog', idToken: 'OTHER' }).error, 'forbidden');
+  assert.equal(g.call({ action: 'admin.catalog' }).ok, false);
+});
+t('saving packages cleans them and publishes them on catalog.get', () => {
+  const g = fresh();
+  const r = g.call({ action: 'admin.saveCatalog', idToken: 'GOOD', kind: 'packages', data: PK });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const pub = g.call({ action: 'catalog.get' }).data.packages;
+  assert.equal(pub.length, 2); assert.equal(pub[0].id, 'budget-wedding'); assert.equal(pub[0].startingPrice, 33000);
+  assert.equal(pub[0].photo, 'DWix'); assert.deepEqual(pub[0].groups[0].items, ['Photo', 'Video']); assert.equal(pub[1].startingPrice, null);
+});
+t('item prices are saved for admins and never appear on the public catalog', () => {
+  const g = fresh();
+  assert.equal(g.call({ action: 'admin.saveCatalog', idToken: 'GOOD', kind: 'prices', data: PR }).ok, true);
+  const a = g.call({ action: 'admin.catalog', idToken: 'GOOD' }).data;
+  assert.equal(a.prices.length, 2); assert.equal(a.prices[1].price, 3600);
+  assert.ok(!JSON.stringify(g.call({ action: 'catalog.get' })).includes('Album Bag'));
+});
+t('saving again replaces the list; bad input is rejected', () => {
+  const g = fresh();
+  g.call({ action: 'admin.saveCatalog', idToken: 'GOOD', kind: 'prices', data: PR });
+  g.call({ action: 'admin.saveCatalog', idToken: 'GOOD', kind: 'prices', data: [PR[0]] });
+  assert.equal(g.call({ action: 'admin.catalog', idToken: 'GOOD' }).data.prices.length, 1);
+  assert.equal(g.call({ action: 'admin.saveCatalog', idToken: 'GOOD', kind: 'prices', data: [{ name: 'X', price: 'abc' }] }).error, 'invalid_amount');
+  assert.equal(g.call({ action: 'admin.saveCatalog', idToken: 'GOOD', kind: 'packages', data: [{ name: '' }] }).error, 'invalid_input');
+  assert.equal(g.call({ action: 'admin.saveCatalog', idToken: 'GOOD', kind: 'nope', data: [] }).error, 'invalid_input');
+});
+
+console.log('Cash payments and delivery links');
+t('admin records a cash payment: paid goes up, history shows cash, customer sees it', () => {
+  const g = fresh();
+  const r = g.call({ action: 'admin.recordCash', idToken: 'GOOD', ref: 'BCP-2026-0148', amount: 2000, note: 'Paid at studio | thanks', date: '2026-11-20' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.data.order.paid, 7000);
+  const o = login(g).data.order;
+  assert.equal(o.paid, 7000); assert.equal(o.balance, 5000);
+  const cash = o.history.find((h) => h.kind === 'cash');
+  assert.ok(cash); assert.equal(cash.amount, 2000); assert.equal(cash.note, 'Paid at studio thanks');
+  assert.ok(cash.at.startsWith('2026-11-20'));
+});
+t('cash cannot exceed the balance, needs an admin and a positive amount', () => {
+  const g = fresh();
+  assert.equal(g.call({ action: 'admin.recordCash', idToken: 'GOOD', ref: 'BCP-2026-0148', amount: 99999 }).error, 'amount_too_high');
+  assert.equal(g.call({ action: 'admin.recordCash', idToken: 'GOOD', ref: 'BCP-2026-0148', amount: 0 }).error, 'invalid_amount');
+  assert.equal(g.call({ action: 'admin.recordCash', idToken: 'OTHER', ref: 'BCP-2026-0148', amount: 100 }).error, 'forbidden');
+  assert.equal(g.call({ action: 'admin.recordCash', idToken: 'GOOD', ref: 'BCP-2026-0148', amount: 100, date: 'yesterday' }).error, 'invalid_date');
+  assert.equal(g.call({ action: 'admin.recordCash', idToken: 'GOOD', ref: 'BCP-2026-9999', amount: 100 }).error, 'not_found');
+});
+t('paying the rest in cash completes the order when the gallery link exists', () => {
+  const g = fresh();
+  const r = g.call({ action: 'admin.recordCash', idToken: 'GOOD', ref: 'BCP-2026-0148', amount: 7000 });
+  assert.equal(r.data.order.status, 'APPROVED'); assert.equal(r.data.order.balance, 0);
+});
+t('extra links are saved with the order and shown to the customer; bad links rejected', () => {
+  const g = fresh();
+  const l = [{ label: 'Video', url: 'https://youtu.be/abc' }, { label: 'Album review', url: 'https://example.com/album' }];
+  const r = g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0148', packageTotal: 12000, links: l });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(login(g).data.order.links, l);
+  assert.equal(g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0148', packageTotal: 12000, links: [{ label: 'x', url: 'javascript:alert(1)' }] }).error, 'invalid_link');
+  // omitting links keeps them
+  g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0148', packageTotal: 12000 });
+  assert.equal(login(g).data.order.links.length, 2);
+});
+t('creating an order with links stores them', () => {
+  const g = fresh();
+  const r = g.call({ action: 'admin.saveOrder', idToken: 'GOOD', customerName: 'Link Cust', phone: '9876500002', eventType: 'Baby', eventDate: '2026-12-20', packageTotal: 5000, paid: 0, links: [{ label: 'Reel', url: 'https://instagram.com/reel/x' }] });
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.data.order.links[0].label, 'Reel');
+});
+
 console.log(`\n${passed} backend checks passed`);

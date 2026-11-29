@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Plus } from "lucide-react";
 import { SplitText } from "../AnimationWrapper";
-import { catalogue, serviceById } from "@/data/pricing";
+import { catalogue, type PackageConcept } from "@/data/pricing";
+import { DEFAULT_ITEM_PRICES, itemLabel, type ItemPrice } from "@/data/itemPrices";
+import { PackagesTab, PricesTab } from "./CatalogAdmin";
 import { inr } from "@/lib/account/api";
 import { buildOrderPdf, docFileName, downloadBlob, whatsappLink, whatsappMessage, type DocKind } from "@/lib/account/documents";
-import { GOOGLE_CLIENT_ID, STATUS_TEXT, decide, getProof, listOrders, saveDetails, saveOrder, setStage, type AdminOrder, type DetailsForm, type OrderForm } from "@/lib/admin/api";
+import { GOOGLE_CLIENT_ID, STATUS_TEXT, decide, getCatalog, getProof, listOrders, recordCash, saveDetails, saveOrder, setStage, type AdminOrder, type DetailsForm, type OrderForm } from "@/lib/admin/api";
 
 const KEY = "bcp-admin-idtoken";
 const store = {
@@ -27,7 +29,7 @@ const FILTERS = [
   { id: "APPROVED", label: "Paid" },
 ] as const;
 
-const EMPTY: OrderForm = { existing: false, reference: "", customerName: "", phone: "", email: "", eventType: "", eventDate: "", packageName: "", packageDetails: "", packageTotal: "", items: [], discount: { label: "", type: "percent", value: "" }, customerNote: "", deliveryPlan: { booking: "", photos: "", video: "", album: "" }, paid: "0", stage: "", driveUrl: "" };
+const EMPTY: OrderForm = { existing: false, reference: "", customerName: "", phone: "", email: "", eventType: "", eventDate: "", packageName: "", packageDetails: "", packageTotal: "", items: [], discount: { label: "", type: "percent", value: "" }, customerNote: "", links: [], deliveryPlan: { booking: "", photos: "", video: "", album: "" }, paid: "0", stage: "", driveUrl: "" };
 
 export default function AdminPanel() {
   const [token, setToken] = useState<string | null>(null);
@@ -42,6 +44,9 @@ export default function AdminPanel() {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<string | null>(null);
   const [form, setForm] = useState<OrderForm | null>(null);
+  const [tab, setTab] = useState<"orders" | "packages" | "prices">("orders");
+  const [pkgs, setPkgs] = useState<PackageConcept[]>(() => catalogue.packages.slice());
+  const [prices, setPrices] = useState<ItemPrice[]>(DEFAULT_ITEM_PRICES);
 
   const signOut = useCallback(() => {
     store.del();
@@ -59,6 +64,7 @@ export default function AdminPanel() {
       setStages(d.stages);
       setNextRef(d.nextRef || "");
       setAdmin(d.admin);
+      getCatalog(t).then((c) => { if (c.packages) setPkgs(c.packages); if (c.prices) setPrices(c.prices); }).catch(() => { /* bundled lists stay */ });
     } catch (e) {
       const err = e as Error & { code?: string };
       if (err.code === "unauthorized" || err.code === "forbidden") {
@@ -112,6 +118,16 @@ export default function AdminPanel() {
             </div>
             {error && <p role="alert" className="mt-4 text-[14px] text-flame-strong">{error}</p>}
 
+            <div className="mt-6 flex gap-2 border-b border-line" role="tablist" aria-label="Admin sections">
+              {([["orders", "Orders"], ["packages", "Packages"], ["prices", "Item prices"]] as const).map(([id, label]) => (
+                <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} data-testid={`admin-tab-${id}`}
+                  className={`-mb-px border-b-2 px-4 py-3 text-[13px] uppercase tracking-label transition-colors ${tab === id ? "border-ink text-ink" : "border-transparent text-mute hover:text-ink"}`}>{label}</button>
+              ))}
+            </div>
+            {tab === "packages" && <PackagesTab token={token} packages={pkgs} onSaved={setPkgs} />}
+            {tab === "prices" && <PricesTab token={token} prices={prices} onSaved={setPrices} />}
+
+            {tab === "orders" && <>
             <div className="mt-6 flex flex-wrap items-center gap-3">
               {FILTERS.map((f) => (
                 <button key={f.id} type="button" onClick={() => setFilter(f.id)} aria-pressed={filter === f.id}
@@ -145,16 +161,17 @@ export default function AdminPanel() {
 
               <div>
                 {form ? (
-                  <OrderEditor key={form.reference || "new"} token={token} stages={stages} nextRef={nextRef} initial={form} onCancel={() => setForm(null)}
+                  <OrderEditor key={form.reference || "new"} token={token} stages={stages} nextRef={nextRef} initial={form} packages={pkgs} prices={prices} onCancel={() => setForm(null)}
                     onSaved={(o) => { replaceOrder(o); setForm(null); setSel(o.reference); setNextRef((n) => (n && o.reference === n ? n.replace(/(\d+)$/, (d) => String(Number(d) + 1).padStart(d.length, "0")) : n)); }} />
                 ) : current ? (
-                  <Detail key={current.reference} token={token} order={current} stages={stages} onChange={replaceOrder}
-                    onEdit={() => setForm({ existing: true, reference: current.reference, customerName: current.customerName, phone: current.phone, email: current.email, eventType: current.eventType, eventDate: current.eventDateRaw, packageName: current.packageName || "", packageDetails: (current.packageDetails || []).join("\n"), packageTotal: String(current.packageTotal ?? current.total), items: (current.items || []).map((i) => ({ name: i.name, qty: String(i.qty), price: String(i.price) })), discount: discountForm(current), customerNote: current.customerNote || "", deliveryPlan: planOf(current), paid: String(current.paid), stage: current.stage, driveUrl: current.driveUrl })} />
+                  <Detail key={current.reference} token={token} order={current} stages={stages} packages={pkgs} prices={prices} onChange={replaceOrder}
+                    onEdit={() => setForm({ existing: true, reference: current.reference, customerName: current.customerName, phone: current.phone, email: current.email, eventType: current.eventType, eventDate: current.eventDateRaw, packageName: current.packageName || "", packageDetails: (current.packageDetails || []).join("\n"), packageTotal: String(current.packageTotal ?? current.total), items: (current.items || []).map((i) => ({ name: i.name, qty: String(i.qty), price: String(i.price) })), discount: discountForm(current), customerNote: current.customerNote || "", links: (current.links || []).map((l) => ({ ...l })), deliveryPlan: planOf(current), paid: String(current.paid), stage: current.stage, driveUrl: current.driveUrl })} />
                 ) : (
                   <p className="text-mute">Select an order to review payments, update progress or edit details.</p>
                 )}
               </div>
             </div>
+            </>}
           </div>
         )}
       </div>
@@ -192,7 +209,7 @@ function SignIn({ onCredential, error }: { onCredential: (t: string) => void; er
 
 /* ───────────────────────────── order detail ───────────────────────────── */
 
-function Detail({ token, order, stages, onChange, onEdit }: { token: string; order: AdminOrder; stages: string[]; onChange: (o: AdminOrder) => void; onEdit: () => void }) {
+function Detail({ token, order, stages, packages, prices, onChange, onEdit }: { token: string; order: AdminOrder; stages: string[]; packages: PackageConcept[]; prices: ItemPrice[]; onChange: (o: AdminOrder) => void; onEdit: () => void }) {
   const [stageBusy, setStageBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const changeStage = async (stage: string) => {
@@ -219,7 +236,9 @@ function Detail({ token, order, stages, onChange, onEdit }: { token: string; ord
         ))}
       </dl>
 
-      <PackageAndDocs token={token} order={order} onChange={onChange} />
+      <CashPayment token={token} order={order} onChange={onChange} />
+
+      <PackageAndDocs token={token} order={order} packages={packages} prices={prices} onChange={onChange} />
 
       <div className="mt-8">
         <label htmlFor="stage" className="label">Progress stage (shown to the customer)</label>
@@ -246,9 +265,9 @@ function Detail({ token, order, stages, onChange, onEdit }: { token: string; ord
         </ul>
       )}
 
-      {order.ledger.length > 0 && (
+      {order.ledger.some((l) => l.utr !== "CASH") && (
         <ul className="mt-8 space-y-2 text-[14px] text-mute" aria-label="Verified payments">
-          {order.ledger.map((l, i) => <li key={i} className="flex justify-between gap-4"><span>Verified {new Date(l.at).toLocaleDateString("en-IN")} · UTR …{l.utr} · {l.by}</span><span className="text-ink">{inr(l.amount)}</span></li>)}
+          {order.ledger.filter((l) => l.utr !== "CASH").map((l, i) => <li key={i} className="flex justify-between gap-4"><span>Verified {new Date(l.at).toLocaleDateString("en-IN")} · UTR …{l.utr} · {l.by}</span><span className="text-ink">{inr(l.amount)}</span></li>)}
         </ul>
       )}
 
@@ -314,7 +333,7 @@ function Review({ token, order, onChange }: { token: string; order: AdminOrder; 
 
 /* ───────────────────────────── create / edit ───────────────────────────── */
 
-function OrderEditor({ token, stages, nextRef, initial, onSaved, onCancel }: { token: string; stages: string[]; nextRef: string; initial: OrderForm; onSaved: (o: AdminOrder) => void; onCancel: () => void }) {
+function OrderEditor({ token, stages, nextRef, initial, packages, prices, onSaved, onCancel }: { token: string; stages: string[]; nextRef: string; initial: OrderForm; packages: PackageConcept[]; prices: ItemPrice[]; onSaved: (o: AdminOrder) => void; onCancel: () => void }) {
   const [f, setF] = useState<OrderForm>(initial);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -341,7 +360,7 @@ function OrderEditor({ token, stages, nextRef, initial, onSaved, onCancel }: { t
       {field("email", "Email (optional)", { type: "email" })}
       {field("eventType", "Event type", { placeholder: "Wedding, Baby shoot…" })}
       {field("eventDate", "Event date", { type: "date" })}
-      <PackageFields f={f} setF={setF} />
+      <PackageFields f={f} setF={setF} packages={packages} prices={prices} />
       {field("paid", "Paid so far (₹)", { inputMode: "decimal" })}
       <div>
         <label htmlFor="of-stage" className="label">Progress stage</label>
@@ -350,7 +369,7 @@ function OrderEditor({ token, stages, nextRef, initial, onSaved, onCancel }: { t
           {stages.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
       </div>
-      {field("driveUrl", "Photos Google Drive link (optional)", { placeholder: "https://drive.google.com/…" })}
+      {field("driveUrl", "Photos Google Drive link (optional — shown once the photo payment is paid)", { placeholder: "https://drive.google.com/…" })}
       {err && <p role="alert" className="text-[14px] text-flame-strong" data-testid="admin-form-error">{err}</p>}
       <div className="flex gap-3">
         <button type="submit" className="btn-primary" disabled={busy} data-testid="admin-save">{busy ? "Saving…" : f.existing ? "Save changes" : "Create order"}</button>
@@ -363,7 +382,54 @@ function OrderEditor({ token, stages, nextRef, initial, onSaved, onCancel }: { t
 
 /* ─────────────── package, additional items, documents, WhatsApp ─────────────── */
 
-function PackageAndDocs({ token, order, onChange }: { token: string; order: AdminOrder; onChange: (o: AdminOrder) => void }) {
+/** Cash received in person — recorded in the payment history so the customer sees it on their portal. */
+function CashPayment({ token, order, onChange }: { token: string; order: AdminOrder; onChange: (o: AdminOrder) => void }) {
+  const today = new Date().toISOString().slice(0, 10);
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ amount: "", note: "", date: today });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [done, setDone] = useState("");
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setErr(""); setDone("");
+    try {
+      const r = await recordCash(token, order.reference, f);
+      onChange({ ...order, ...r.order });
+      setDone(`Cash payment of ${inr(Number(f.amount))} recorded.`);
+      setOpen(false); setF({ amount: "", note: "", date: today });
+    } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+  };
+  const cash = (order.ledger || []).filter((l) => l.utr === "CASH");
+  return (
+    <div className="mt-6" data-testid="admin-cash">
+      {cash.length > 0 && (
+        <ul className="mb-3 space-y-1 text-[13px] text-mute" aria-label="Cash payments">
+          {cash.map((l, i) => <li key={i} className="flex justify-between gap-4"><span>Cash · {new Date(l.at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}{l.note ? ` · ${l.note}` : ""}</span><span className="text-ink">{inr(l.amount)}</span></li>)}
+        </ul>
+      )}
+      {done && <p role="status" className="mb-2 text-[13px] text-mute" data-testid="admin-cash-done">{done}</p>}
+      {order.balance > 0 && !open && <button type="button" className="btn-ghost !min-h-[40px] !px-4" onClick={() => setOpen(true)} data-testid="admin-cash-open">Record cash payment</button>}
+      {open && (
+        <form onSubmit={submit} className="grid gap-3 rounded-[4px] border border-line p-4" data-testid="admin-cash-form">
+          <p className="text-[13px] text-mute">Cash received in person. It is added to the amount paid and shown on the customer&apos;s portal. Balance now {inr(order.balance)}.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div><label htmlFor="cash-amount" className="label">Cash received (₹)</label><input id="cash-amount" className="field-box mt-2" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></div>
+            <div><label htmlFor="cash-date" className="label">Date received</label><input id="cash-date" type="date" max={today} className="field-box mt-2" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></div>
+          </div>
+          <div><label htmlFor="cash-note" className="label">Note (optional, shown to the customer)</label><input id="cash-note" className="field-box mt-2" maxLength={120} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="Paid at studio" /></div>
+          {err && <p role="alert" className="text-[14px] text-flame-strong" data-testid="admin-cash-error">{err}</p>}
+          <div className="flex gap-3">
+            <button type="submit" className="btn-primary" disabled={busy} data-testid="admin-cash-save">{busy ? "Saving…" : "Save cash payment"}</button>
+            <button type="button" className="btn-ghost" onClick={() => { setOpen(false); setErr(""); }}>Cancel</button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function PackageAndDocs({ token, order, packages, prices, onChange }: { token: string; order: AdminOrder; packages: PackageConcept[]; prices: ItemPrice[]; onChange: (o: AdminOrder) => void }) {
   const [editing, setEditing] = useState<"" | "details" | "item">("");
   const [busy, setBusy] = useState<DocKind | "">("");
   const [err, setErr] = useState("");
@@ -403,7 +469,7 @@ function PackageAndDocs({ token, order, onChange }: { token: string; order: Admi
         {order.balance > 0 && <a className="btn-ghost !min-h-[40px] !px-4" href={wa("reminder")} target="_blank" rel="noreferrer" data-testid="admin-wa-reminder">Payment reminder</a>}
       </div>
       {err && <p role="alert" className="mt-3 text-[13px] text-flame-strong">{err}</p>}
-      {editing && <DetailsEditor key={editing} token={token} order={order} openWithItem={editing === "item"} onSaved={(o) => { onChange({ ...order, ...o }); setEditing(""); }} onCancel={() => setEditing("")} />}
+      {editing && <DetailsEditor key={editing} token={token} order={order} openWithItem={editing === "item"} packages={packages} prices={prices} onSaved={(o) => { onChange({ ...order, ...o }); setEditing(""); }} onCancel={() => setEditing("")} />}
     </div>
   );
 }
@@ -418,7 +484,7 @@ const discountForm = (o: AdminOrder): DetailsForm["discount"] => (o.discount && 
 const planOf = (o: AdminOrder): DetailsForm["deliveryPlan"] => ({ booking: o.deliveryPlan?.booking || "", photos: o.deliveryPlan?.photos || "", video: o.deliveryPlan?.video || "", album: o.deliveryPlan?.album || "" });
 
 /** Package, additional items, message to the customer and delivery plan — used when creating an order and when editing details. */
-function PackageFields({ f, setF }: { f: DetailsForm; setF: React.Dispatch<React.SetStateAction<any>> }) { // eslint-disable-line @typescript-eslint/no-explicit-any
+function PackageFields({ f, setF, packages, prices }: { f: DetailsForm; setF: React.Dispatch<React.SetStateAction<any>>; packages: PackageConcept[]; prices: ItemPrice[] }) { // eslint-disable-line @typescript-eslint/no-explicit-any
   const setItem = (i: number, patch: Partial<DetailsForm["items"][number]>) => setF((p: DetailsForm) => ({ ...p, items: p.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) }));
   const num = (v: string) => { const n = Number(String(v).replace(/[,\s₹]/g, "")); return Number.isFinite(n) ? n : 0; };
   const gross = num(f.packageTotal);
@@ -430,17 +496,23 @@ function PackageFields({ f, setF }: { f: DetailsForm; setF: React.Dispatch<React
   const split = [10, 50, 30, 10].map((pct, i, a) => (i === a.length - 1 ? 0 : Math.round(net * pct) / 100));
   split[3] = Math.round((grandTotal - split[0] - split[1] - split[2]) * 100) / 100;
   const [pick, setPick] = useState("");
-  const chosen = catalogue.packages.find((p) => p.id === pick);
-  const choose = (id: string) => {
+    const choose = (id: string) => {
     setPick(id);
-    const pkg = catalogue.packages.find((p) => p.id === id);
+    const pkg = packages.find((p) => p.id === id);
     if (!pkg) return;
     const details = (pkg.groups ? pkg.groups.flatMap((g) => g.items) : pkg.included || []).join("\n");
     setF((p: DetailsForm) => ({ ...p, packageName: pkg.name, packageDetails: details, packageTotal: pkg.startingPrice == null ? p.packageTotal : String(pkg.startingPrice) }));
   };
-  const addOn = (id: string) => {
-    const sv = serviceById(id);
-    if (sv) setF((p: DetailsForm) => ({ ...p, items: [...p.items, { name: sv.name, qty: "1", price: sv.price == null ? "" : String(sv.price) }] }));
+  const addFromList = (id: string) => {
+    const it = prices.find((x) => x.id === id);
+    if (it) setF((p: DetailsForm) => ({ ...p, items: [...p.items, { name: itemLabel(it), qty: "1", price: String(it.price) }] }));
+  };
+  const priceCats = Array.from(new Set(prices.map((x) => x.category)));
+  const inclusions = Array.from(new Set(f.packageDetails.split("\n").map((l) => l.trim()).filter(Boolean)));
+  const labelled = prices.map((x) => ({ x, label: itemLabel(x) }));
+  const suggest = (i: number, name: string) => {
+    const hit = labelled.find((l) => l.label.toLowerCase() === name.trim().toLowerCase());
+    setF((p: DetailsForm) => ({ ...p, items: p.items.map((it, j) => (j === i ? { ...it, name, ...(hit && !it.price ? { price: String(hit.x.price) } : {}) } : it)) }));
   };
   return (
     <>
@@ -448,15 +520,8 @@ function PackageFields({ f, setF }: { f: DetailsForm; setF: React.Dispatch<React
         <label htmlFor="of-pick" className="label">Start from one of our website packages</label>
         <select id="of-pick" className="field-box mt-2" value={pick} onChange={(e) => choose(e.target.value)} data-testid="admin-pick">
           <option value="">Custom package (type below)</option>
-          {catalogue.packages.map((p) => <option key={p.id} value={p.id}>{p.name}{p.startingPrice != null ? ` — ${inr(p.startingPrice)}` : ""}</option>)}
+          {packages.map((p) => <option key={p.id} value={p.id}>{p.name}{p.startingPrice != null ? ` — ${inr(p.startingPrice)}` : ""}</option>)}
         </select>
-        {chosen && chosen.addOns.length > 0 && (
-          <div className="mt-3 flex flex-wrap gap-2" aria-label="Suggested add-ons">
-            {chosen.addOns.map((id) => serviceById(id)).filter((sv) => sv && sv.price != null).map((sv) => (
-              <button key={sv!.id} type="button" className="rounded-full border border-line px-3 py-1.5 text-[13px] hover:bg-bone" onClick={() => addOn(sv!.id)} data-testid={`admin-addon-${sv!.id}`}>+ {sv!.name} · {inr(sv!.price as number)}</button>
-            ))}
-          </div>
-        )}
       </div>
       <div>
         <label htmlFor="of-packageName" className="label">Package name (shown to the customer)</label>
@@ -471,11 +536,19 @@ function PackageFields({ f, setF }: { f: DetailsForm; setF: React.Dispatch<React
         <input id="of-packageTotal" className="field-box mt-2" inputMode="decimal" value={f.packageTotal} onChange={(e) => setF((p: DetailsForm) => ({ ...p, packageTotal: e.target.value }))} />
       </div>
 
+      <datalist id="item-suggestions">{labelled.map(({ x, label }) => <option key={x.id} value={label}>{inr(x.price)}</option>)}</datalist>
       <fieldset className="grid gap-3" data-testid="admin-items">
         <legend className="label">Additional items (extra album sheets, frames…) — added to the final 10%</legend>
+        <div>
+          <label htmlFor="of-price-pick" className="sr-only">Add item from price list</label>
+          <select id="of-price-pick" className="field-box" value="" onChange={(e) => addFromList(e.target.value)} data-testid="admin-price-pick">
+            <option value="">+ Add item from price list…</option>
+            {priceCats.map((c) => <optgroup key={c} label={c}>{prices.filter((x) => x.category === c).map((x) => <option key={x.id} value={x.id}>{x.name}{x.unit ? ` (${x.unit})` : ""} — {inr(x.price)}</option>)}</optgroup>)}
+          </select>
+        </div>
         {f.items.map((it, i) => (
           <div key={i} className="grid grid-cols-[1fr_64px_96px_auto] items-end gap-2" data-testid="admin-item-row">
-            <div><label htmlFor={`it-name-${i}`} className="sr-only">Item name</label><input id={`it-name-${i}`} className="field-box" placeholder="Item name" value={it.name} onChange={(e) => setItem(i, { name: e.target.value })} /></div>
+            <div><label htmlFor={`it-name-${i}`} className="sr-only">Item name</label><input id={`it-name-${i}`} className="field-box" list="item-suggestions" autoComplete="off" placeholder="Item name" value={it.name} onChange={(e) => suggest(i, e.target.value)} /></div>
             <div><label htmlFor={`it-qty-${i}`} className="sr-only">Quantity</label><input id={`it-qty-${i}`} className="field-box" inputMode="numeric" placeholder="Qty" value={it.qty} onChange={(e) => setItem(i, { qty: e.target.value })} /></div>
             <div><label htmlFor={`it-price-${i}`} className="sr-only">Price each</label><input id={`it-price-${i}`} className="field-box" inputMode="decimal" placeholder="Price ₹" value={it.price} onChange={(e) => setItem(i, { price: e.target.value })} /></div>
             <button type="button" className="link-line pb-3 text-[13px]" onClick={() => setF((p: DetailsForm) => ({ ...p, items: p.items.filter((_, j) => j !== i) }))} aria-label={`Remove item ${i + 1}`}>Remove</button>
@@ -508,8 +581,31 @@ function PackageFields({ f, setF }: { f: DetailsForm; setF: React.Dispatch<React
           <div key={key}>
             <label htmlFor={`plan-${key}`} className="text-[13px] text-mute">{label}</label>
             <input id={`plan-${key}`} className="field-box mt-1" maxLength={160} placeholder={ph} value={f.deliveryPlan[key]} onChange={(e) => setF((p: DetailsForm) => ({ ...p, deliveryPlan: { ...p.deliveryPlan, [key]: e.target.value } }))} />
+            {inclusions.length > 0 && (
+              <select aria-label={`Pick an inclusion for the ${key} stage`} className="field-box mt-1" value="" data-testid={`plan-pick-${key}`}
+                onChange={(e) => { const v = e.target.value; if (v) setF((p: DetailsForm) => { const cur = p.deliveryPlan[key].trim(); const next = cur ? `${cur}, ${v}` : v; return { ...p, deliveryPlan: { ...p.deliveryPlan, [key]: next.slice(0, 160) } }; }); }}>
+                <option value="">+ Pick from package details…</option>
+                {inclusions.map((l) => <option key={l} value={l}>{l}</option>)}
+              </select>
+            )}
           </div>
         ))}
+      </fieldset>
+
+
+      <fieldset className="grid gap-3" data-testid="admin-links">
+        <legend className="label">Links for the customer — video, album review, reel… (all optional)</legend>
+        {f.links.map((l, i) => (
+          <div key={i} className="grid grid-cols-[110px_1fr_auto] items-end gap-2" data-testid="admin-link-row">
+            <div><label htmlFor={`ln-label-${i}`} className="sr-only">Link name</label><input id={`ln-label-${i}`} className="field-box" placeholder="Name" value={l.label} onChange={(e) => setF((p: DetailsForm) => ({ ...p, links: p.links.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) }))} /></div>
+            <div><label htmlFor={`ln-url-${i}`} className="sr-only">Link address</label><input id={`ln-url-${i}`} className="field-box" inputMode="url" placeholder="https://…" value={l.url} onChange={(e) => setF((p: DetailsForm) => ({ ...p, links: p.links.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)) }))} /></div>
+            <button type="button" className="link-line pb-3 text-[13px]" onClick={() => setF((p: DetailsForm) => ({ ...p, links: p.links.filter((_, j) => j !== i) }))} aria-label={`Remove link ${i + 1}`}>Remove</button>
+          </div>
+        ))}
+        <select aria-label="Add a link" className="field-box" value="" data-testid="admin-link-add" onChange={(e) => { const v = e.target.value; if (v) setF((p: DetailsForm) => ({ ...p, links: [...p.links, { label: v === "Other" ? "" : v, url: "" }] })); }}>
+          <option value="">+ Add a link…</option>
+          {["Video", "Album review", "Highlight video", "Reel", "Other"].map((x) => <option key={x} value={x}>{x}</option>)}
+        </select>
       </fieldset>
 
       <div>
@@ -521,10 +617,10 @@ function PackageFields({ f, setF }: { f: DetailsForm; setF: React.Dispatch<React
 }
 
 /** Edit the package, extra items, message and delivery plan of an existing order without touching anything else. */
-function DetailsEditor({ token, order, openWithItem, onSaved, onCancel }: { token: string; order: AdminOrder; openWithItem: boolean; onSaved: (o: AdminOrder) => void; onCancel: () => void }) {
+function DetailsEditor({ token, order, openWithItem, packages, prices, onSaved, onCancel }: { token: string; order: AdminOrder; openWithItem: boolean; packages: PackageConcept[]; prices: ItemPrice[]; onSaved: (o: AdminOrder) => void; onCancel: () => void }) {
   const base: DetailsForm = {
     packageName: order.packageName || "", packageDetails: (order.packageDetails || []).join("\n"), packageTotal: String(order.packageTotal ?? order.total),
-    items: (order.items || []).map((i) => ({ name: i.name, qty: String(i.qty), price: String(i.price) })), discount: discountForm(order), customerNote: order.customerNote || "", deliveryPlan: planOf(order),
+    items: (order.items || []).map((i) => ({ name: i.name, qty: String(i.qty), price: String(i.price) })), discount: discountForm(order), customerNote: order.customerNote || "", links: (order.links || []).map((l) => ({ ...l })), deliveryPlan: planOf(order),
   };
   const [f, setF] = useState<DetailsForm>(openWithItem ? { ...base, items: [...base.items, { name: "", qty: "1", price: "" }] } : base);
   const [busy, setBusy] = useState(false);
@@ -538,7 +634,7 @@ function DetailsEditor({ token, order, openWithItem, onSaved, onCancel }: { toke
   return (
     <form onSubmit={submit} className="mt-6 grid gap-5 rounded-[4px] border border-line p-5" data-testid="admin-details-form">
       <h3 className="font-display text-[1.35rem]">Edit package &amp; extras</h3>
-      <PackageFields f={f} setF={setF} />
+      <PackageFields f={f} setF={setF} packages={packages} prices={prices} />
       {err && <p role="alert" className="text-[14px] text-flame-strong" data-testid="admin-details-error">{err}</p>}
       <div className="flex gap-3">
         <button type="submit" className="btn-primary" disabled={busy} data-testid="admin-details-save">{busy ? "Saving…" : "Save details"}</button>

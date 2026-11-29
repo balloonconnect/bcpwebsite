@@ -113,6 +113,8 @@ export const TA_APP: Record<string, string> = {
   "Download invoice": "விலைப்பட்டியலைப் பதிவிறக்கு",
   "We couldn't prepare the PDF. Please try again.": "PDF-ஐத் தயாரிக்க முடியவில்லை. மீண்டும் முயலவும்.",
   "Message from the studio": "ஸ்டுடியோவின் செய்தி",
+  "Cash received": "ரொக்கமாகப் பெறப்பட்டது",
+  "Your links": "உங்கள் இணைப்புகள்",
   "You receive:": "நீங்கள் பெறுவது:",
   "Your date is reserved": "உங்கள் தேதி உறுதிசெய்யப்படுகிறது",
   "Your edited photos": "உங்கள் எடிட் செய்த புகைப்படங்கள்",

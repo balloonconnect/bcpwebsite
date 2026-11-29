@@ -225,6 +225,16 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
                 {tr("View & download photos")} <ExternalLink className="h-4 w-4" aria-hidden />
               </a>
             )}
+            {order.links && order.links.length > 0 && (
+              <div className="mt-6" data-testid="acct-links">
+                <p className="eyebrow">{tr("Your links")}</p>
+                <ul className="mt-3 flex flex-wrap gap-3">
+                  {order.links.map((l, i) => (
+                    <li key={i}><a className="btn-ghost !min-h-[44px] !px-4" href={l.url} target="_blank" rel="noopener noreferrer">{l.label} <ExternalLink className="ml-1 inline h-4 w-4" aria-hidden /></a></li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </section>
 
           {order.stage === "Customer review" && <AlbumReview order={order} token={token} onDone={onRefresh} />}
@@ -339,7 +349,7 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
               <ul className="mt-5 space-y-2 text-[14px] text-mute" aria-label={tr("Payments on this order")}>
                 {order.history.map((h, i) => (
                   <li key={i} className="flex justify-between gap-4">
-                    <span>{tr(h.kind === "earlier" ? "Paid before online payments" : h.kind === "pending" ? "Under review" : h.kind === "correction" ? "Needs correction" : "Verified")}{h.utr ? ` · UTR …${h.utr}` : ""}</span>
+                    <span data-testid={h.kind === "cash" ? "acct-cash" : undefined}>{tr(h.kind === "earlier" ? "Paid before online payments" : h.kind === "pending" ? "Under review" : h.kind === "correction" ? "Needs correction" : h.kind === "cash" ? "Cash received" : "Verified")}{h.utr ? ` · UTR …${h.utr}` : ""}{h.kind === "cash" && h.at ? ` · ${new Date(h.at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}` : ""}{h.kind === "cash" && h.note ? ` · ${h.note}` : ""}</span>
                     <span className="text-ink">{inr(h.amount)}</span>
                   </li>
                 ))}

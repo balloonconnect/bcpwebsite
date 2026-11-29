@@ -265,3 +265,13 @@ test("customer sees the committed package and the discount applied", async ({ pa
   await expect(page.getByTestId("acct-order")).toContainText("10,000");
   await expect(page.getByTestId("acct-order")).toContainText("9,000");
 });
+
+test("customer sees cash payments and the studio's extra links", async ({ page }) => {
+  await mockApi(page, order({ paid: 7000, balance: 5000, history: [{ kind: "earlier", at: "", amount: 5000, utr: "" }, { kind: "cash", at: "2026-11-20T06:30:00.000Z", amount: 2000, utr: "", note: "Paid at studio" }], links: [{ label: "Video", url: "https://youtu.be/abc" }, { label: "Album review", url: "https://example.com/album" }] }));
+  await login(page);
+  await expect(page.getByTestId("acct-cash")).toContainText("Cash received");
+  await expect(page.getByTestId("acct-cash")).toContainText("Paid at studio");
+  await expect(page.getByTestId("acct-cash")).toContainText("2026");
+  await expect(page.getByTestId("acct-links").getByRole("link", { name: /Video/ })).toHaveAttribute("href", "https://youtu.be/abc");
+  await expect(page.getByTestId("acct-links").getByRole("link", { name: /Album review/ })).toBeVisible();
+});

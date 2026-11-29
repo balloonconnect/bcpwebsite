@@ -9,6 +9,7 @@ import { formatINR } from "@/lib/package/engine";
 import { OPEN_CHAT_EVENT } from "@/components/chat/ChatButton";
 import { SectionHeading } from "./ui";
 import { T, useLang } from "@/lib/i18n";
+import { useLivePackages } from "@/lib/package/live";
 
 export const TBC = "Confirmed in your quote";
 export const photoSrc = (id: string) => `/portfolio/bcp-ig-${id}.webp`;
@@ -51,7 +52,7 @@ function PackageCard({ pkg, index }: { pkg: PackageConcept; index: number }) {
               {!pkg.groups && row("Coverage duration", pkg.coverage)}
               {!pkg.groups && row("Album", pkg.album)}
               {!pkg.groups && row("Video deliverables", pkg.video)}
-              <div className="border-t border-line py-2.5 text-[13px]">
+              {pkg.addOns.some((id) => catalogue.services.some((x) => x.id === id)) && <div className="border-t border-line py-2.5 text-[13px]">
                 <dt className="mb-1.5 text-mute">{t("Optional add-ons")}</dt>
                 <dd>
                   <ul className="space-y-1">
@@ -61,7 +62,7 @@ function PackageCard({ pkg, index }: { pkg: PackageConcept; index: number }) {
                     })}
                   </ul>
                 </dd>
-              </div>
+              </div>}
               <p className="border-t border-line pt-2.5 text-[12px] text-mute">{t(pkg.startingPrice === null ? "Inclusions and pricing for this package are confirmed in your quote. Customize it to build your own." : "Package as advertised by BCP. Dates are confirmed after availability is checked. Customize it to adjust.")}</p>
             </dl>
           )}
@@ -80,6 +81,7 @@ function PackageCard({ pkg, index }: { pkg: PackageConcept; index: number }) {
 
 export function PackagesSection() {
   const { t } = useLang();
+  const packages = useLivePackages();
   return (
     <section aria-labelledby="packages-h" data-testid="packages-section">
       <SectionHeading eyebrow="Our packages" title="Pick a package, then make it yours">
@@ -87,7 +89,7 @@ export function PackagesSection() {
       </SectionHeading>
       <h2 id="packages-h" className="sr-only">{t("Packages")}</h2>
       <div className="grid grid-cols-1 items-start gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {catalogue.packages.map((p, i) => (
+        {packages.map((p, i) => (
           <PackageCard key={p.id} pkg={p} index={i} />
         ))}
       </div>

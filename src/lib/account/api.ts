@@ -40,7 +40,9 @@ export type Order = {
   utr: string;
   submittedAt: string;
   claimedAmount: number;
-  history: { kind: "verified" | "earlier" | "pending" | "correction"; at: string; amount: number; utr: string }[];
+  history: { kind: "verified" | "earlier" | "pending" | "correction" | "cash"; at: string; amount: number; utr: string; note?: string }[];
+  /** Extra delivery links added by the studio (video, album review, reel…). */
+  links?: { label: string; url: string }[];
   reviewNote: string;
   driveUrl: string;
   /** 10 / 50 / 30 / 10 payment split, paid in order against the running total. */

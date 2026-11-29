@@ -20,6 +20,7 @@
  */
 
 var SHEET_ORDERS = 'Orders';
+var SHEET_CATALOG = 'Catalog';
 var HEADERS = [
   'Reference', 'CustomerName', 'Phone', 'Email', 'EventType', 'EventDate',
   'Total', 'Paid', 'Status', 'UTR', 'ProofFileId', 'SubmittedAt', 'ReviewNote',
@@ -27,7 +28,7 @@ var HEADERS = [
   'CustomerEmailStatus', 'WhatsAppStatus', 'PaymentAmount', 'PaymentLog'
 ];
 // Optional columns: added by setupPortal(); the API works without them (older sheets keep working).
-var OPTIONAL_HEADERS = ['Stage', 'AlbumApprovedAt', 'AlbumComment', 'CopyNotice', 'PackageName', 'PackageDetails', 'Items', 'CustomerNote', 'DeliveryPlan', 'Discount'];
+var OPTIONAL_HEADERS = ['Stage', 'AlbumApprovedAt', 'AlbumComment', 'CopyNotice', 'PackageName', 'PackageDetails', 'Items', 'CustomerNote', 'DeliveryPlan', 'Discount', 'Links'];
 // Project stages, in order. A blank Stage means "Booked".
 var STAGES = ['Booked', 'Shoot done', 'Copy files', 'Culling', 'Editing', 'Instagram prep', 'Album design', 'Customer review', 'Delivered'];
 // Default payment split on every order. Photos unlock once the first two are paid.
@@ -85,7 +86,11 @@ var ROUTES = {
   'admin.orders': actionAdminOrders_,
   'admin.saveOrder': actionAdminSaveOrder_,
   'admin.saveDetails': actionAdminSaveDetails_,
+  'admin.recordCash': actionAdminRecordCash_,
   'admin.setStage': actionAdminSetStage_,
+  'catalog.get': actionCatalogGet_,
+  'admin.catalog': actionAdminCatalog_,
+  'admin.saveCatalog': actionAdminSaveCatalog_,
   albumReview: actionAlbumReview_
 };
 
@@ -465,6 +470,23 @@ function discountOf_(o) {
   } catch (e) { return { label: '', type: 'amount', value: 0, amount: 0 }; }
 }
 
+// Extra delivery links the admin attaches to an order (video, album review, reel…). Optional, https only.
+function parseLinks_(raw) {
+  var list = raw;
+  if (typeof list === 'string') { try { list = JSON.parse(list || '[]'); } catch (e) { list = []; } }
+  if (!Array.isArray(list)) return [];
+  var out = [];
+  list.slice(0, 12).forEach(function (l) {
+    var url = String((l && l.url) || '').trim();
+    var label = String((l && l.label) || '').replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, 60);
+    if (!url && !label) return;
+    if (!/^https:\/\/[^\s<>"']+$/i.test(url) || url.length > 500) throw new ApiError('invalid_link', 'Link "' + (label || url.slice(0, 30)) + '" must start with https://');
+    out.push({ label: label || 'Link', url: url });
+  });
+  return out;
+}
+function linksOf_(o) { try { return parseLinks_(o.Links); } catch (e) { return []; } }
+
 function cleanNote_(v) { return String(v == null ? '' : v).trim().slice(0, 600); }
 
 function itemsOf_(o) {
@@ -511,6 +533,7 @@ function actionAdminSaveOrder_(body) {
   if (total <= 0) throw new ApiError('invalid_amount', 'Total must be greater than zero.');
   if (paid > total + 1e-9) throw new ApiError('invalid_amount', 'Amount paid cannot be more than the total.');
   var stage = stageOrBlank_(body.stage);
+  var links = parseLinks_(body.links);
   var driveUrl = '';
   if (String(body.driveUrl || '').trim()) {
     driveUrl = cleanDriveUrl_(body.driveUrl);
@@ -531,7 +554,7 @@ function actionAdminSaveOrder_(body) {
       var patch = {
         CustomerName: name, Email: email, EventType: eventType, EventDate: eventDate,
         Total: total, Paid: paid, Stage: stage, PackageName: packageName, PackageDetails: packageDetails, Items: JSON.stringify(items),
-        CustomerNote: customerNote, DeliveryPlan: JSON.stringify(deliveryPlan), Discount: JSON.stringify(discount)
+        CustomerNote: customerNote, DeliveryPlan: JSON.stringify(deliveryPlan), Discount: JSON.stringify(discount), Links: JSON.stringify(links)
       };
       if (stage === 'Delivered' && String(found.order.Stage || '').trim() !== 'Delivered') {
         var bl = deliveryBlockers_(found.order);
@@ -556,7 +579,7 @@ function actionAdminSaveOrder_(body) {
           Reference: ref, CustomerName: name, Phone: phone, Email: email, EventType: eventType, EventDate: eventDate,
           Total: total, Paid: paid, Status: (paid >= total - 1e-9 && driveUrl) ? ST.APPROVED : (paid > 0 ? ST.PARTIALLY_PAID : ST.NOT_SUBMITTED),
           DriveUrl: driveUrl, Stage: stage, PackageName: packageName, PackageDetails: packageDetails, Items: JSON.stringify(items),
-          CustomerNote: customerNote, DeliveryPlan: JSON.stringify(deliveryPlan), Discount: JSON.stringify(discount)
+          CustomerNote: customerNote, DeliveryPlan: JSON.stringify(deliveryPlan), Discount: JSON.stringify(discount), Links: JSON.stringify(links)
         }[h];
         return v === undefined ? '' : v;
       });
@@ -583,6 +606,7 @@ function actionAdminSaveDetails_(body) {
   var pkg = parseMoney_(body.packageTotal, 'Package price');
   if (pkg <= 0) throw new ApiError('invalid_amount', 'Package price must be greater than zero.');
   var discount = parseDiscount_(body.discount, pkg);
+  var links = body.links === undefined ? null : parseLinks_(body.links);
   var total = round2_(pkg - discount.amount + extras);
   var packageName = String(body.packageName || '').trim().slice(0, 120);
   var packageDetails = String(body.packageDetails || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean).slice(0, 60).map(function (l) { return l.slice(0, 160); }).join('\n');
@@ -598,6 +622,7 @@ function actionAdminSaveDetails_(body) {
     var paid = num_(found.order.Paid);
     if (status === ST.APPROVED && paid < oldTotal) paid = oldTotal;
     if (paid > total + 1e-9) throw new ApiError('invalid_amount', 'The new total (' + inr_(total) + ') is less than the ' + inr_(paid) + ' already paid.');
+    if (links) updateRow_(found, { Links: JSON.stringify(links) });
     updateRow_(found, {
       Total: total, Paid: paid, PackageName: packageName, PackageDetails: packageDetails, Items: JSON.stringify(items),
       CustomerNote: cleanNote_(body.customerNote), DeliveryPlan: JSON.stringify(parseDeliveryPlan_(body.deliveryPlan)), Discount: JSON.stringify(discount)
@@ -614,6 +639,158 @@ function actionAdminSaveDetails_(body) {
   out.stage = String(fresh.Stage || '').trim();
   out.eventDateRaw = sheetDateIso_(fresh.EventDate);
   return { savedBy: admin, order: out };
+}
+
+/* ───────────────────────────── catalog: website packages + admin-only item prices ───────────────────────────── */
+
+// Stored as JSON in a "Catalog" sheet (Key | Value | UpdatedAt | UpdatedBy). 'packages' is public (the website reads it);
+// 'prices' (the internal item price list) is only ever returned to a signed-in admin.
+function catalogRead_(key) {
+  var sheet = portalSheet_().getSheetByName(SHEET_CATALOG);
+  if (!sheet || sheet.getLastRow() < 2) return null;
+  var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 4).getValues();
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i][0]) === key) {
+      try { return { data: JSON.parse(String(rows[i][1])), updatedAt: String(rows[i][2] || ''), updatedBy: String(rows[i][3] || '') }; } catch (e) { return null; }
+    }
+  }
+  return null;
+}
+
+function catalogWrite_(key, data, admin) {
+  var json = JSON.stringify(data);
+  if (json.length > 45000) throw new ApiError('too_large', 'That list is too large to save. Remove some entries.');
+  var ss = portalSheet_();
+  var sheet = ss.getSheetByName(SHEET_CATALOG) || ss.insertSheet(SHEET_CATALOG);
+  if (sheet.getLastRow() === 0) sheet.getRange(1, 1, 1, 4).setValues([['Key', 'Value', 'UpdatedAt', 'UpdatedBy']]);
+  var now = new Date().toISOString();
+  var last = sheet.getLastRow();
+  var rows = last > 1 ? sheet.getRange(2, 1, last - 1, 1).getValues() : [];
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i][0]) === key) {
+      sheet.getRange(i + 2, 1, 1, 4).setValues([[key, json, now, admin]]);
+      return now;
+    }
+  }
+  sheet.getRange(last + 1, 1, 1, 4).setValues([[key, json, now, admin]]);
+  return now;
+}
+
+function cleanText_(v, max) { return String(v == null ? '' : v).replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, max); }
+function cleanSlug_(v) { return cleanText_(v, 60).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, ''); }
+
+function parsePackages_(raw) {
+  if (!Array.isArray(raw)) throw new ApiError('invalid_input', 'Packages must be a list.');
+  if (raw.length > 40) throw new ApiError('invalid_input', 'At most 40 packages.');
+  var seen = {};
+  return raw.map(function (p, i) {
+    p = p || {};
+    var name = cleanText_(p.name, 80);
+    if (!name) throw new ApiError('invalid_input', 'Package ' + (i + 1) + ' needs a name.');
+    var id = cleanSlug_(p.id) || cleanSlug_(name) || ('package-' + (i + 1));
+    if (seen[id]) id = id + '-' + (i + 1);
+    seen[id] = true;
+    var price = null;
+    if (p.startingPrice !== null && p.startingPrice !== undefined && String(p.startingPrice).trim() !== '') {
+      price = Number(String(p.startingPrice).replace(/[,\s₹]/g, ''));
+      if (!isFinite(price) || price < 0 || price > 10000000) throw new ApiError('invalid_amount', 'Package "' + name + '" has an invalid price.');
+      price = round2_(price);
+    }
+    var groups = (Array.isArray(p.groups) ? p.groups : []).slice(0, 8).map(function (g) {
+      return { title: cleanText_(g && g.title, 80), items: (Array.isArray(g && g.items) ? g.items : []).slice(0, 30).map(function (x) { return cleanText_(x, 160); }).filter(Boolean) };
+    }).filter(function (g) { return g.items.length; });
+    var out = {
+      id: id, name: name, category: cleanText_(p.category, 40) || 'Other', blurb: cleanText_(p.blurb, 240),
+      events: (Array.isArray(p.events) ? p.events : []).slice(0, 12).map(function (x) { return cleanSlug_(x); }).filter(Boolean),
+      photo: cleanText_(p.photo, 40).replace(/[^A-Za-z0-9_-]/g, ''), startingPrice: price,
+      groups: groups, addOns: (Array.isArray(p.addOns) ? p.addOns : []).slice(0, 12).map(function (x) { return cleanText_(x, 60); }).filter(Boolean)
+    };
+    var badge = cleanText_(p.badge, 30);
+    if (badge) out.badge = badge;
+    return out;
+  });
+}
+
+function parsePrices_(raw) {
+  if (!Array.isArray(raw)) throw new ApiError('invalid_input', 'Prices must be a list.');
+  if (raw.length > 250) throw new ApiError('invalid_input', 'At most 250 items.');
+  var seen = {};
+  return raw.map(function (p, i) {
+    p = p || {};
+    var name = cleanText_(p.name, 100);
+    if (!name) throw new ApiError('invalid_input', 'Item ' + (i + 1) + ' needs a name.');
+    var price = Number(String(p.price).replace(/[,\s₹]/g, ''));
+    if (!isFinite(price) || price < 0 || price > 10000000) throw new ApiError('invalid_amount', 'Item "' + name + '" has an invalid price.');
+    var id = cleanSlug_(p.id) || cleanSlug_(name) || ('item-' + (i + 1));
+    if (seen[id]) id = id + '-' + (i + 1);
+    seen[id] = true;
+    return { id: id, category: cleanText_(p.category, 40) || 'Other', name: name, price: round2_(price), unit: cleanText_(p.unit, 30) };
+  });
+}
+
+// Public: only the website packages (never the internal item prices).
+function actionCatalogGet_() {
+  var r = catalogRead_('packages');
+  return { packages: r ? r.data : null, updatedAt: r ? r.updatedAt : '' };
+}
+
+function actionAdminCatalog_(body) {
+  requireAdmin_(body);
+  var pk = catalogRead_('packages');
+  var pr = catalogRead_('prices');
+  return { packages: pk ? pk.data : null, prices: pr ? pr.data : null, packagesUpdatedAt: pk ? pk.updatedAt : '', pricesUpdatedAt: pr ? pr.updatedAt : '' };
+}
+
+function actionAdminSaveCatalog_(body) {
+  var admin = requireAdmin_(body);
+  var kind = String(body.kind || '');
+  if (kind !== 'packages' && kind !== 'prices') throw new ApiError('invalid_input', 'Unknown list.');
+  var data = kind === 'packages' ? parsePackages_(body.data) : parsePrices_(body.data);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  var at;
+  try { at = catalogWrite_(kind, data, admin); } finally { lock.releaseLock(); }
+  return { kind: kind, data: data, updatedAt: at, savedBy: admin };
+}
+
+// Cash received in person: recorded in the payment log and added to Paid, so it shows on the customer's portal.
+function actionAdminRecordCash_(body) {
+  var admin = requireAdmin_(body);
+  var ref = normRef_(body.ref);
+  var amount = parseMoney_(body.amount, 'Cash amount');
+  if (amount <= 0) throw new ApiError('invalid_amount', 'Enter the cash amount received.');
+  var note = String(body.note || '').replace(/[|\r\n\s]+/g, ' ').trim().slice(0, 120);
+  var at = new Date();
+  if (String(body.date || '').trim()) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.date).trim())) throw new ApiError('invalid_date', 'Enter a valid date.');
+    at = parseIsoDate_(body.date);
+    if (at.getTime() > Date.now() + 86400000) throw new ApiError('invalid_date', 'The date cannot be in the future.');
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    ensureOptionalColumns_();
+    var found = findOrder_(ref);
+    if (!found) throw new ApiError('not_found', 'Order not found.');
+    var status = normStatus_(found.order.Status);
+    var cur = publicOrder_(found.order);
+    if (amount > cur.balance + 1e-9) throw new ApiError('amount_too_high', 'The cash amount cannot be more than the balance due (' + inr_(cur.balance) + ').');
+    var total = num_(found.order.Total);
+    var newPaid = round2_(cur.paid + amount);
+    var logLine = [at.toISOString(), amount, 'CASH', admin, note].join('|');
+    var patch = { Paid: newPaid, PaymentLog: (String(found.order.PaymentLog || '') ? String(found.order.PaymentLog) + '\n' : '') + logLine };
+    if (status !== ST.PENDING && status !== ST.NEEDS_CORRECTION) {
+      patch.Status = (newPaid >= total - 1e-9 && cleanDriveUrl_(found.order.DriveUrl)) ? ST.APPROVED : ST.PARTIALLY_PAID;
+    }
+    updateRow_(found, patch);
+  } finally {
+    lock.releaseLock();
+  }
+  var fresh = findOrder_(ref).order;
+  var out = adminOrder_(fresh, {});
+  out.stage = String(fresh.Stage || '').trim();
+  out.eventDateRaw = sheetDateIso_(fresh.EventDate);
+  return { recordedBy: admin, order: out };
 }
 
 function actionAdminSetStage_(body) {
@@ -689,7 +866,7 @@ function ledger_(o) {
     var at = new Date(p[0]);
     var amount = num_(p[1]);
     if (isNaN(at) || amount <= 0) return;
-    out.push({ at: at.toISOString(), amount: amount, utr: p[2], by: p[3] || '' });
+    out.push({ at: at.toISOString(), amount: amount, utr: p[2], by: p[3] || '', note: p[4] || '' });
   });
   return out;
 }
@@ -701,7 +878,10 @@ function historyFor_(o, status, paid) {
   var history = [];
   var earlier = round2_(paid - logged);
   if (earlier > 0) history.push({ kind: 'earlier', at: '', amount: earlier, utr: '' });
-  rows.forEach(function (r) { history.push({ kind: 'verified', at: r.at, amount: r.amount, utr: r.utr }); });
+  rows.forEach(function (r) {
+    if (r.utr === 'CASH') history.push({ kind: 'cash', at: r.at, amount: r.amount, utr: '', note: r.note });
+    else history.push({ kind: 'verified', at: r.at, amount: r.amount, utr: r.utr });
+  });
   if (status === ST.PENDING) {
     history.push({ kind: 'pending', at: iso_(o.SubmittedAt), amount: num_(o.PaymentAmount), utr: String(o.UTR || '').trim() });
   } else if (status === ST.NEEDS_CORRECTION && num_(o.PaymentAmount) > 0) {
@@ -733,6 +913,7 @@ function publicOrder_(o) {
     items: items,
     customerNote: String(o.CustomerNote || '').trim(),
     deliveryPlan: plan,
+    links: linksOf_(o),
     customerName: String(o.CustomerName || '').trim(),
     eventType: String(o.EventType || '').trim(),
     eventDate: fmtDate_(o.EventDate),
