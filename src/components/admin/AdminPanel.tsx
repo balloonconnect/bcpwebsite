@@ -217,12 +217,28 @@ function Detail({ token, order, stages, onChange, onEdit }: { token: string; ord
 
       <div className="mt-8">
         <label htmlFor="stage" className="label">Progress stage (shown to the customer)</label>
-        <select id="stage" className="field-box mt-2" value={order.stage} disabled={stageBusy} onChange={(e) => changeStage(e.target.value)} data-testid="admin-stage">
-          <option value="">Not set</option>
+        <select id="stage" className="field-box mt-2" value={order.stage || "Booked"} disabled={stageBusy} onChange={(e) => changeStage(e.target.value)} data-testid="admin-stage">
           {stages.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
         {msg && <p className="mt-2 text-[13px] text-mute" role="status">{msg}</p>}
+        {order.stage !== "Delivered" && order.deliveryBlockers && order.deliveryBlockers.length > 0 && (
+          <div className="mt-4 rounded-[4px] border border-line p-4 text-[13px]" data-testid="admin-blockers">
+            <p className="label">Blocking “Delivered”</p>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-mute">{order.deliveryBlockers.map((b) => <li key={b}>{b}</li>)}</ul>
+          </div>
+        )}
       </div>
+
+      {order.milestones && (
+        <ul className="mt-8 divide-y divide-line border-y border-line text-[14px]" aria-label="Payment plan" data-testid="admin-milestones">
+          {order.milestones.map((m) => (
+            <li key={m.key} className="flex justify-between gap-4 py-2.5">
+              <span>{m.pct}% · {m.label}</span>
+              <span className="text-mute">{inr(m.amount)} · {m.status === "paid" ? "Paid" : m.status === "proof_pending" ? "Proof pending" : m.status === "due" ? "Due now" : "Upcoming"}</span>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {order.ledger.length > 0 && (
         <ul className="mt-8 space-y-2 text-[14px] text-mute" aria-label="Verified payments">
@@ -272,7 +288,7 @@ function Review({ token, order, onChange }: { token: string; order: AdminOrder; 
           <input id="rv-amount" className="field-box mt-2" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
         </div>
         <div>
-          <label htmlFor="rv-drive" className="label">Photos Google Drive link (needed when this completes the payment)</label>
+          <label htmlFor="rv-drive" className="label">Photos Google Drive link (needed when this pays the 50% Photo delivery milestone)</label>
           <input id="rv-drive" className="field-box mt-2" placeholder="https://drive.google.com/…" value={drive} onChange={(e) => setDrive(e.target.value)} />
         </div>
         <div>

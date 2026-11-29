@@ -28,18 +28,17 @@ const login = async (page: Page, phone = "9999999999") => {
   await page.getByTestId("acct-submit").click();
 };
 
-test("progress is derived from real order data only", () => {
+test("progress follows the nine studio stages", () => {
   expect(parseEventDate("15 Mar 2026")?.getMonth()).toBe(2);
   expect(parseEventDate("sometime soon")).toBeNull();
   expect(parseEventDate("25/10/2026")?.getMonth()).toBe(9);
   expect(parseEventDate("2026-10-26")?.getDate()).toBe(26);
-  const today = new Date(2026, 5, 1);
-  const s = deriveProgress(order(), today);
-  expect(s.map((x) => x.state)).toEqual(["done", "done", "done", "current", "upcoming", "upcoming"]);
-  const future = deriveProgress(order({ eventDate: "20 Dec 2026", paid: 0, balance: 12000, history: [] }), today);
-  expect(future.map((x) => x.state)).toEqual(["done", "current", "upcoming", "upcoming", "upcoming", "upcoming"]);
-  const done = deriveProgress(order({ status: "APPROVED", paid: 12000, balance: 0, driveUrl: "https://drive.google.com/x" }), today);
-  expect(done.every((x) => x.state === "done")).toBe(true);
+  const blank = deriveProgress(order({ stage: "" }));
+  expect(blank.map((x) => x.title)).toEqual(["Booked", "Shoot done", "Copy files", "Culling", "Editing", "Instagram prep", "Album design", "Customer review", "Delivered"]);
+  expect(blank[0].state).toBe("current");
+  const mid = deriveProgress(order({ stage: "Editing" }));
+  expect(mid.map((x) => x.state)).toEqual(["done", "done", "done", "done", "current", "upcoming", "upcoming", "upcoming", "upcoming"]);
+  expect(deriveProgress(order({ stage: "Delivered" })).every((x) => x.state === "done")).toBe(true);
 });
 
 test("login rejects bad input and shows backend errors", async ({ page }) => {
@@ -60,7 +59,7 @@ test("customer sees status, progress and payment QR; session persists; sign out 
   await expect(page.getByTestId("acct-ref")).toHaveText("BCP-2026-0148");
   await expect(page.getByTestId("acct-status")).toHaveText("Payment due");
   await expect(page.getByTestId("acct-balance")).toHaveText("₹7,000");
-  await expect(page.getByTestId("acct-steps").locator("li")).toHaveCount(6);
+  await expect(page.getByTestId("acct-steps").locator("li")).toHaveCount(9);
   await expect(page.getByTestId("acct-pay")).toBeVisible();
   await expect(page.getByTestId("acct-qr")).toBeVisible();
   await expect(page.getByTestId("acct-upi")).toHaveText("7094295334@okbizaxis");
@@ -77,7 +76,7 @@ test("customer sees status, progress and payment QR; session persists; sign out 
 });
 
 test("approved order shows photos and hides payment", async ({ page }) => {
-  await mockApi(page, order({ status: "APPROVED", paid: 12000, balance: 0, driveUrl: "https://drive.google.com/drive/folders/abc" }));
+  await mockApi(page, order({ status: "APPROVED", paid: 12000, balance: 0, photosUnlocked: true, driveUrl: "https://drive.google.com/drive/folders/abc" }));
   await login(page);
   await expect(page.getByTestId("acct-status")).toHaveText("Fully paid");
   await expect(page.getByTestId("acct-photos")).toHaveAttribute("href", /drive\.google\.com/);
@@ -98,13 +97,6 @@ test("page has no horizontal overflow when signed in", async ({ page }) => {
   await expect(page.getByTestId("acct-order")).toBeVisible();
   await page.waitForTimeout(800);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
-});
-
-test("production stage from the studio shows in the progress", () => {
-  const s = deriveProgress(order({ stage: "Album design" }), new Date(2026, 5, 1));
-  const p = s.find((x) => x.key === "production")!;
-  expect(p.note).toContain("Album design");
-  expect(deriveProgress(order({ stage: "Delivered" }), new Date(2026, 5, 1)).find((x) => x.key === "production")!.state).toBe("done");
 });
 
 test("customer can submit payment proof from the account page", async ({ page }) => {
@@ -132,4 +124,40 @@ test("customer can submit payment proof from the account page", async ({ page })
   expect(proof!.utr).toBe("12345");
   expect(proof!.amount).toBe(2000);
   expect(proof!.image!.mime).toBe("image/jpeg");
+});
+
+const MS = (statuses: ("paid" | "proof_pending" | "due" | "upcoming")[]) =>
+  [["Booking advance", 10, 1200], ["Photo delivery", 50, 6000], ["Video & album layout", 30, 3600], ["Album & frame delivery", 10, 1200]].map(([label, pct, amount], i) => ({
+    key: `m${i}`, label: label as string, pct: pct as number, due: "Due by the invoice due date", amount: amount as number, paid: 0, status: statuses[i],
+  }));
+
+test("payment plan shows each milestone status and the photo lock", async ({ page }) => {
+  await mockApi(page, order({ milestones: MS(["paid", "due", "upcoming", "upcoming"]), lockDelivery: true, photosUnlocked: false }));
+  await login(page);
+  const list = page.getByTestId("acct-milestones");
+  await expect(list.locator("li")).toHaveCount(4);
+  await expect(list.locator("li").nth(0)).toContainText("Paid");
+  await expect(list.locator("li").nth(1)).toContainText("Due now");
+  await expect(list.locator("li").nth(3)).toContainText("Upcoming");
+  await expect(list).toContainText("gallery unlocks once the 50%");
+  await expect(page.getByTestId("acct-photos")).toHaveCount(0);
+});
+
+test("album review appears at Customer review and sends the decision", async ({ page }) => {
+  const calls: { action: string; decision?: string; comment?: string }[] = [];
+  await mockApi(page, order({ stage: "Customer review" }), (b) => calls.push(b as never));
+  await login(page);
+  await expect(page.getByTestId("acct-album")).toBeVisible();
+  await page.getByTestId("acct-album-comment").fill("Please swap page 3");
+  await page.getByTestId("acct-album-send").click();
+  await expect.poll(() => calls.find((c) => c.action === "albumReview")).toMatchObject({ decision: "comment", comment: "Please swap page 3" });
+  await page.getByTestId("acct-album-approve").click();
+  await expect.poll(() => calls.filter((c) => c.action === "albumReview").length).toBe(2);
+});
+
+test("album review is hidden outside the Customer review stage", async ({ page }) => {
+  await mockApi(page, order({ stage: "Editing" }));
+  await login(page);
+  await expect(page.getByTestId("acct-order")).toBeVisible();
+  await expect(page.getByTestId("acct-album")).toHaveCount(0);
 });

@@ -339,4 +339,70 @@ t('stage is saved, shown to the customer, and validated', () => {
   assert.equal(login(g).data.order.stage, 'Album design');
 });
 
+t('payment milestones follow the 10/50/30/10 split in order', () => {
+  const g = fresh();
+  const o = login(g).data.order; // total 12000, paid 5000
+  assert.deepEqual(o.milestones.map((m) => m.amount), [1200, 6000, 3600, 1200]);
+  assert.deepEqual(o.milestones.map((m) => m.status), ['paid', 'due', 'upcoming', 'upcoming']);
+  assert.equal(o.milestones[1].paid, 3800);
+});
+t('photos stay locked until the 50% photo-delivery milestone is paid', () => {
+  const g = fresh();
+  assert.equal(login(g).data.order.driveUrl, '', 'only 41.7% paid');
+  assert.equal(login(g).data.order.photosUnlocked, false);
+  g.call({ action: 'admin.saveOrder', idToken: 'GOOD', existing: true, reference: 'BCP-2026-0148', customerName: 'Priya', phone: '9876543210', eventType: 'Baby Shoot', eventDate: '2026-10-12', total: 12000, paid: 7200, stage: '', driveUrl: DRIVE });
+  const o = login(g).data.order;
+  assert.equal(o.photosUnlocked, true);
+  assert.ok(o.driveUrl.includes('drive.google.com'));
+  assert.equal(o.status, 'PARTIALLY_PAID');
+});
+t('Lock delivery off releases the link straight away', () => {
+  const g = fresh({ props: { LOCK_DELIVERY: 'off' } });
+  assert.ok(login(g).data.order.driveUrl.includes('drive.google.com'));
+});
+t('a proof under review shows as Proof pending on the right milestone', () => {
+  const g = fresh(); const { token } = login(g).data;
+  const png = Buffer.alloc(1200); png[0]=0x89; png[1]=0x50; png[2]=0x4E; png[3]=0x47;
+  const r = g.call({ action: 'submitProof', token, utr: 'AB123', amount: 3000, image: { mime: 'image/png', data: png.toString('base64') } });
+  assert.equal(r.ok, true);
+  const ms = login(g).data.order.milestones;
+  assert.equal(ms[1].status, 'proof_pending');
+});
+t('nine stages exist in order and Copy files notifies the customer once', () => {
+  const g = fresh();
+  const stages = g.call({ action: 'admin.orders', idToken: 'GOOD' }).data.stages;
+  assert.deepEqual(stages, ['Booked', 'Shoot done', 'Copy files', 'Culling', 'Editing', 'Instagram prep', 'Album design', 'Customer review', 'Delivered']);
+  const r = g.call({ action: 'admin.setStage', idToken: 'GOOD', ref: 'BCP-2026-0148', stage: 'Copy files' });
+  assert.equal(r.ok, true);
+  assert.ok(r.data.notice.length > 0);
+  const again = g.call({ action: 'admin.setStage', idToken: 'GOOD', ref: 'BCP-2026-0148', stage: 'Copy files' });
+  assert.equal(again.data.notice, '');
+});
+t('Delivered is blocked until payment, album approval and gallery link are all in place', () => {
+  const g = fresh();
+  const r = g.call({ action: 'admin.setStage', idToken: 'GOOD', ref: 'BCP-2026-0148', stage: 'Delivered' });
+  assert.equal(r.error, 'delivery_blocked');
+  assert.ok(/payment is not cleared/.test(r.message) && /album/.test(r.message));
+  const o = g.call({ action: 'admin.orders', idToken: 'GOOD' }).data.orders.find((x) => x.reference === 'BCP-2026-0148');
+  assert.ok(o.deliveryBlockers.length >= 2);
+});
+t('customer album review: only in Customer review; approve unlocks Delivered once paid', () => {
+  const g = fresh(); const { token } = login(g).data;
+  assert.equal(g.call({ action: 'albumReview', token, decision: 'approve' }).error, 'not_in_review');
+  g.call({ action: 'admin.setStage', idToken: 'GOOD', ref: 'BCP-2026-0148', stage: 'Customer review' });
+  assert.equal(g.call({ action: 'albumReview', token, decision: 'comment', comment: 'ab' }).error, 'comment_required');
+  const c = g.call({ action: 'albumReview', token, decision: 'comment', comment: 'Please swap page 3 photo' });
+  assert.equal(c.data.order.albumApproved, false);
+  assert.ok(c.data.order.albumComment.includes('swap page 3'));
+  const a = g.call({ action: 'albumReview', token, decision: 'approve' });
+  assert.equal(a.data.order.albumApproved, true);
+  g.call({ action: 'admin.saveOrder', idToken: 'GOOD', existing: true, reference: 'BCP-2026-0148', customerName: 'Priya', phone: '9876543210', eventType: 'Baby Shoot', eventDate: '2026-10-12', total: 12000, paid: 12000, stage: 'Customer review', driveUrl: DRIVE });
+  assert.equal(g.call({ action: 'admin.setStage', idToken: 'GOOD', ref: 'BCP-2026-0148', stage: 'Delivered' }).ok, true);
+});
+t('overpayment is rejected', () => {
+  const g = fresh(); const { token } = login(g).data;
+  const png = Buffer.alloc(1200); png[0]=0x89; png[1]=0x50; png[2]=0x4E; png[3]=0x47;
+  assert.equal(g.call({ action: 'submitProof', token, utr: 'AB123', amount: 7001, image: { mime: 'image/png', data: png.toString('base64') } }).error, 'amount_too_high');
+});
+
 console.log(`\n${passed} backend checks passed`);

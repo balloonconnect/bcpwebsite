@@ -28,6 +28,18 @@ export type Order = {
   history: { kind: "verified" | "earlier" | "pending" | "correction"; at: string; amount: number; utr: string }[];
   reviewNote: string;
   driveUrl: string;
+  /** 10 / 50 / 30 / 10 payment split, paid in order against the running total. */
+  milestones?: Milestone[];
+  /** True once the photo-delivery milestone is paid (or Lock delivery is off). */
+  photosUnlocked?: boolean;
+  lockDelivery?: boolean;
+  albumApproved?: boolean;
+  albumComment?: string;
+};
+
+export type Milestone = {
+  key: string; label: string; pct: number; due: string; amount: number; paid: number;
+  status: "paid" | "proof_pending" | "due" | "upcoming";
 };
 
 export class ApiError extends Error {
@@ -70,6 +82,7 @@ export async function call<T>(action: string, payload: Record<string, unknown>):
 export const lookupOrder = (ref: string, phone: string) => call<{ token: string; order: Order }>("lookup", { ref, phone });
 export type ProofInput = { token: string; utr: string; amount?: number; image: { mime: string; data: string } };
 export const submitProof = (p: ProofInput) => call<{ order: Order }>("submitProof", p);
+export const albumReview = (token: string, decision: "approve" | "comment", comment = "") => call<{ order: Order }>("albumReview", { token, decision, comment });
 export const fetchStatus = (token: string) => call<{ order: Order }>("status", { token });
 
 export const inr = (n: number) => "₹" + Number(n || 0).toLocaleString("en-IN");

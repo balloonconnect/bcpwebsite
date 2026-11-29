@@ -20,59 +20,26 @@ export function parseEventDate(s: string): Date | null {
   return null;
 }
 
-/** Order progress derived only from what the studio's sheet actually records — booking, payments, event date and photo link.
- *  Editing / album stages are not in the sheet, so they are not invented here. */
-export function deriveProgress(o: Order, today = new Date()): Step[] {
-  const day = parseEventDate(o.eventDate);
-  const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const eventDone = day ? day <= t0 : false;
-  const advanceDone = o.paid > 0;
-  const fullyPaid = o.status === "APPROVED" || (o.total > 0 && o.paid >= o.total);
-  const photosReady = o.status === "APPROVED" && !!o.driveUrl;
-  const stageDone = o.stage === "Delivered" || photosReady;
+/** The studio's project stages, in order. A blank stage means the project is at "Booked". */
+export const STAGES: { key: string; title: string; note: string }[] = [
+  { key: "Booked", title: "Booked", note: "Your booking is confirmed with Balloon Connect Photography." },
+  { key: "Shoot done", title: "Shoot done", note: "Your shoot is complete." },
+  { key: "Copy files", title: "Copy files", note: "Files are copied and backed up safely." },
+  { key: "Culling", title: "Culling", note: "We are picking the best frames." },
+  { key: "Editing", title: "Editing", note: "Your selected photos are being edited." },
+  { key: "Instagram prep", title: "Instagram prep", note: "Preparing your social-ready edits." },
+  { key: "Album design", title: "Album design", note: "Your album layout is being designed." },
+  { key: "Customer review", title: "Customer review", note: "Your album is ready for your review — approve it or send comments." },
+  { key: "Delivered", title: "Delivered", note: "Everything is delivered. Thank you!" },
+];
 
-  const raw: { key: string; title: string; note: string; done: boolean }[] = [
-    { key: "booked", title: "Booking confirmed", note: o.eventType ? `${o.eventType} booked with Balloon Connect Photography.` : "Your booking is with Balloon Connect Photography.", done: true },
-    {
-      key: "advance",
-      title: "Advance received",
-      note: advanceDone ? `Verified so far: ₹${o.paid.toLocaleString("en-IN")}.` : "Your booking advance is not recorded yet.",
-      done: advanceDone,
-    },
-    {
-      key: "event",
-      title: "Event day",
-      note: day ? (eventDone ? `Your event was on ${o.eventDate}.` : `Scheduled for ${o.eventDate}.`) : o.eventDate ? `Scheduled: ${o.eventDate}.` : "Date will be confirmed by the studio.",
-      done: eventDone,
-    },
-    {
-      key: "production",
-      title: "Editing & album",
-      note: stageDone ? "Your photos and album work are complete." : o.stage ? `Current stage: ${o.stage}.` : "The studio's progress updates will appear here.",
-      done: stageDone,
-    },
-    {
-      key: "payment",
-      title: "Full payment verified",
-      note: fullyPaid
-        ? "Thank you — your payment is fully verified."
-        : o.status === "PENDING"
-          ? "We are checking the payment you submitted."
-          : o.balance > 0
-            ? `Balance to pay: ${"₹" + o.balance.toLocaleString("en-IN")}.`
-            : "Waiting for verification.",
-      done: fullyPaid,
-    },
-    { key: "photos", title: "Photos ready", note: photosReady ? "Your photo folder is open below." : "Your photos unlock once full payment is verified and the studio shares the folder.", done: photosReady },
-  ];
-
-  let currentSet = false;
-  return raw.map((s) => {
-    if (s.done) return { key: s.key, title: s.title, note: s.note, state: "done" as const };
-    if (!currentSet) {
-      currentSet = true;
-      return { key: s.key, title: s.title, note: s.note, state: "current" as const };
-    }
-    return { key: s.key, title: s.title, note: s.note, state: "upcoming" as const };
-  });
+/** Project progress from the stage the studio sets. Nothing is guessed from dates or payments. */
+export function deriveProgress(o: Order): Step[] {
+  const idx = Math.max(0, STAGES.findIndex((s) => s.key === (o.stage || "Booked")));
+  return STAGES.map((s, i) => ({
+    key: s.key,
+    title: s.title,
+    note: s.note,
+    state: i < idx || (i === idx && s.key === "Delivered") ? ("done" as const) : i === idx ? ("current" as const) : ("upcoming" as const),
+  }));
 }

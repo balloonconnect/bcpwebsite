@@ -27,8 +27,17 @@ var HEADERS = [
   'CustomerEmailStatus', 'WhatsAppStatus', 'PaymentAmount', 'PaymentLog'
 ];
 // Optional columns: added by setupPortal(); the API works without them (older sheets keep working).
-var OPTIONAL_HEADERS = ['Stage'];
-var STAGES = ['Editing', 'Album design', 'Printing', 'Ready for delivery', 'Delivered'];
+var OPTIONAL_HEADERS = ['Stage', 'AlbumApprovedAt', 'AlbumComment', 'CopyNotice'];
+// Project stages, in order. A blank Stage means "Booked".
+var STAGES = ['Booked', 'Shoot done', 'Copy files', 'Culling', 'Editing', 'Instagram prep', 'Album design', 'Customer review', 'Delivered'];
+// Default payment split on every order. Photos unlock once the first two are paid.
+var MILESTONES = [
+  { key: 'booking', label: 'Booking advance', pct: 10, due: 'Due on booking' },
+  { key: 'photos', label: 'Photo delivery', pct: 50, due: 'Due by the invoice due date' },
+  { key: 'video', label: 'Video & album layout', pct: 30, due: 'Due by the invoice due date' },
+  { key: 'album', label: 'Album & frame delivery', pct: 10, due: 'Due before print handover' }
+];
+var PHOTO_MILESTONE = 1; // index of the milestone that unlocks the photo gallery
 var ST = {
   NOT_SUBMITTED: 'NOT_SUBMITTED',
   PENDING: 'PENDING',
@@ -74,7 +83,8 @@ var ROUTES = {
   'admin.decide': actionAdminDecide_,
   'admin.orders': actionAdminOrders_,
   'admin.saveOrder': actionAdminSaveOrder_,
-  'admin.setStage': actionAdminSetStage_
+  'admin.setStage': actionAdminSetStage_,
+  albumReview: actionAlbumReview_
 };
 
 function json_(obj) {
@@ -292,7 +302,11 @@ function actionAdminDecide_(body) {
       var total = num_(found.order.Total);
       var newPaid = round2_(num_(found.order.Paid) + received);
       var complete = newPaid >= total - 1e-9;
-      if (complete) {
+      var photoLine = milestones_(total, 0, 0)[PHOTO_MILESTONE].upTo;
+      if (newPaid >= photoLine - 1e-9 && lockDelivery_()) {
+        driveUrl = driveUrl || cleanDriveUrl_(found.order.DriveUrl);
+        if (!driveUrl) throw new ApiError('invalid_drive_url', 'This approval pays the photo-delivery milestone — add the Google Drive link for the photos (https://drive.google.com/…).');
+      } else if (complete) {
         driveUrl = driveUrl || cleanDriveUrl_(found.order.DriveUrl);
         if (!driveUrl) throw new ApiError('invalid_drive_url', 'This approval completes the payment — add the Google Drive link for the photos (https://drive.google.com/…).');
       }
@@ -325,7 +339,7 @@ function actionAdminDecide_(body) {
   return {
     reviewedBy: admin,
     order: adminOrder_(fresh, {}),
-    driveCheck: outcome === 'approve' ? checkDriveShare_(driveUrl) : null
+    driveCheck: (outcome === 'approve' || driveUrl) ? checkDriveShare_(driveUrl) : null
   };
 }
 
@@ -393,7 +407,7 @@ function parseIsoDate_(v) {
 
 function stageOrBlank_(v) {
   var s = String(v || '').trim();
-  if (!s) return '';
+  if (!s || s === 'Booked') return '';
   if (STAGES.indexOf(s) === -1) throw new ApiError('invalid_stage', 'Unknown progress stage.');
   return s;
 }
@@ -435,6 +449,10 @@ function actionAdminSaveOrder_(body) {
         CustomerName: name, Email: email, EventType: eventType, EventDate: eventDate,
         Total: total, Paid: paid, Stage: stage
       };
+      if (stage === 'Delivered' && String(found.order.Stage || '').trim() !== 'Delivered') {
+        var bl = deliveryBlockers_(found.order);
+        if (bl.length) throw new ApiError('delivery_blocked', 'Cannot mark as Delivered yet: ' + bl.join('; ') + '.');
+      }
       // Phone and reference are text so leading digits are never lost.
       updateRow_(found, patch);
       var pc = found.headers.indexOf('Phone') + 1;
@@ -480,8 +498,58 @@ function actionAdminSetStage_(body) {
   if (found.headers.indexOf('Stage') === -1) {
     throw new ApiError('stage_column_missing', 'Run "BCP Portal → Set up sheet & folders" once to add the Stage column.');
   }
+  if (stage === 'Delivered') {
+    var blockers = deliveryBlockers_(found.order);
+    if (blockers.length) throw new ApiError('delivery_blocked', 'Cannot mark as Delivered yet: ' + blockers.join('; ') + '.');
+  }
   updateRow_(found, { Stage: stage });
-  return { savedBy: admin, stage: stage };
+  var notice = '';
+  if (stage === 'Copy files' && !String(found.order.CopyNotice || '').trim()) {
+    notice = notifyFilesCopied_(found.order);
+    updateRow_(found, { CopyNotice: notice });
+  }
+  return { savedBy: admin, stage: stage, notice: notice, deliveryBlockers: deliveryBlockers_(findOrder_(found.order.Reference).order) };
+}
+
+// Customer sends the album decision from their project link.
+function actionAlbumReview_(body) {
+  var ref = verifyToken_(body.token);
+  var decision = String(body.decision || '');
+  var comment = String(body.comment || '').trim().slice(0, 600);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  var order;
+  try {
+    var found = findOrder_(ref);
+    if (!found) throw new ApiError('not_found', 'We could not find this order.');
+    if (String(found.order.Stage || '').trim() !== 'Customer review') {
+      throw new ApiError('not_in_review', 'Your album is not ready for review yet.');
+    }
+    if (decision === 'approve') {
+      updateRow_(found, { AlbumApprovedAt: new Date(), AlbumComment: comment ? stamp_() + ': ' + comment : String(found.order.AlbumComment || '') });
+    } else if (decision === 'comment') {
+      if (comment.length < 3) throw new ApiError('comment_required', 'Write what you would like changed.');
+      updateRow_(found, { AlbumApprovedAt: '', AlbumComment: stamp_() + ': ' + comment });
+    } else {
+      throw new ApiError('invalid_decision', 'Unknown decision.');
+    }
+    order = findOrder_(ref).order;
+  } finally {
+    lock.releaseLock();
+  }
+  return { order: publicOrder_(order) };
+}
+
+function notifyFilesCopied_(o) {
+  var to = String(o.Email || '').trim();
+  if (!to) return 'skipped: no customer email';
+  var pub = publicOrder_(o);
+  var link = siteUrl_() ? siteUrl_() + '/account/' : '';
+  var html = emailShell_('Files copied and backed up',
+    '<p style="margin:0">Hi ' + esc_(pub.customerName) + ', your ' + esc_(pub.eventType || 'shoot') + ' files have been copied and safely backed up. Next we start culling your photos.</p>',
+    'Track my project', link);
+  return sendEmail_(to, 'Files copied and backed up — ' + pub.reference, html,
+    'Hi ' + pub.customerName + ', your files have been copied and backed up.' + (link ? ' Track: ' + link : ''));
 }
 
 /* ───────────────────────────── Order model helpers ──────────────────────────── */
@@ -522,6 +590,9 @@ function publicOrder_(o) {
   var paid = num_(o.Paid);
   if (status === ST.APPROVED) paid = total;
   var balance = Math.max(0, round2_(total - paid));
+  var pendingAmt = status === ST.PENDING ? num_(o.PaymentAmount) : 0;
+  var ms = milestones_(total, paid, pendingAmt);
+  var photosUnlocked = !lockDelivery_() || paid >= ms[PHOTO_MILESTONE].upTo - 1e-9;
   return {
     reference: String(o.Reference || '').trim(),
     customerName: String(o.CustomerName || '').trim(),
@@ -537,9 +608,52 @@ function publicOrder_(o) {
     claimedAmount: status === ST.PENDING ? num_(o.PaymentAmount) : 0,
     history: historyFor_(o, status, paid),
     reviewNote: (status === ST.NEEDS_CORRECTION || status === ST.PARTIALLY_PAID) ? String(o.ReviewNote || '') : '',
-    // The photo link is only ever released for approved orders.
-    driveUrl: status === ST.APPROVED ? cleanDriveUrl_(o.DriveUrl) : ''
+    milestones: ms,
+    lockDelivery: lockDelivery_(),
+    photosUnlocked: photosUnlocked,
+    albumApproved: !!String(o.AlbumApprovedAt || '').trim(),
+    albumApprovedAt: iso_(o.AlbumApprovedAt),
+    albumComment: String(o.AlbumComment || '').split('\n').pop(),
+    // The gallery link is held back until the photo-delivery milestone is paid (when Lock delivery is on).
+    driveUrl: photosUnlocked && paid > 0 ? cleanDriveUrl_(o.DriveUrl) : ''
   };
+}
+
+function lockDelivery_() {
+  return String(PropertiesService.getScriptProperties().getProperty('LOCK_DELIVERY') || 'on').toLowerCase() !== 'off';
+}
+
+// Milestones are paid in order against the running total. status: paid | proof_pending | due | upcoming.
+function milestones_(total, paid, pending) {
+  var out = [];
+  var cum = 0;
+  var used = 0;
+  MILESTONES.forEach(function (m, i) {
+    var amount = i === MILESTONES.length - 1 ? round2_(total - used) : round2_(total * m.pct / 100);
+    used = round2_(used + amount);
+    var start = cum;
+    cum = round2_(cum + amount);
+    out.push({ key: m.key, label: m.label, pct: m.pct, due: m.due, amount: amount, upTo: cum, start: start, status: '' });
+  });
+  var dueSet = false;
+  out.forEach(function (m) {
+    if (paid >= m.upTo - 1e-9) m.status = 'paid';
+    else if (pending > 0 && paid + pending > m.start + 1e-9) m.status = 'proof_pending';
+    else if (!dueSet) { m.status = 'due'; dueSet = true; }
+    else m.status = 'upcoming';
+    m.paid = Math.max(0, Math.min(m.amount, round2_(paid - m.start)));
+  });
+  return out;
+}
+
+// What still stops a project from being marked Delivered.
+function deliveryBlockers_(o) {
+  var pub = publicOrder_(o);
+  var b = [];
+  if (pub.balance > 0) b.push('payment is not cleared (' + inr_(pub.balance) + ' balance)');
+  if (!pub.albumApproved) b.push('the customer has not approved the album');
+  if (!cleanDriveUrl_(o.DriveUrl)) b.push('the gallery link has not been added');
+  return b;
 }
 
 function adminOrder_(o, utrRefs) {
@@ -553,6 +667,7 @@ function adminOrder_(o, utrRefs) {
   base.reviewedAt = iso_(o.ReviewedAt);
   base.verifiedAmount = o.VerifiedAmount === '' ? null : num_(o.VerifiedAmount);
   base.ledger = ledger_(o);
+  base.deliveryBlockers = deliveryBlockers_(o);
   base.utr = String(o.UTR || '').trim();
   base.hasProof = !!String(o.ProofFileId || '').trim();
   base.duplicateUtrRefs = others;

@@ -15,7 +15,8 @@ async function setup(page: Page, orders: O[]) {
     const b = JSON.parse(route.request().postData() || "{}");
     calls.push(b);
     const reply = (j: unknown) => route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(j) });
-    if (b.action === "admin.orders") return reply({ ok: true, data: { admin: "owner@example.com", stages: ["Editing", "Album design", "Printing", "Ready for delivery", "Delivered"], orders: list } });
+    if (b.action === "admin.orders") return reply({ ok: true, data: { admin: "owner@example.com", stages: ["Booked", "Shoot done", "Copy files", "Culling", "Editing", "Instagram prep", "Album design", "Customer review", "Delivered"], orders: list } });
+    if (b.action === "admin.setStage" && b.stage === "Delivered") return reply({ ok: false, error: "delivery_blocked", message: "Cannot mark as Delivered yet: payment is not cleared." });
     if (b.action === "admin.setStage") return reply({ ok: true, data: { stage: b.stage } });
     if (b.action === "admin.saveOrder") {
       if (String(b.phone).replace(/\D/g, "").length !== 10) return reply({ ok: false, error: "invalid_phone", message: "Enter the 10-digit mobile number." });
@@ -89,4 +90,13 @@ test("admin page is usable on small screens without overflow", async ({ page }) 
   await expect(page.getByTestId("admin-detail")).toBeVisible();
   await page.waitForTimeout(700);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+});
+
+test("Delivered is blocked with the reasons shown", async ({ page }) => {
+  await setup(page, [mk({ deliveryBlockers: ["payment is not cleared (₹7,000 balance)", "the customer has not approved the album"] })]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-row").click();
+  await expect(page.getByTestId("admin-blockers")).toContainText("the customer has not approved the album");
+  await page.getByTestId("admin-stage").selectOption("Delivered");
+  await expect(page.getByText("Cannot mark as Delivered yet: payment is not cleared.")).toBeVisible();
 });

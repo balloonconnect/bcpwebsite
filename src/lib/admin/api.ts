@@ -10,6 +10,8 @@ export type AdminOrder = Order & {
   hasProof: boolean;
   duplicateUtrRefs: string[];
   ledger: { at: string; amount: number; utr: string; by: string }[];
+  deliveryBlockers?: string[];
+  albumApprovedAt?: string;
 };
 
 export const STATUS_TEXT: Record<Order["status"], string> = {

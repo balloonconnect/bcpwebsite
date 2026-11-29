@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy, ExternalLink, Loader2, Lock } from "lucide-react";
 import { EASE, SplitText } from "../AnimationWrapper";
 import { site, waLink } from "@/data/catalog";
-import { ApiError, PORTAL, fetchStatus, inr, lookupOrder, submitProof, upiLink, type Order } from "@/lib/account/api";
+import { ApiError, PORTAL, albumReview, fetchStatus, inr, lookupOrder, submitProof, upiLink, type Order } from "@/lib/account/api";
 import { prepareImage } from "@/lib/account/image";
 import { deriveProgress } from "@/lib/account/progress";
 
@@ -213,16 +213,18 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
                 {checking ? "Checking…" : "Check status now"}
               </button>
             )}
-            {order.status === "APPROVED" && order.driveUrl && (
+            {order.driveUrl && order.photosUnlocked !== false && (
               <a className="btn-primary mt-6" href={order.driveUrl} target="_blank" rel="noopener noreferrer" data-testid="acct-photos">
                 View &amp; download photos <ExternalLink className="h-4 w-4" aria-hidden />
               </a>
             )}
           </section>
 
+          {order.stage === "Customer review" && <AlbumReview order={order} token={token} onDone={onRefresh} />}
+
           {/* progress */}
           <section aria-labelledby="acct-progress" className="mt-10">
-            <h2 id="acct-progress" className="eyebrow">Order progress</h2>
+            <h2 id="acct-progress" className="eyebrow">My project</h2>
             <ol className="mt-6" data-testid="acct-steps">
               {steps.map((s, i) => (
                 <li key={s.key} data-state={s.state} className="relative flex gap-5 pb-8 last:pb-0">
@@ -259,6 +261,30 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
               <Row k="Paid" v={inr(order.paid)} />
               <Row k="Balance" v={inr(order.balance)} strong testId="acct-balance" />
             </dl>
+            {order.milestones && order.milestones.length > 0 && (
+              <div className="mt-8" data-testid="acct-milestones">
+                <h3 className="eyebrow">Payment plan</h3>
+                <ul className="mt-3 divide-y divide-line border-y border-line text-[14px]">
+                  {order.milestones.map((m) => (
+                    <li key={m.key} data-status={m.status} className="flex items-start justify-between gap-4 py-3">
+                      <span>
+                        <span className="block text-ink">{m.pct}% · {m.label}</span>
+                        <span className="block text-mute">{m.due}</span>
+                      </span>
+                      <span className="shrink-0 text-right">
+                        <span className="block text-ink">{inr(m.amount)}</span>
+                        <span className={`block text-[12px] uppercase tracking-label ${m.status === "due" ? "text-flame" : "text-mute"}`}>
+                          {m.status === "paid" ? "Paid" : m.status === "proof_pending" ? "Proof pending" : m.status === "due" ? "Due now" : "Upcoming"}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                {order.lockDelivery && !order.photosUnlocked && (
+                  <p className="mt-3 flex items-start gap-2 text-[13px] text-mute"><Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /> Your photo gallery unlocks once the 50% Photo delivery payment is verified.</p>
+                )}
+              </div>
+            )}
             {order.history.length > 0 && (
               <ul className="mt-5 space-y-2 text-[14px] text-mute" aria-label="Payments on this order">
                 {order.history.map((h, i) => (
@@ -278,12 +304,45 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
   );
 }
 
+function AlbumReview({ order, token, onDone }: { order: Order; token: string; onDone: () => void }) {
+  const [comment, setComment] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const send = async (decision: "approve" | "comment") => {
+    setBusy(true); setErr("");
+    try { await albumReview(token, decision, comment); setComment(""); await onDone(); }
+    catch (e) { setErr(e instanceof ApiError ? e.message : "Could not send. Please try again."); }
+    setBusy(false);
+  };
+  return (
+    <section aria-labelledby="acct-album" className="mt-10 rounded-[4px] border border-line p-6 sm:p-8" data-testid="acct-album">
+      <p className="label">Album review</p>
+      <h2 id="acct-album" className="mt-2 font-display text-[1.5rem] leading-tight">{order.albumApproved ? "You approved your album" : "Your album is ready for review"}</h2>
+      {order.albumApproved ? (
+        <p className="mt-3 text-[15px] text-mute">Thank you. We will move on to final delivery once everything is complete.</p>
+      ) : (
+        <>
+          <p className="mt-3 text-[15px] text-mute">Approve it as it is, or tell us what to change.</p>
+          {order.albumComment && <p className="mt-3 border-l border-flame pl-4 text-[14px]">Your last note: {order.albumComment}</p>}
+          <label htmlFor="album-comment" className="label mt-5 block">Comments (optional for approval)</label>
+          <textarea id="album-comment" className="field-box mt-2 min-h-[96px]" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={600} data-testid="acct-album-comment" />
+          {err && <p role="alert" className="mt-3 text-[14px] text-flame" data-testid="acct-album-error">{err}</p>}
+          <div className="mt-5 flex flex-wrap gap-3">
+            <button type="button" className="btn-primary" disabled={busy} onClick={() => send("approve")} data-testid="acct-album-approve">Approve album</button>
+            <button type="button" className="btn-ghost" disabled={busy} onClick={() => send("comment")} data-testid="acct-album-send">Send changes</button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 function StatusText({ order }: { order: Order }) {
   const t: Record<Order["status"], string> = {
     NOT_SUBMITTED: order.balance > 0 ? `Your balance of ${inr(order.balance)} is due. Pay with the QR code and tell us on WhatsApp so we can verify it.` : "Nothing is due. Your photo link will appear here when it is ready.",
     PENDING: "We are checking the payment you submitted. This page updates by itself.",
     NEEDS_CORRECTION: "Please check your payment details and send your proof again.",
-    PARTIALLY_PAID: `We have verified ${inr(order.paid)} of ${inr(order.total)}. Your photos unlock once the full payment is verified.`,
+    PARTIALLY_PAID: order.driveUrl ? `We have verified ${inr(order.paid)} of ${inr(order.total)}. Your photos are unlocked.` : `We have verified ${inr(order.paid)} of ${inr(order.total)}. Your photos unlock once the Photo delivery payment is verified.`,
     APPROVED: order.driveUrl ? "Thank you! Open the folder to view and download all your photos." : "Thank you! Your photo link is being prepared and will appear here shortly.",
   };
   return (
