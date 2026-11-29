@@ -68,3 +68,12 @@ test("offer: a 10% off button reopens it after closing", async ({ page }) => {
   await page.getByTestId("offer-pill").click();
   await expect(page.getByTestId("offer-popup")).toBeVisible();
 });
+
+test("on mobile home the 10% pill sits above the announcement text, not over it", async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 1440) >= 1024, "mobile layout only");
+  await page.goto("/");
+  await page.waitForTimeout(1200);
+  const pill = await page.getByTestId("offer-pill").boundingBox();
+  const text = await page.getByTestId("announcement").boundingBox();
+  expect(pill && text && pill.y + pill.height <= text.y).toBe(true);
+});

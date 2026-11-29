@@ -25,6 +25,20 @@ export function cleanMobile(raw: string): string | null {
 /** First-visit offer: 10% off a photography booking. The customer's WhatsApp number goes to BCP inside the WhatsApp message — nothing is stored on this site. */
 export default function OfferPopup() {
   const path = usePathname();
+  // On the home page the footer text sits over the wall; on mobile lift the pill above it so they never overlap.
+  const [pillBottom, setPillBottom] = useState<number | null>(null);
+  useEffect(() => {
+    if (path !== "/") { setPillBottom(null); return; }
+    const place = () => {
+      const f = document.getElementById("home-footer");
+      const textTop = f?.querySelector("p")?.getBoundingClientRect().top;
+      setPillBottom(f && textTop !== undefined && window.innerWidth < 1024 ? Math.max(16, window.innerHeight - textTop + 12) : null);
+    };
+    place();
+    window.addEventListener("resize", place);
+    const t = setTimeout(place, 600);
+    return () => { window.removeEventListener("resize", place); clearTimeout(t); };
+  }, [path]);
   const [open, setOpen] = useState(false);
   const [number, setNumber] = useState("");
   const [updates, setUpdates] = useState(false);
@@ -107,6 +121,7 @@ export default function OfferPopup() {
             opener.current = document.activeElement as HTMLElement;
             setOpen(true);
           }}
+          style={pillBottom ? { bottom: pillBottom } : undefined}
           className="fixed bottom-4 left-4 z-[35] flex h-11 items-center gap-2 rounded-full bg-flame px-4 text-[12px] font-medium uppercase tracking-label text-white shadow-[0_12px_28px_-12px_rgba(196,32,0,0.7)] transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
           data-testid="offer-pill"
         >

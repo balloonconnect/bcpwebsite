@@ -27,7 +27,7 @@ export default function Home() {
       </div>
 
       {/* announcement, utility links and socials over the wall */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 bg-gradient-to-t from-white via-white/90 to-transparent px-[var(--gutter)] pb-6 pt-20 [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
+      <div id="home-footer" className="pointer-events-none fixed inset-x-0 bottom-0 z-30 bg-gradient-to-t from-white via-white/90 to-transparent px-[var(--gutter)] pb-6 pt-20 [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
         <FooterContent overlay />
       </div>
     </>
