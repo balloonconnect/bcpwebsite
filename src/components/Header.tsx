@@ -18,7 +18,6 @@ export default function Header() {
   const reduce = useReducedMotion();
   const { t } = useLang();
   const path = usePathname();
-  const onHome = path === "/";
 
   useEffect(() => setMenu(false), [path]);
 
@@ -34,7 +33,7 @@ export default function Header() {
     <>
       <header
         className={`fixed inset-x-0 top-0 z-50 transition-colors duration-500 ${light ? "text-paper" : "text-ink"} ${
-          solid && !onHome && !menu ? "bg-paper/95" : ""
+          solid && !menu ? "bg-paper/95 backdrop-blur-md" : ""
         }`}
       >
         <div className="grid h-[var(--header-h)] grid-cols-[1fr_auto] items-center gap-x-8 px-[var(--gutter)] xl:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)]">
