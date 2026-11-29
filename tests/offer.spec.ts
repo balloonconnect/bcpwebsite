@@ -54,12 +54,16 @@ test("offer: Escape closes it and it stays away after being dismissed", async ({
   expect(stored).not.toBeNull();
 });
 
-test("offer: never covers the booking builder", async ({ page }) => {
+test("offer: the 10% button shows on every public page, but not in the studio admin", async ({ page }) => {
+  for (const path of ["/", "/collections/", "/collections/wedding/", "/about/", "/contact/", "/build-your-package/", "/account/", "/privacy/", "/terms/"]) {
+    await page.goto(path);
+    await expect(page.getByTestId("offer-pill"), path).toBeVisible();
+  }
   await page.goto("/build-your-package/");
-  await expect(page.getByTestId("package-hero")).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event("bcp:open-offer")));
-  await page.waitForTimeout(500);
-  await expect(page.getByTestId("offer-popup")).toHaveCount(0);
+  await expect(page.getByTestId("offer-popup")).toBeVisible();
+  await page.goto("/admin/");
+  await expect(page.getByTestId("offer-pill")).toHaveCount(0);
 });
 
 test("offer: a 10% off button reopens it after closing", async ({ page }) => {

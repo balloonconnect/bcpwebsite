@@ -12,7 +12,8 @@ const KEY = "bcp-offer-v1";
 const DAYS = 14;
 const DELAY_MS = 3000;
 export const OPEN_OFFER_EVENT = "bcp:open-offer";
-const HIDE_ON = ["/build-your-package", "/cart", "/checkout", "/account"];
+// The offer is for visitors, so it appears on every public page; only the studio admin is excluded.
+const HIDE_ON = ["/admin"];
 
 /** Normalises an Indian mobile number: accepts spaces, +91, 91 or a leading 0. Returns 10 digits or null. */
 export function cleanMobile(raw: string): string | null {
@@ -49,7 +50,7 @@ export default function OfferPopup() {
   const opener = useRef<HTMLElement | null>(null);
   const blocked = HIDE_ON.some((p) => path.startsWith(p));
 
-  // automatic appearance: once per 14 days, never on booking/cart pages, never in automated browsers
+  // automatic appearance: once per 14 days on any page (except the studio admin), never in automated browsers
   useEffect(() => {
     if (blocked || navigator.webdriver) return;
     try {
