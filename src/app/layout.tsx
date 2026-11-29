@@ -6,6 +6,9 @@ import "@fontsource/playfair-display/400-italic.css";
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/500.css";
 import "@fontsource/caveat/500.css";
+import "@fontsource/noto-sans-tamil/400.css";
+import "@fontsource/noto-sans-tamil/500.css";
+import "@fontsource/noto-sans-tamil/600.css";
 import "./globals.css";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -13,6 +16,7 @@ import OfferPopup from "@/components/OfferPopup";
 import CookieBanner from "@/components/CookieBanner";
 import { MotionConfig } from "@/components/MotionConfig";
 import { PackageProvider } from "@/lib/package/store";
+import { LangProvider, T } from "@/lib/i18n";
 import FloatingChat from "@/components/chat/FloatingChat";
 import Analytics from "@/components/Analytics";
 import { site } from "@/data/catalog";
@@ -71,16 +75,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body
         style={
           {
-            "--font-display": "'Playfair Display', Georgia, 'Times New Roman', serif",
+            "--font-display": "'Playfair Display', Georgia, 'Times New Roman', 'Noto Sans Tamil', serif",
             "--font-script": "'Caveat', cursive",
-            "--font-sans": "'Inter', system-ui, -apple-system, sans-serif",
+            "--font-sans": "'Inter', 'Noto Sans Tamil', system-ui, -apple-system, sans-serif",
           } as React.CSSProperties
         }
       >
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+        <LangProvider>
         <MotionConfig>
             <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[300] focus:bg-ink focus:px-4 focus:py-2 focus:text-paper">
-              Skip to content
+              <T>Skip to content</T>
             </a>
             <PackageProvider>
               <Header />
@@ -92,6 +97,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <Analytics />
             </PackageProvider>
         </MotionConfig>
+        </LangProvider>
       </body>
     </html>
   );

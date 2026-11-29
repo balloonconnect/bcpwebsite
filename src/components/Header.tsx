@@ -9,12 +9,14 @@ import Navigation from "./Navigation";
 import MobileMenu from "./MobileMenu";
 import { site } from "@/data/catalog";
 import { EASE } from "./AnimationWrapper";
+import { LangSwitch, useLang } from "@/lib/i18n";
 
 export default function Header() {
   const [menu, setMenu] = useState(false);
   const [solid, setSolid] = useState(false);
   const hint = true; // the burger keeps animating whenever the menu is closed, so visitors always see there is a menu
   const reduce = useReducedMotion();
+  const { t } = useLang();
   const path = usePathname();
   const onHome = path === "/";
 
@@ -45,16 +47,17 @@ export default function Header() {
           <Navigation />
 
           <div className="flex items-center justify-end gap-4 text-[12px] sm:gap-5 sm:text-[13px] xl:gap-7">
+            <span className="hidden xl:inline-flex"><LangSwitch id="hdr-lang" /></span>
             <Link href="/contact/" className="btn-primary hidden !min-h-[40px] !px-5 xl:inline-flex">
               <span className="diamond diamond-pulse" />
-              Contact me
+              {t("Contact me")}
             </Link>
             <button
               className="relative -mr-1 h-8 w-8 xl:hidden"
               onClick={() => setMenu((m) => !m)}
               aria-expanded={menu}
               aria-controls="mobile-menu"
-              aria-label={menu ? "Close menu" : "Menu"}
+              aria-label={menu ? t("Close menu") : t("Menu")}
               data-testid="menu-toggle"
             >
               {hint && !menu && !reduce && <span aria-hidden className="menu-hint-ring" data-testid="menu-hint" />}

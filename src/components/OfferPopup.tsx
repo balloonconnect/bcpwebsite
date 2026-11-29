@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { waLink } from "@/data/catalog";
 import { EASE } from "./AnimationWrapper";
+import { T, useLang } from "@/lib/i18n";
 
 const KEY = "bcp-offer-v1";
 const DAYS = 14;
@@ -25,6 +26,7 @@ export function cleanMobile(raw: string): string | null {
 
 /** First-visit offer: 10% off a photography booking. The customer's WhatsApp number goes to BCP inside the WhatsApp message — nothing is stored on this site. */
 export default function OfferPopup() {
+  const { t } = useLang();
   const path = usePathname();
   // On the home page the footer text sits over the wall; on mobile lift the pill above it so they never overlap.
   const [pillBottom, setPillBottom] = useState<number | null>(null);
@@ -126,7 +128,7 @@ export default function OfferPopup() {
           className="fixed bottom-4 left-4 z-[35] flex h-11 items-center gap-2 rounded-full bg-flame px-4 text-[12px] font-medium uppercase tracking-label text-white shadow-[0_12px_28px_-12px_rgba(196,32,0,0.7)] transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
           data-testid="offer-pill"
         >
-          10% off
+          {t("10% off")}
         </button>
       )}
     <AnimatePresence>
@@ -155,39 +157,39 @@ export default function OfferPopup() {
               <Image src="/portfolio/bcp-ig-DWiBQFWkn5V.webp" alt="" fill sizes="(min-width:768px) 380px, 100vw" className="object-cover" priority={false} />
               <div className="absolute inset-0 bg-gradient-to-t from-accent/90 via-accent/25 to-transparent" />
               <p className="absolute bottom-4 left-5 right-5 font-display text-[clamp(1.5rem,1.2rem+1.2vw,2.1rem)] leading-[1.1] text-white md:bottom-7 md:left-7">
-                Your day, <span className="italic">beautifully</span> remembered.
+                {t("Your day,")} <span className="italic">{t("beautifully")}</span> {t("remembered.")}
               </p>
             </div>
 
             <div className="relative overflow-y-auto p-6 sm:p-9 md:py-12">
-              <button type="button" onClick={close} aria-label="Close offer" className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-full text-mute transition-colors hover:bg-bone hover:text-ink" data-testid="offer-close">
+              <button type="button" onClick={close} aria-label={t("Close offer")} className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-full text-mute transition-colors hover:bg-bone hover:text-ink" data-testid="offer-close">
                 <X className="h-5 w-5" />
               </button>
 
               {done ? (
                 <div className="py-6 text-center md:py-10" data-testid="offer-done" role="status">
                   <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-flame text-white"><Check className="h-7 w-7" /></span>
-                  <h2 id="offer-title" className="mt-5 font-display text-3xl">Almost there!</h2>
+                  <h2 id="offer-title" className="mt-5 font-display text-3xl"><T>Almost there!</T></h2>
                   <p className="mt-3 text-[15px] leading-relaxed text-mute">
-                    WhatsApp is opening with your request for <strong className="text-ink">{done}</strong>. Press send there and BCP will confirm your 10% offer.
+                    {t("WhatsApp is opening with your request for")} <strong className="text-ink">{done}</strong>. {t("Press send there and BCP will confirm your 10% offer.")}
                   </p>
                   <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
-                    <a href={waLink(`Hi Balloon Connect Photography, I'd like to claim the 10% offer. My WhatsApp number: ${done}`)} target="_blank" rel="noreferrer" className="btn-primary">Open WhatsApp again</a>
-                    <button type="button" onClick={() => setOpen(false)} className="btn-ghost">Continue browsing</button>
+                    <a href={waLink(`Hi Balloon Connect Photography, I'd like to claim the 10% offer. My WhatsApp number: ${done}`)} target="_blank" rel="noreferrer" className="btn-primary">{t("Open WhatsApp again")}</a>
+                    <button type="button" onClick={() => setOpen(false)} className="btn-ghost"><T>Continue browsing</T></button>
                   </div>
                 </div>
               ) : (
                 <form onSubmit={submit} noValidate>
-                  <span className="inline-block rounded-[3px] bg-flame/15 px-2.5 py-1 text-[11px] font-medium uppercase tracking-label text-flame-strong">Limited time offer</span>
-                  <h2 id="offer-title" className="mt-4 font-display text-[clamp(2.4rem,2rem+2vw,3.4rem)] leading-none">Get 10% Off</h2>
+                  <span className="inline-block rounded-[3px] bg-flame/15 px-2.5 py-1 text-[11px] font-medium uppercase tracking-label text-flame-strong">{t("Limited time offer")}</span>
+                  <h2 id="offer-title" className="mt-4 font-display text-[clamp(2.4rem,2rem+2vw,3.4rem)] leading-none">{t("Get 10% Off")}</h2>
                   <p className="mt-3 max-w-[34ch] text-[15px] leading-relaxed text-mute">
-                    on your photography booking — weddings, maternity, baby shoots and celebrations. Share your WhatsApp number and we&apos;ll send you the offer.
+                    {t("on your photography booking — weddings, maternity, baby shoots and celebrations. Share your WhatsApp number and we'll send you the offer.")}
                   </p>
                   <p className="mt-5 inline-block rounded-[3px] border border-dashed border-ink/35 px-3 py-2 text-[13px] uppercase tracking-label">
-                    Offer: <strong>10% off</strong> your booking
+                    {t("Offer:")} <strong>{t("10% off")}</strong> {t("your booking")}
                   </p>
 
-                  <label htmlFor="offer-wa" className="label mt-7 block">Your WhatsApp number</label>
+                  <label htmlFor="offer-wa" className="label mt-7 block">{t("Your WhatsApp number")}</label>
                   <div className="mt-2 flex flex-col gap-2 sm:flex-row">
                     <div className="flex min-w-0 flex-1 items-center rounded-[4px] border border-line bg-paper focus-within:border-ink aria-[invalid=true]:border-flame-strong" aria-invalid={!!error}>
                       <span className="select-none pl-4 pr-1 text-[16px] text-mute">+91</span>
@@ -209,16 +211,16 @@ export default function OfferPopup() {
                         data-testid="offer-input"
                       />
                     </div>
-                    <button type="submit" className="btn-primary !min-h-[56px] shrink-0" data-testid="offer-submit">Claim offer</button>
+                    <button type="submit" className="btn-primary !min-h-[56px] shrink-0" data-testid="offer-submit">{t("Claim offer")}</button>
                   </div>
-                  {error && <p id="offer-err" role="alert" className="mt-2 text-[13px] text-flame-strong" data-testid="offer-error">{error}</p>}
+                  {error && <p id="offer-err" role="alert" className="mt-2 text-[13px] text-flame-strong" data-testid="offer-error">{t(error)}</p>}
 
                   <label className="mt-5 flex cursor-pointer items-start gap-3 text-[14px]">
                     <input type="checkbox" checked={updates} onChange={(e) => setUpdates(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-[#4D1224]" data-testid="offer-updates" />
-                    <span>Also send me updates and offers on WhatsApp</span>
+                    <span>{t("Also send me updates and offers on WhatsApp")}</span>
                   </label>
                   <p className="mt-5 text-[12px] leading-relaxed text-mute">
-                    Your number is sent to BCP in a WhatsApp message you send yourself — nothing is stored on this website. BCP confirms the offer and your date on WhatsApp.
+                    {t("Your number is sent to BCP in a WhatsApp message you send yourself — nothing is stored on this website. BCP confirms the offer and your date on WhatsApp.")}
                   </p>
                 </form>
               )}

@@ -198,3 +198,13 @@
 @media (prefers-reduced-motion: reduce) {
   .menu-hint-ring { display: none; }
 }
+
+/* Tamil script: taller glyphs and no wide letter-spacing, so nothing is clipped by tight display leading */
+html[lang="ta"] body { line-height: 1.7; }
+html[lang="ta"] .font-display,
+html[lang="ta"] h1,
+html[lang="ta"] h2,
+html[lang="ta"] h3 { line-height: 1.3 !important; letter-spacing: 0 !important; }
+html[lang="ta"] .tracking-label,
+html[lang="ta"] .eyebrow,
+html[lang="ta"] .label { letter-spacing: 0.02em !important; text-transform: none; }

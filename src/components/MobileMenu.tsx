@@ -7,9 +7,11 @@ import { useEffect } from "react";
 import { NAV, isActive } from "./Navigation";
 import { EASE } from "./AnimationWrapper";
 import { site, telLink, waLink } from "@/data/catalog";
+import { LangSwitch, useLang } from "@/lib/i18n";
 
 export default function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   const path = usePathname();
+  const { t } = useLang();
 
   useEffect(() => {
     if (!open) return;
@@ -32,7 +34,7 @@ export default function MobileMenu({ open, onClose }: { open: boolean; onClose: 
           id="mobile-menu"
           role="dialog"
           aria-modal="true"
-          aria-label="Menu"
+          aria-label={t("Menu")}
           className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-accent px-[var(--gutter)] pb-8 pt-[var(--header-h)] text-paper xl:hidden"
           // Opacity-only reveal: it runs on the GPU. The old circular clip-path repainted the whole page every frame and flickered on tablets.
           initial={{ opacity: 0 }}
@@ -55,7 +57,7 @@ export default function MobileMenu({ open, onClose }: { open: boolean; onClose: 
                 <li key={l.href} className="overflow-hidden">
                   <motion.div initial={{ y: "105%" }} animate={{ y: 0 }} exit={{ y: "105%" }} transition={{ duration: 0.8, delay: 0.12 + i * 0.06, ease: EASE }}>
                     <Link href={l.href} onClick={onClose} aria-current={active ? "page" : undefined} className={`block py-2 font-display text-[clamp(1.5rem,6.6vw,1.9rem)] font-normal leading-tight tracking-[-0.01em] ${active ? "underline decoration-paper/60 decoration-1 underline-offset-[6px]" : ""}`}>
-                      {l.label}
+                      {t(l.label)}
                     </Link>
                   </motion.div>
                 </li>
@@ -64,10 +66,11 @@ export default function MobileMenu({ open, onClose }: { open: boolean; onClose: 
           </ul>
 
           <motion.div className="relative" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.45 } }} exit={{ opacity: 0 }}>
+            <div className="mb-5 flex justify-center"><LangSwitch tone="light" id="menu-lang" /></div>
             <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-paper/20 pt-5 text-sm">
-              <a href={waLink()} target="_blank" rel="noreferrer">WhatsApp</a>
+              <a href={waLink()} target="_blank" rel="noreferrer">{t("WhatsApp")}</a>
               <a href={telLink}>{site.phone}</a>
-              <a href={site.instagram} target="_blank" rel="noreferrer">Instagram</a>
+              <a href={site.instagram} target="_blank" rel="noreferrer">{t("Instagram")}</a>
             </div>
           </motion.div>
         </motion.div>
