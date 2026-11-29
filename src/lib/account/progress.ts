@@ -22,6 +22,7 @@ export function deriveProgress(o: Order, today = new Date()): Step[] {
   const advanceDone = o.paid > 0;
   const fullyPaid = o.status === "APPROVED" || (o.total > 0 && o.paid >= o.total);
   const photosReady = o.status === "APPROVED" && !!o.driveUrl;
+  const stageDone = o.stage === "Delivered" || photosReady;
 
   const raw: { key: string; title: string; note: string; done: boolean }[] = [
     { key: "booked", title: "Booking confirmed", note: o.eventType ? `${o.eventType} booked with Balloon Connect Photography.` : "Your booking is with Balloon Connect Photography.", done: true },
@@ -36,6 +37,12 @@ export function deriveProgress(o: Order, today = new Date()): Step[] {
       title: "Event day",
       note: day ? (eventDone ? `Your event was on ${o.eventDate}.` : `Scheduled for ${o.eventDate}.`) : o.eventDate ? `Scheduled: ${o.eventDate}.` : "Date will be confirmed by the studio.",
       done: eventDone,
+    },
+    {
+      key: "production",
+      title: "Editing & album",
+      note: stageDone ? "Your photos and album work are complete." : o.stage ? `Current stage: ${o.stage}.` : "The studio's progress updates will appear here.",
+      done: stageDone,
     },
     {
       key: "payment",

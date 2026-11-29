@@ -1,0 +1,92 @@
+import { test, expect, type Page } from "@playwright/test";
+
+type O = Record<string, unknown>;
+const mk = (o: O = {}): O => ({
+  reference: "BCP-2026-0148", customerName: "Priya Raman", phone: "9999999999", email: "", eventType: "Baby Shoot", eventDate: "15 Mar 2026", eventDateRaw: "2026-03-15",
+  total: 12000, paid: 5000, balance: 7000, status: "NOT_SUBMITTED", stage: "", utr: "", submittedAt: "", claimedAmount: 0, history: [], reviewNote: "", driveUrl: "", hasProof: false, duplicateUtrRefs: [], ledger: [], ...o,
+});
+
+async function setup(page: Page, orders: O[]) {
+  const calls: O[] = [];
+  const list = [...orders];
+  await page.addInitScript(() => sessionStorage.setItem("bcp-admin-idtoken", "GOOD"));
+  await page.route("https://accounts.google.com/**", (r) => r.abort());
+  await page.route("https://script.google.com/**", async (route) => {
+    const b = JSON.parse(route.request().postData() || "{}");
+    calls.push(b);
+    const reply = (j: unknown) => route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(j) });
+    if (b.action === "admin.orders") return reply({ ok: true, data: { admin: "owner@example.com", stages: ["Editing", "Album design", "Printing", "Ready for delivery", "Delivered"], orders: list } });
+    if (b.action === "admin.setStage") return reply({ ok: true, data: { stage: b.stage } });
+    if (b.action === "admin.saveOrder") {
+      if (String(b.phone).replace(/\D/g, "").length !== 10) return reply({ ok: false, error: "invalid_phone", message: "Enter the 10-digit mobile number." });
+      const o = mk({ reference: b.reference || "BCP-2026-0201", customerName: b.customerName, phone: b.phone, eventType: b.eventType, total: Number(b.total), paid: Number(b.paid), balance: Number(b.total) - Number(b.paid), stage: b.stage });
+      return reply({ ok: true, data: { order: o } });
+    }
+    if (b.action === "admin.decide") return reply({ ok: true, data: { order: mk({ status: "PARTIALLY_PAID", paid: 7000, balance: 5000 }) } });
+    return reply({ ok: false, error: "unknown_action", message: "Unknown request." });
+  });
+  return calls;
+}
+
+test("admin lists all orders, filters and searches", async ({ page }) => {
+  await setup(page, [mk(), mk({ reference: "BCP-2026-0149", customerName: "Arun Kumar", status: "PENDING", claimedAmount: 7000, utr: "12345" })]);
+  await page.goto("/admin/");
+  await expect(page.getByTestId("admin-row")).toHaveCount(2);
+  await page.getByRole("button", { name: /^Needs review \d/ }).click();
+  await expect(page.getByTestId("admin-row")).toHaveCount(1);
+  await page.getByRole("button", { name: /^All/ }).click();
+  await page.getByLabel("Search orders").fill("priya");
+  await expect(page.getByTestId("admin-row")).toHaveCount(1);
+});
+
+test("admin sees sign-in when there is no session", async ({ page }) => {
+  await page.route("https://accounts.google.com/**", (r) => r.abort());
+  await page.goto("/admin/");
+  await expect(page.getByTestId("admin-signin")).toBeVisible();
+});
+
+test("admin can set the progress stage", async ({ page }) => {
+  const calls = await setup(page, [mk()]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-row").click();
+  await page.getByTestId("admin-stage").selectOption("Album design");
+  await expect(page.getByText("Progress updated.")).toBeVisible();
+  expect(calls.find((c) => c.action === "admin.setStage")).toMatchObject({ ref: "BCP-2026-0148", stage: "Album design" });
+});
+
+test("admin can create an order and validation errors show", async ({ page }) => {
+  const calls = await setup(page, [mk()]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-new").click();
+  await page.getByLabel("Customer name").fill("Test Customer");
+  await page.getByLabel("Mobile number").fill("123");
+  await page.getByLabel("Event type").fill("Wedding");
+  await page.getByLabel("Event date").fill("2026-12-20");
+  await page.getByLabel("Total (₹)").fill("50000");
+  await page.getByTestId("admin-save").click();
+  await expect(page.getByTestId("admin-form-error")).toContainText("10-digit");
+  await page.getByLabel("Mobile number").fill("9876543210");
+  await page.getByTestId("admin-save").click();
+  await expect(page.getByTestId("admin-detail")).toContainText("Test Customer");
+  expect(calls.filter((c) => c.action === "admin.saveOrder").length).toBe(2);
+});
+
+test("admin reviews a pending payment: needs the verified tick, then approves", async ({ page }) => {
+  const calls = await setup(page, [mk({ status: "PENDING", claimedAmount: 2000, utr: "12345", hasProof: true })]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-row").click();
+  await expect(page.getByTestId("admin-review")).toBeVisible();
+  await page.getByTestId("admin-verified").check();
+  await page.getByTestId("admin-approve").click();
+  await expect(page.getByTestId("admin-detail")).toContainText("Part paid");
+  expect(calls.find((c) => c.action === "admin.decide")).toMatchObject({ decision: "approve", verified: true, verifiedAmount: 2000 });
+});
+
+test("admin page is usable on small screens without overflow", async ({ page }) => {
+  await setup(page, [mk()]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-row").click();
+  await expect(page.getByTestId("admin-detail")).toBeVisible();
+  await page.waitForTimeout(700);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+});

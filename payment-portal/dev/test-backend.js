@@ -282,4 +282,54 @@ t('admin list shows part-paid orders in their own bucket', () => {
   assert.equal(r.partialCount, 1); assert.equal(r.pendingCount, 0); assert.equal(r.orders[0].status, 'PARTIALLY_PAID');
 });
 
+console.log('Admin order manager');
+t('non-admins cannot list or create orders', () => {
+  const g = fresh();
+  assert.equal(g.call({ action: 'admin.orders', idToken: 'OTHER' }).error, 'forbidden');
+  assert.equal(g.call({ action: 'admin.saveOrder', idToken: 'OTHER' }).error, 'forbidden');
+  assert.equal(g.call({ action: 'admin.setStage', idToken: 'OTHER', ref: 'BCP-2026-0148', stage: 'Editing' }).error, 'forbidden');
+});
+t('admin.orders lists every order, including ones with no payment submitted', () => {
+  const g = fresh();
+  const r = g.call({ action: 'admin.orders', idToken: 'GOOD' }).data;
+  assert.equal(r.orders.length, 3); assert.ok(r.stages.includes('Editing'));
+});
+t('creates an order with an auto reference and the customer can log in with it', () => {
+  const g = fresh();
+  const body = { action: 'admin.saveOrder', idToken: 'GOOD', customerName: 'Test Customer', phone: '98765 00000', eventType: 'Wedding', eventDate: '2026-12-20', total: 50000, paid: 7500 };
+  const r = g.call(body);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.match(r.data.order.reference, /^BCP-\d{4}-\d{4}$/);
+  assert.equal(r.data.order.balance, 42500);
+  const l = g.call({ action: 'lookup', ref: r.data.order.reference, phone: '9876500000' });
+  assert.equal(l.ok, true); assert.equal(l.data.order.customerName, 'Test Customer');
+  const r2 = g.call(body);
+  assert.notEqual(r2.data.order.reference, r.data.order.reference);
+});
+t('validates new orders', () => {
+  const g = fresh();
+  const ok = { action: 'admin.saveOrder', idToken: 'GOOD', customerName: 'A B', phone: '9876500000', eventType: 'Baby', eventDate: '2026-12-20', total: 1000, paid: 0 };
+  assert.equal(g.call(Object.assign({}, ok, { phone: '123' })).error, 'invalid_phone');
+  assert.equal(g.call(Object.assign({}, ok, { total: 0 })).error, 'invalid_amount');
+  assert.equal(g.call(Object.assign({}, ok, { paid: 2000 })).error, 'invalid_amount');
+  assert.equal(g.call(Object.assign({}, ok, { eventDate: 'tomorrow' })).error, 'invalid_date');
+  assert.equal(g.call(Object.assign({}, ok, { reference: 'BCP-2026-0148' })).error, 'duplicate_reference');
+  assert.equal(g.call(Object.assign({}, ok, { stage: 'Nonsense' })).error, 'invalid_stage');
+});
+t('edits an order and keeps the status in step with the money', () => {
+  const g = fresh();
+  const base = { action: 'admin.saveOrder', idToken: 'GOOD', existing: true, reference: 'BCP-2026-0150', customerName: 'Meena S', phone: '9000000002', eventType: 'Birthday', eventDate: '2026-10-20', total: 6000, paid: 6000, driveUrl: DRIVE };
+  let r = g.call(base);
+  assert.equal(r.data.order.status, 'APPROVED'); assert.equal(r.data.order.balance, 0);
+  r = g.call(Object.assign({}, base, { paid: 2000, driveUrl: '' }));
+  assert.equal(r.data.order.status, 'PARTIALLY_PAID');
+  assert.equal(g.call({ action: 'lookup', ref: 'BCP-2026-0150', phone: '9000000002' }).data.order.driveUrl, '', 'photos stay locked until paid in full');
+});
+t('stage is saved, shown to the customer, and validated', () => {
+  const g = fresh();
+  assert.equal(g.call({ action: 'admin.setStage', idToken: 'GOOD', ref: 'BCP-2026-0148', stage: 'Album design' }).ok, true);
+  assert.equal(g.call({ action: 'admin.setStage', idToken: 'GOOD', ref: 'BCP-2026-0148', stage: 'Bogus' }).error, 'invalid_stage');
+  assert.equal(login(g).data.order.stage, 'Album design');
+});
+
 console.log(`\n${passed} backend checks passed`);

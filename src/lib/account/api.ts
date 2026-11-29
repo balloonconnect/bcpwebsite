@@ -20,6 +20,8 @@ export type Order = {
   paid: number;
   balance: number;
   status: OrderStatus;
+  /** Production stage set by the studio (e.g. "Editing"); empty when none is recorded. */
+  stage?: string;
   utr: string;
   submittedAt: string;
   claimedAmount: number;
@@ -36,7 +38,7 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(action: string, payload: Record<string, unknown>): Promise<T> {
+export async function call<T>(action: string, payload: Record<string, unknown>): Promise<T> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 45000);
   let res: Response;
@@ -66,6 +68,8 @@ async function call<T>(action: string, payload: Record<string, unknown>): Promis
 }
 
 export const lookupOrder = (ref: string, phone: string) => call<{ token: string; order: Order }>("lookup", { ref, phone });
+export type ProofInput = { token: string; utr: string; amount?: number; image: { mime: string; data: string } };
+export const submitProof = (p: ProofInput) => call<{ order: Order }>("submitProof", p);
 export const fetchStatus = (token: string) => call<{ order: Order }>("status", { token });
 
 export const inr = (n: number) => "₹" + Number(n || 0).toLocaleString("en-IN");

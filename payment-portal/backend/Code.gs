@@ -26,6 +26,9 @@ var HEADERS = [
   'DriveUrl', 'ReviewedAt', 'VerifiedAmount', 'OwnerEmailStatus',
   'CustomerEmailStatus', 'WhatsAppStatus', 'PaymentAmount', 'PaymentLog'
 ];
+// Optional columns: added by setupPortal(); the API works without them (older sheets keep working).
+var OPTIONAL_HEADERS = ['Stage'];
+var STAGES = ['Editing', 'Album design', 'Printing', 'Ready for delivery', 'Delivered'];
 var ST = {
   NOT_SUBMITTED: 'NOT_SUBMITTED',
   PENDING: 'PENDING',
@@ -68,7 +71,10 @@ var ROUTES = {
   'admin.list': actionAdminList_,
   'admin.proof': actionAdminProof_,
   'admin.checkDrive': actionAdminCheckDrive_,
-  'admin.decide': actionAdminDecide_
+  'admin.decide': actionAdminDecide_,
+  'admin.orders': actionAdminOrders_,
+  'admin.saveOrder': actionAdminSaveOrder_,
+  'admin.setStage': actionAdminSetStage_
 };
 
 function json_(obj) {
@@ -323,6 +329,144 @@ function actionAdminDecide_(body) {
   };
 }
 
+
+/* ─────────────────────── Admin: all orders, create / edit, stage ─────────────── */
+
+// Every order (including ones with no payment yet), newest first, for the admin order manager.
+function actionAdminOrders_(body) {
+  var admin = requireAdmin_(body);
+  var data = readAll_();
+  var orders = [];
+  data.rows.forEach(function (r) {
+    var o = rowToObj_(data.headers, r);
+    if (!String(o.Reference || '').trim()) return;
+    var a = adminOrder_(o, {});
+    a.stage = String(o.Stage || '').trim();
+    a.eventDateRaw = o.EventDate instanceof Date && !isNaN(o.EventDate) ? Utilities.formatDate(o.EventDate, TZ, 'yyyy-MM-dd') : '';
+    orders.push(a);
+  });
+  orders.reverse();
+  return { admin: admin, stages: STAGES, orders: orders };
+}
+
+function nextReference_(data) {
+  var year = Utilities.formatDate(new Date(), TZ, 'yyyy');
+  var refIdx = data.headers.indexOf('Reference');
+  var max = 0;
+  data.rows.forEach(function (r) {
+    var m = /^BCP-(\d{4})-(\d{4})$/.exec(normRef_(r[refIdx]));
+    if (m && m[1] === year) max = Math.max(max, Number(m[2]));
+  });
+  return 'BCP-' + year + '-' + ('0000' + (max + 1)).slice(-4);
+}
+
+function parseMoney_(v, label) {
+  var n = Number(String(v == null ? '' : v).replace(/[,\s₹]/g, ''));
+  if (!isFinite(n) || n < 0 || Math.abs(round2_(n) - n) > 1e-9) {
+    throw new ApiError('invalid_amount', label + ' must be a number (up to 2 decimals).');
+  }
+  return n;
+}
+
+function parseIsoDate_(v) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || '').trim());
+  if (!m) throw new ApiError('invalid_date', 'Enter the event date.');
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
+}
+
+function stageOrBlank_(v) {
+  var s = String(v || '').trim();
+  if (!s) return '';
+  if (STAGES.indexOf(s) === -1) throw new ApiError('invalid_stage', 'Unknown progress stage.');
+  return s;
+}
+
+// Create a new order (no reference given) or edit an existing one (reference given and existing=true).
+function actionAdminSaveOrder_(body) {
+  var admin = requireAdmin_(body);
+  var name = String(body.customerName || '').trim().slice(0, 120);
+  var phone = normPhone_(body.phone);
+  var email = String(body.email || '').trim().slice(0, 160);
+  var eventType = String(body.eventType || '').trim().slice(0, 120);
+  if (name.length < 2) throw new ApiError('invalid_name', 'Enter the customer name.');
+  if (phone.length !== 10) throw new ApiError('invalid_phone', 'Enter the 10-digit mobile number.');
+  if (email && !/^\S+@\S+\.\S+$/.test(email)) throw new ApiError('invalid_email', 'Enter a valid email or leave it blank.');
+  if (!eventType) throw new ApiError('invalid_event', 'Enter the event type.');
+  var eventDate = parseIsoDate_(body.eventDate);
+  var total = parseMoney_(body.total, 'Total');
+  var paid = parseMoney_(body.paid === undefined || body.paid === '' ? 0 : body.paid, 'Amount paid');
+  if (total <= 0) throw new ApiError('invalid_amount', 'Total must be greater than zero.');
+  if (paid > total + 1e-9) throw new ApiError('invalid_amount', 'Amount paid cannot be more than the total.');
+  var stage = stageOrBlank_(body.stage);
+  var driveUrl = '';
+  if (String(body.driveUrl || '').trim()) {
+    driveUrl = cleanDriveUrl_(body.driveUrl);
+    if (!driveUrl) throw new ApiError('invalid_drive_url', 'Enter a valid Google Drive folder or file link (https://drive.google.com/…).');
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  var ref;
+  try {
+    var data = readAll_();
+    if (body.existing === true) {
+      ref = normRef_(body.reference);
+      var found = findOrder_(ref);
+      if (!found) throw new ApiError('not_found', 'Order not found.');
+      var status = normStatus_(found.order.Status);
+      var patch = {
+        CustomerName: name, Email: email, EventType: eventType, EventDate: eventDate,
+        Total: total, Paid: paid, Stage: stage
+      };
+      // Phone and reference are text so leading digits are never lost.
+      updateRow_(found, patch);
+      var pc = found.headers.indexOf('Phone') + 1;
+      found.sheet.getRange(found.rowIndex, pc).setNumberFormat('@').setValue(phone);
+      if (driveUrl) updateRow_(found, { DriveUrl: driveUrl });
+      var drive = driveUrl || cleanDriveUrl_(found.order.DriveUrl);
+      // Keep the status in step with the money, unless a payment proof is being reviewed.
+      if (status !== ST.PENDING && status !== ST.NEEDS_CORRECTION) {
+        var next = (paid >= total - 1e-9 && drive) ? ST.APPROVED : (paid > 0 ? ST.PARTIALLY_PAID : ST.NOT_SUBMITTED);
+        if (next !== status) updateRow_(found, { Status: next });
+      }
+    } else {
+      ref = normRef_(body.reference) || nextReference_(data);
+      if (findOrder_(ref)) throw new ApiError('duplicate_reference', 'An order with this reference already exists.');
+      var row = data.headers.map(function (h) {
+        var v = {
+          Reference: ref, CustomerName: name, Phone: phone, Email: email, EventType: eventType, EventDate: eventDate,
+          Total: total, Paid: paid, Status: (paid >= total - 1e-9 && driveUrl) ? ST.APPROVED : (paid > 0 ? ST.PARTIALLY_PAID : ST.NOT_SUBMITTED),
+          DriveUrl: driveUrl, Stage: stage
+        }[h];
+        return v === undefined ? '' : v;
+      });
+      data.sheet.appendRow(row);
+      var r = data.sheet.getLastRow();
+      data.sheet.getRange(r, data.headers.indexOf('Phone') + 1).setNumberFormat('@').setValue(phone);
+      data.sheet.getRange(r, data.headers.indexOf('Reference') + 1).setNumberFormat('@').setValue(ref);
+      SpreadsheetApp.flush();
+    }
+  } finally {
+    lock.releaseLock();
+  }
+  var fresh = findOrder_(ref).order;
+  var out = adminOrder_(fresh, {});
+  out.stage = String(fresh.Stage || '').trim();
+  return { savedBy: admin, order: out };
+}
+
+function actionAdminSetStage_(body) {
+  var admin = requireAdmin_(body);
+  var stage = stageOrBlank_(body.stage);
+  var found = findOrder_(normRef_(body.ref));
+  if (!found) throw new ApiError('not_found', 'Order not found.');
+  if (found.headers.indexOf('Stage') === -1) {
+    throw new ApiError('stage_column_missing', 'Run "BCP Portal → Set up sheet & folders" once to add the Stage column.');
+  }
+  updateRow_(found, { Stage: stage });
+  return { savedBy: admin, stage: stage };
+}
+
 /* ───────────────────────────── Order model helpers ──────────────────────────── */
 
 // Verified payments recorded in PaymentLog, oldest first.
@@ -370,6 +514,7 @@ function publicOrder_(o) {
     paid: paid,
     balance: balance,
     status: status,
+    stage: String(o.Stage || '').trim(),
     utr: (status === ST.PENDING || status === ST.NEEDS_CORRECTION || status === ST.APPROVED) ? String(o.UTR || '').trim() : '',
     submittedAt: iso_(o.SubmittedAt),
     claimedAmount: status === ST.PENDING ? num_(o.PaymentAmount) : 0,
@@ -723,10 +868,11 @@ function setupPortal() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = ss.getSheetByName(SHEET_ORDERS) || ss.insertSheet(SHEET_ORDERS);
   if (sheet.getLastRow() === 0) {
-    sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
+    var all = HEADERS.concat(OPTIONAL_HEADERS);
+    sheet.getRange(1, 1, 1, all.length).setValues([all]);
   } else {
     var existing = sheet.getRange(1, 1, 1, Math.max(sheet.getLastColumn(), 1)).getValues()[0].map(String);
-    HEADERS.forEach(function (h) {
+    HEADERS.concat(OPTIONAL_HEADERS).forEach(function (h) {
       if (existing.indexOf(h) === -1) {
         existing.push(h);
         sheet.getRange(1, existing.length).setValue(h);

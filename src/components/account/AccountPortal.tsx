@@ -5,7 +5,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy, ExternalLink, Loader2, Lock } from "lucide-react";
 import { EASE, SplitText } from "../AnimationWrapper";
 import { site, waLink } from "@/data/catalog";
-import { ApiError, PORTAL, fetchStatus, inr, lookupOrder, proofLink, upiLink, type Order } from "@/lib/account/api";
+import { ApiError, PORTAL, fetchStatus, inr, lookupOrder, submitProof, upiLink, type Order } from "@/lib/account/api";
+import { prepareImage } from "@/lib/account/image";
 import { deriveProgress } from "@/lib/account/progress";
 
 const TOKEN_KEY = "bcp-portal-token";
@@ -110,7 +111,7 @@ export default function AccountPortal() {
                 </div>
               </div>
             )}
-            {view === "order" && order && <OrderView order={order} onRefresh={() => refresh(token)} onLogout={logout} />}
+            {view === "order" && order && <OrderView order={order} token={token} onRefresh={() => refresh(token)} onLogout={logout} />}
           </motion.div>
         </AnimatePresence>
       </div>
@@ -181,7 +182,7 @@ function Login({ notice, onSuccess }: { notice: string; onSuccess: (token: strin
 
 /* ───────────────────────────── order ───────────────────────────── */
 
-function OrderView({ order, onRefresh, onLogout }: { order: Order; onRefresh: () => void; onLogout: () => void }) {
+function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token: string; onRefresh: () => void; onLogout: () => void }) {
   const steps = deriveProgress(order);
   const due = order.balance > 0 && order.status !== "PENDING";
   const [checking, setChecking] = useState(false);
@@ -270,7 +271,7 @@ function OrderView({ order, onRefresh, onLogout }: { order: Order; onRefresh: ()
             )}
           </section>
 
-          {due && <PayCard order={order} />}
+          {due && <PayCard order={order} token={token} onDone={onRefresh} />}
         </div>
       </div>
     </div>
@@ -309,7 +310,7 @@ function Row({ k, v, strong, testId }: { k: string; v: string; strong?: boolean;
 
 /* ───────────────────────────── payment QR ───────────────────────────── */
 
-function PayCard({ order }: { order: Order }) {
+function PayCard({ order, token, onDone }: { order: Order; token: string; onDone: () => void }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
@@ -337,10 +338,83 @@ function PayCard({ order }: { order: Order }) {
       </div>
       <div className="mt-6 flex flex-col gap-3">
         <a className="btn-primary sm:hidden" href={upiLink(order)}>Open UPI app</a>
-        <a className="btn-primary" href={proofLink(order.reference)} target="_blank" rel="noopener noreferrer" data-testid="acct-proof">Upload payment proof <ExternalLink className="h-4 w-4" aria-hidden /></a>
-        <a className="btn-ghost" href={waLink(paidMsg)} target="_blank" rel="noreferrer" data-testid="acct-paid">Or send proof on WhatsApp</a>
       </div>
+      <ProofForm order={order} token={token} onDone={onDone} />
+      <a className="link-line mt-5 inline-block" href={waLink(paidMsg)} target="_blank" rel="noreferrer" data-testid="acct-paid">Or send proof on WhatsApp</a>
       <p className="mt-4 text-[12px] text-mute">We verify every payment before updating your status.</p>
     </section>
+  );
+}
+
+/* ───────────────────────────── payment proof upload ───────────────────────────── */
+
+function ProofForm({ order, token, onDone }: { order: Order; token: string; onDone: () => void }) {
+  const [mode, setMode] = useState<"full" | "custom">("full");
+  const [amount, setAmount] = useState("");
+  const [utr, setUtr] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [errors, setErrors] = useState<{ amount?: string; utr?: string; file?: string }>({});
+  const [formError, setFormError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError("");
+    const next: typeof errors = {};
+    let amt: number | undefined;
+    if (mode === "custom") {
+      const n = Number(amount.replace(/[,\s₹]/g, ""));
+      if (!amount.trim() || !isFinite(n) || n <= 0) next.amount = "Enter the amount you paid, e.g. 2000.";
+      else if (n > order.balance) next.amount = `The amount cannot be more than the balance of ${inr(order.balance)}.`;
+      else amt = n;
+    }
+    const u = utr.replace(/\s+/g, "").toUpperCase();
+    if (!/^[A-Z0-9]{5}$/.test(u)) next.utr = "Enter only the last 5 digits of your UPI transaction ID / UTR.";
+    if (!file) next.file = "Choose your payment screenshot.";
+    setErrors(next);
+    if (Object.keys(next).length || !file) return;
+    setBusy(true);
+    try {
+      const image = await prepareImage(file);
+      await submitProof({ token, utr: u, amount: amt, image });
+      onDone();
+    } catch (err) {
+      setFormError((err as Error).message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} noValidate className="mt-8 border-t border-line pt-6" data-testid="acct-proof-form">
+      <p className="label">Already paid? Submit your proof</p>
+      <fieldset className="mt-4">
+        <legend className="sr-only">How much did you pay?</legend>
+        <div className="flex flex-col gap-2 text-[14px]">
+          <label className="flex items-center gap-3"><input type="radio" name="pay-mode" checked={mode === "full"} onChange={() => setMode("full")} /> Full balance ({inr(order.balance)})</label>
+          <label className="flex items-center gap-3"><input type="radio" name="pay-mode" checked={mode === "custom"} onChange={() => setMode("custom")} data-testid="acct-mode-custom" /> A custom amount</label>
+        </div>
+      </fieldset>
+      {mode === "custom" && (
+        <div className="mt-4">
+          <label htmlFor="pf-amount" className="label">Amount paid (₹)</label>
+          <input id="pf-amount" className="field-box mt-2" inputMode="decimal" autoComplete="off" placeholder="e.g. 2000" value={amount} onChange={(e) => setAmount(e.target.value)} aria-invalid={!!errors.amount} />
+          {errors.amount && <p className="mt-2 text-[13px] text-flame-strong">{errors.amount}</p>}
+        </div>
+      )}
+      <div className="mt-4">
+        <label htmlFor="pf-utr" className="label">UTR (last 5 digits)</label>
+        <input id="pf-utr" className="field-box mt-2" autoComplete="off" maxLength={5} placeholder="12345" value={utr} onChange={(e) => setUtr(e.target.value)} aria-invalid={!!errors.utr} />
+        {errors.utr && <p className="mt-2 text-[13px] text-flame-strong">{errors.utr}</p>}
+      </div>
+      <div className="mt-4">
+        <label htmlFor="pf-file" className="label">Payment screenshot</label>
+        <input id="pf-file" type="file" accept="image/jpeg,image/png,image/webp" className="mt-2 block w-full text-[14px]" onChange={(e) => setFile(e.target.files?.[0] ?? null)} aria-invalid={!!errors.file} />
+        {errors.file && <p className="mt-2 text-[13px] text-flame-strong">{errors.file}</p>}
+      </div>
+      {formError && <p role="alert" className="mt-4 text-[14px] text-flame-strong" data-testid="acct-proof-error">{formError}</p>}
+      <button type="submit" disabled={busy} className="btn-primary mt-6 w-full" data-testid="acct-proof-submit">
+        {busy ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Submitting…</> : "Submit payment proof"}
+      </button>
+    </form>
   );
 }

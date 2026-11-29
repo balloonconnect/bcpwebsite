@@ -59,3 +59,10 @@ node dev/server.js          # http://localhost:5173 — real backend code on in-
 node dev/test-backend.js    # 19 backend checks
 python3 dev/e2e.py          # 42 browser checks (needs: pip install playwright pillow; playwright install chromium)
 ```
+
+## Website admin (`/admin`) — one-time setup
+The main website (`/admin`, `/account`) uses this same backend and adds: all-orders list, add/edit orders, progress stage, payment approval, and customer proof upload.
+1. Paste the updated `backend/Code.gs` into Apps Script, then **Deploy → Manage deployments → edit → New version**.
+2. Run **BCP Portal → Set up sheet & folders** once (adds the `Stage` column).
+3. Google Cloud Console → your OAuth client → **Authorized JavaScript origins**: add the website URL (e.g. `https://bcpwebsite-two.vercel.app`).
+4. Open `/admin/` on the website and sign in with an account listed in `ADMIN_EMAILS`.

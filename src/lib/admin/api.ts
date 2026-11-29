@@ -1,0 +1,42 @@
+import { call, type Order } from "@/lib/account/api";
+
+export const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "709434409817-6hq6c3f1q9g1bcj0on3dcnuos9n7tjlp.apps.googleusercontent.com";
+
+export type AdminOrder = Order & {
+  phone: string;
+  email: string;
+  stage: string;
+  eventDateRaw: string;
+  hasProof: boolean;
+  duplicateUtrRefs: string[];
+  ledger: { at: string; amount: number; utr: string; by: string }[];
+};
+
+export const STATUS_TEXT: Record<Order["status"], string> = {
+  NOT_SUBMITTED: "No payment submitted",
+  PENDING: "Needs review",
+  NEEDS_CORRECTION: "Needs correction",
+  PARTIALLY_PAID: "Part paid",
+  APPROVED: "Fully paid",
+};
+
+export const listOrders = (idToken: string) => call<{ admin: string; stages: string[]; orders: AdminOrder[] }>("admin.orders", { idToken });
+export const getProof = (idToken: string, ref: string) => call<{ mime: string; data: string }>("admin.proof", { idToken, ref });
+export const decide = (idToken: string, p: { ref: string; decision: "approve" | "reject"; note?: string; driveUrl?: string; verifiedAmount?: number; verified?: boolean }) =>
+  call<{ order: AdminOrder }>("admin.decide", { idToken, ...p });
+export const setStage = (idToken: string, ref: string, stage: string) => call<{ stage: string }>("admin.setStage", { idToken, ref, stage });
+
+export type OrderForm = {
+  existing: boolean;
+  reference: string;
+  customerName: string;
+  phone: string;
+  email: string;
+  eventType: string;
+  eventDate: string; // yyyy-mm-dd
+  total: string;
+  paid: string;
+  stage: string;
+  driveUrl: string;
+};
+export const saveOrder = (idToken: string, f: OrderForm) => call<{ order: AdminOrder }>("admin.saveOrder", { idToken, ...f });
