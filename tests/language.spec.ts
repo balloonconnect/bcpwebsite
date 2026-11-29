@@ -38,6 +38,6 @@ test.describe("English / Tamil switch", () => {
     test.skip(!info.project.name.includes("1440"), "desktop only");
     await page.goto("/about/");
     await page.getByTestId("hdr-lang-ta").click();
-    await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "முகப்பு" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "முதன்மை" }).getByRole("link", { name: "முகப்பு" })).toBeVisible();
   });
 });
