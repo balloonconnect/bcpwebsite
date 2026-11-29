@@ -18,6 +18,7 @@ export default function Header() {
   const reduce = useReducedMotion();
   const { t } = useLang();
   const path = usePathname();
+  const onHome = path === "/";
 
   useEffect(() => setMenu(false), [path]);
 
@@ -33,9 +34,12 @@ export default function Header() {
     <>
       <header
         className={`fixed inset-x-0 top-0 z-50 transition-colors duration-500 ${light ? "text-paper" : "text-ink"} ${
-          solid && !menu ? "bg-paper/95 backdrop-blur-md" : ""
+          solid && !menu && !onHome ? "bg-paper/95" : ""
         }`}
       >
+        {onHome && !menu && (
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[calc(var(--header-h)+2.5rem)] bg-[linear-gradient(to_bottom,rgba(255,255,255,0.95)_0%,rgba(255,255,255,0.85)_45%,rgba(255,255,255,0)_100%)]" />
+        )}
         <div className="grid h-[var(--header-h)] grid-cols-[1fr_auto] items-center gap-x-8 px-[var(--gutter)] xl:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)]">
           <Link href="/" className="flex items-center gap-2.5 whitespace-nowrap font-display text-[clamp(1rem,0.9rem+0.45vw,1.35rem)] leading-none tracking-[-0.02em]" aria-label={`${t(site.artist)} — ${t("home")}`}>
             <Image src="/brand/bcp-logo-96.png" alt="" width={44} height={44} priority className="h-9 w-9 shrink-0 sm:h-11 sm:w-11" />
