@@ -3,6 +3,7 @@ import { site, telLink, waLink } from "@/data/catalog";
 import Social from "@/components/Social";
 import ContactForm from "@/components/ContactForm";
 import { Reveal, SplitText } from "@/components/AnimationWrapper";
+import { T } from "@/lib/i18n";
 
 export const metadata: Metadata = {
   title: "Contact",
@@ -13,20 +14,20 @@ export default function ContactPage() {
   return (
     <div className="grid gap-16 px-[var(--gutter)] pt-[calc(var(--header-h)+3rem)] md:grid-cols-12">
       <div className="md:col-span-5">
-        <Reveal><p className="label">Contact</p></Reveal>
+        <Reveal><p className="label"><T>Contact</T></p></Reveal>
         <h1 className="display-l mt-4 font-display">
           <SplitText text="Contact me" />
         </h1>
         <Reveal delay={0.2}>
           <p className="mt-8 max-w-md text-[15px] leading-relaxed text-mute">
-            Questions about a shoot, a package or an album? Call or WhatsApp us, or send a message below.
+            <T>Questions about a shoot, a package or an album? Call or WhatsApp us, or send a message below.</T>
           </p>
           <dl className="mt-12 space-y-6 text-sm" data-testid="contact-details">
-            <div><dt className="label">Business name</dt><dd className="mt-1">{site.artist}</dd></div>
-            <div><dt className="label">Phone / WhatsApp</dt><dd className="mt-1 flex flex-wrap gap-x-4"><a href={telLink} className="link-underline">{site.phone}</a><a href={waLink()} target="_blank" rel="noreferrer" className="link-underline">Chat on WhatsApp ↗</a></dd></div>
-            <div><dt className="label">Service areas</dt><dd className="mt-1" data-testid="service-areas">{site.serviceAreas.join(" · ")}</dd></div>
-            <div><dt className="label">Email</dt><dd className="mt-1"><a href={`mailto:${site.email}`} className="link-underline">{site.email}</a></dd></div>
-            <div><dt className="label">Instagram</dt><dd className="mt-1"><a href={site.instagram} target="_blank" rel="noreferrer" className="link-underline">{site.instagramHandle}</a></dd></div>
+            <div><dt className="label"><T>Business name</T></dt><dd className="mt-1">{site.artist}</dd></div>
+            <div><dt className="label"><T>Phone / WhatsApp</T></dt><dd className="mt-1 flex flex-wrap gap-x-4"><a href={telLink} className="link-underline">{site.phone}</a><a href={waLink()} target="_blank" rel="noreferrer" className="link-underline"><T>Chat on WhatsApp ↗</T></a></dd></div>
+            <div><dt className="label"><T>Service areas</T></dt><dd className="mt-1" data-testid="service-areas">{site.serviceAreas.map((a, i) => <span key={a}>{i > 0 && " · "}<T>{a}</T></span>)}</dd></div>
+            <div><dt className="label"><T>Email</T></dt><dd className="mt-1"><a href={`mailto:${site.email}`} className="link-underline">{site.email}</a></dd></div>
+            <div><dt className="label"><T>Instagram</T></dt><dd className="mt-1"><a href={site.instagram} target="_blank" rel="noreferrer" className="link-underline">{site.instagramHandle}</a></dd></div>
           </dl>
           <div className="mt-10"><Social /></div>
         </Reveal>

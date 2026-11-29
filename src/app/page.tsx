@@ -2,6 +2,7 @@ import Artwall from "@/components/Artwall";
 import Wordmark from "@/components/Wordmark";
 import { FooterContent } from "@/components/Footer";
 import { site } from "@/data/catalog";
+import { T } from "@/lib/i18n";
 
 export default function Home() {
   return (
@@ -18,10 +19,10 @@ export default function Home() {
           </h1>
           <p className="mt-4 text-[12px] font-semibold uppercase leading-relaxed tracking-wide text-ink sm:text-[13px]" data-testid="home-tagline">
             {/* phones: "Photography by" / "Vignesh Kannan" on two lines */}
-            {site.tagline.replace(/\s+Vignesh Kannan$/, "")}
+            <T>{site.tagline.replace(/\s+Vignesh Kannan$/, "")}</T>
             <br className="sm:hidden" />
             <span className="hidden sm:inline"> </span>
-            {site.tagline.match(/Vignesh Kannan$/)?.[0]}
+            <T>{site.tagline.match(/Vignesh Kannan$/)?.[0] ?? ""}</T>
           </p>
         </div>
       </div>

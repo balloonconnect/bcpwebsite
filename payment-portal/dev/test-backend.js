@@ -40,6 +40,26 @@ t('locks the reference after 5 failures, even for the right phone', () => {
   for (let i = 0; i < 5; i++) g.call({ action: 'lookup', ref: 'BCP-2026-0148', phone: '9111111111' });
   const r = login(g); assert.equal(r.error, 'locked');
 });
+t('accepts the booking reference alone', () => {
+  const g = fresh();
+  const r = g.call({ action: 'lookup', ref: 'bcp-2026-0148' });
+  assert.equal(r.ok, true); assert.equal(r.data.order.reference, 'BCP-2026-0148');
+});
+t('accepts the mobile number alone', () => {
+  const g = fresh();
+  const r = g.call({ action: 'lookup', phone: '098765 43210' });
+  assert.equal(r.ok, true); assert.equal(r.data.order.reference, 'BCP-2026-0148');
+});
+t('rejects an unknown mobile number or reference alone, and empty input', () => {
+  const g = fresh();
+  assert.equal(g.call({ action: 'lookup', phone: '9111111111' }).error, 'not_found');
+  assert.equal(g.call({ action: 'lookup', ref: 'BCP-2026-9999' }).error, 'not_found');
+  assert.equal(g.call({ action: 'lookup' }).error, 'invalid_input');
+});
+t('when both are given they must both match', () => {
+  const g = fresh();
+  assert.equal(g.call({ action: 'lookup', ref: 'BCP-2026-0148', phone: '9111111111' }).error, 'not_found');
+});
 t('accepts reference + phone in any common format', () => {
   const g = fresh();
   const r = login(g, ' bcp-2026-0148 ', '098765 43210');

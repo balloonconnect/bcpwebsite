@@ -1,7 +1,11 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { TA } from "./i18n-ta";
+import { TA as TA0 } from "./i18n-ta";
+import { TA_PAGES } from "./i18n-ta-pages";
+import { TA_APP } from "./i18n-ta-app";
+
+const TA: Record<string, string> = { ...TA0, ...TA_PAGES, ...TA_APP };
 
 export type Lang = "en" | "ta";
 const KEY = "bcp-lang";
@@ -38,9 +42,20 @@ export function LangProvider({ children }: { children: React.ReactNode }) {
 
 export const useLang = () => useContext(LangContext);
 
-/** Inline translation of a plain English string: <T>Home</T>. Unknown strings fall back to English. */
-export function T({ children }: { children: string }) {
-  return <>{useLang().t(children)}</>;
+/** Fills {tokens} in an already-translated string; token values may be React nodes (e.g. <em>). */
+export function fillTokens(text: string, v?: Record<string, React.ReactNode>): React.ReactNode {
+  if (!v) return text;
+  const parts = text.split(/(\{\w+\})/g);
+  return parts.map((p, i) => {
+    const m = /^\{(\w+)\}$/.exec(p);
+    return m && m[1] in v ? <span key={i} style={{ display: "contents" }}>{v[m[1]]}</span> : p;
+  });
+}
+
+/** Inline translation of a plain English string: <T>Home</T>. Unknown strings fall back to English.
+ *  Use {tokens} + v={{token: value}} for dynamic parts. */
+export function T({ children, v }: { children: string; v?: Record<string, React.ReactNode> }) {
+  return <>{fillTokens(useLang().t(children), v)}</>;
 }
 
 /** EN | தமிழ் switch. `tone="light"` is for the dark mobile menu. */

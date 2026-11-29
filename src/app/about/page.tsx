@@ -4,6 +4,8 @@ import type { Metadata } from "next";
 import { site, telLink, waLink } from "@/data/catalog";
 import { ImageReveal, Reveal, SplitText } from "@/components/AnimationWrapper";
 
+import { T } from "@/lib/i18n";
+
 export const metadata: Metadata = {
   title: "About",
   description:
@@ -77,7 +79,7 @@ export default function AboutPage() {
           />
         </ImageReveal>
         <Reveal delay={0.6} className="absolute -right-6 -top-7 rotate-[-6deg] sm:-right-20">
-          <p className="font-script text-[clamp(1.4rem,1.2rem+1vw,2rem)] text-flame">hi, I&apos;m Vignesh</p>
+          <p className="font-script text-[clamp(1.4rem,1.2rem+1vw,2rem)] text-flame"><T>hi, I'm Vignesh</T></p>
           <svg aria-hidden width="60" height="30" viewBox="0 0 60 30" className="-mt-1 ml-2 text-flame">
             <path d="M58 4 C40 6 20 12 6 26 M6 26 l2 -9 M6 26 l9 -2" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" />
           </svg>
@@ -86,40 +88,39 @@ export default function AboutPage() {
 
       {/* Intro */}
       <section className="mx-auto mt-16 max-w-[780px]">
-        <Reveal><p className="eyebrow">About {site.artist}</p></Reveal>
+        <Reveal><p className="eyebrow"><T v={{ a: site.artist }}>{"About {a}"}</T></p></Reveal>
         <h1 className="display-l mt-4 font-display"><SplitText text="Every Picture Has a Story. We Make It Last Forever." /></h1>
         <Reveal delay={0.15}>
           <p className="lead mt-8 font-display">
-            Hello! I&apos;m Vignesh, the founder of <em className="text-blush">Balloon Connect Photography</em> (BCP).
+            <T v={{ b: <em className="text-blush">Balloon Connect Photography</em> }}>{"Hello! I'm Vignesh, the founder of {b} (BCP)."}</T>
           </p>
           <div className="mt-8 space-y-4 text-[15px] leading-relaxed text-mute">
-            <p>I&apos;m a creative professional and passionate photographer who believes that every photograph should tell a story, preserve an emotion and bring back a beautiful memory.</p>
-            <p>What started as a photography passion has grown into Balloon Connect Photography — a photography service dedicated to capturing life&apos;s most meaningful celebrations.</p>
+            <p><T>I'm a creative professional and passionate photographer who believes that every photograph should tell a story, preserve an emotion and bring back a beautiful memory.</T></p>
+            <p><T>What started as a photography passion has grown into Balloon Connect Photography — a photography service dedicated to capturing life's most meaningful celebrations.</T></p>
             <p>
-              For the past three years, I&apos;ve been building BCP with one simple belief:{" "}
-              <strong className="font-medium text-ink">photography isn&apos;t just about taking pictures; it&apos;s about preserving moments that can never happen again.</strong>
+           <T v={{ s: <strong className="font-medium text-ink"><T>photography isn't just about taking pictures; it's about preserving moments that can never happen again.</T></strong> }}>{"For the past three years, I've been building BCP with one simple belief: {s}"}</T>
             </p>
-            <p>From weddings and engagements to maternity, newborn and family celebrations, every assignment gives us an opportunity to create something meaningful.</p>
+            <p><T>From weddings and engagements to maternity, newborn and family celebrations, every assignment gives us an opportunity to create something meaningful.</T></p>
           </div>
         </Reveal>
       </section>
 
       {/* My journey — numbered */}
       <section className="mx-auto mt-24 max-w-[1100px]" aria-labelledby="journey-h">
-        <Reveal><p id="journey-h" className="eyebrow mb-6">My journey</p></Reveal>
+        <Reveal><p id="journey-h" className="eyebrow mb-6"><T>My journey</T></p></Reveal>
         <ol className="grid gap-px overflow-hidden rounded-[4px] bg-line md:grid-cols-3">
           {JOURNEY.map((t, i) => (
             <Reveal as="li" key={t.n} delay={i * 0.08} className="bg-paper p-6 md:p-8">
               <span className="text-[13px] tracking-label text-flame">{t.n}</span>
-              <h2 className="mt-3 font-display text-[clamp(1.6rem,1.3rem+1.2vw,2.4rem)] leading-tight">{t.title}</h2>
-              <p className="mt-1 text-[12px] uppercase tracking-label text-mute">{t.sub}</p>
+              <h2 className="mt-3 font-display text-[clamp(1.6rem,1.3rem+1.2vw,2.4rem)] leading-tight"><T>{t.title}</T></h2>
+              <p className="mt-1 text-[12px] uppercase tracking-label text-mute"><T>{t.sub}</T></p>
               <div className="mt-4 space-y-3 text-[15px] leading-relaxed text-mute">
-                {t.text.map((p, k) => <p key={k}>{p}</p>)}
+                {t.text.map((p, k) => <p key={k}><T>{p}</T></p>)}
               </div>
               {t.list && (
                 <ul className="mt-4 space-y-1.5 text-[14px]">
                   {t.list.map((x) => (
-                    <li key={x} className="flex gap-2.5"><span className="diamond mt-[0.5em]" />{x}</li>
+                    <li key={x} className="flex gap-2.5"><span className="diamond mt-[0.5em]" /><T>{x}</T></li>
                   ))}
                 </ul>
               )}
@@ -134,8 +135,8 @@ export default function AboutPage() {
         <div className="mt-10 grid gap-8 sm:grid-cols-2">
           {DIFFERENT.map(([t, d], i) => (
             <Reveal key={t} delay={i * 0.06} className="border-t border-line pt-5">
-              <h3 className="font-display text-2xl">{t}</h3>
-              <p className="mt-2 text-[15px] leading-relaxed text-mute">{d}</p>
+              <h3 className="font-display text-2xl"><T>{t}</T></h3>
+              <p className="mt-2 text-[15px] leading-relaxed text-mute"><T>{d}</T></p>
             </Reveal>
           ))}
         </div>
@@ -143,17 +144,17 @@ export default function AboutPage() {
 
       {/* Founder's note */}
       <section className="mx-auto mt-28 max-w-[900px] text-center" aria-label="A little note from the founder">
-        <Reveal><p className="eyebrow">A little note from the founder</p></Reveal>
+        <Reveal><p className="eyebrow"><T>A little note from the founder</T></p></Reveal>
         <blockquote className="mt-6">
           <p className="display-m font-display italic">
             <SplitText text="“Some of life's most beautiful moments happen in just a few seconds.”" />
           </p>
           <Reveal delay={0.2}>
             <div className="mx-auto mt-8 max-w-[62ch] space-y-4 text-[15px] leading-relaxed text-mute">
-              <p>A smile, a tear, a glance or a hug — these little moments become priceless memories. At Balloon Connect Photography, my goal is simple: to capture those moments with creativity, care and honesty.</p>
-              <p>Thank you for trusting BCP to become a part of your beautiful stories. Every booking, every smile and every recommendation motivates us to grow.</p>
+              <p><T>A smile, a tear, a glance or a hug — these little moments become priceless memories. At Balloon Connect Photography, my goal is simple: to capture those moments with creativity, care and honesty.</T></p>
+              <p><T>Thank you for trusting BCP to become a part of your beautiful stories. Every booking, every smile and every recommendation motivates us to grow.</T></p>
             </div>
-            <footer className="mt-6 text-[13px] uppercase tracking-label">— Vignesh, Founder, {site.artist}</footer>
+            <footer className="mt-6 text-[13px] uppercase tracking-label"><T v={{ a: site.artist }}>{"— Vignesh, Founder, {a}"}</T></footer>
           </Reveal>
         </blockquote>
       </section>
@@ -163,11 +164,11 @@ export default function AboutPage() {
         <h2 id="cta-h" className="display-m font-display"><SplitText text="Let's Create Memories Together" /></h2>
         <Reveal delay={0.15}>
           <p className="mx-auto mt-4 max-w-[56ch] text-[15px] leading-relaxed text-mute">
-            Your wedding, your baby&apos;s first moments, your family celebration or your personal milestone — every story deserves to be remembered. Let&apos;s make your moments unforgettable.
+            <T>Your wedding, your baby's first moments, your family celebration or your personal milestone — every story deserves to be remembered. Let's make your moments unforgettable.</T>
           </p>
-          <p className="mt-6 font-display text-xl italic">Preview. Smile. Refer.</p>
+          <p className="mt-6 font-display text-xl italic"><T>Preview. Smile. Refer.</T></p>
           <ul className="mt-6 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[12px] uppercase tracking-label text-mute" aria-label="Locations we serve">
-            {CITIES.map((c, i) => <li key={c}>{i > 0 && <span aria-hidden className="mr-4">·</span>}{c}</li>)}
+            {CITIES.map((c, i) => <li key={c}>{i > 0 && <span aria-hidden className="mr-4">·</span>}<T>{c}</T></li>)}
           </ul>
           <div className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-2 text-[15px]">
             <a href={telLink} className="link-underline">{site.phone}</a>
@@ -176,12 +177,12 @@ export default function AboutPage() {
           </div>
           <div className="mt-10 flex flex-wrap justify-center gap-4">
             <a href={waLink("Hi Vignesh, I'd like to book a photoshoot with Balloon Connect Photography.")} target="_blank" rel="noreferrer" className="btn-primary !min-h-[52px] !px-9">
-              <span className="diamond diamond-pulse" /> Chat on WhatsApp
+              <span className="diamond diamond-pulse" /> <T>Chat on WhatsApp</T>
             </a>
-            <Link href="/collections/" className="btn-ghost !min-h-[52px] !px-9">See the work</Link>
-            <a href={site.instagram} target="_blank" rel="noreferrer" className="btn-ghost !min-h-[52px] !px-9">Follow on Instagram</a>
+            <Link href="/collections/" className="btn-ghost !min-h-[52px] !px-9"><T>See the work</T></Link>
+            <a href={site.instagram} target="_blank" rel="noreferrer" className="btn-ghost !min-h-[52px] !px-9"><T>Follow on Instagram</T></a>
           </div>
-          <p className="mt-10 text-[12px] uppercase tracking-wide text-ink">Let&apos;s connect. Let&apos;s capture. Let&apos;s create memories.</p>
+          <p className="mt-10 text-[12px] uppercase tracking-wide text-ink"><T>Let's connect. Let's capture. Let's create memories.</T></p>
         </Reveal>
       </section>
     </div>

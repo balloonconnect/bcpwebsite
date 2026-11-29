@@ -1,5 +1,6 @@
 "use client";
 
+import { useLang } from "@/lib/i18n";
 import { motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
 import { useRef } from "react";
 
@@ -59,8 +60,9 @@ export function ImageReveal({ children, className = "", delay = 0 }: { children:
 }
 
 /** Split a heading into words that rise one after another. */
-export function SplitText({ text, className = "", delay = 0 }: { text: string; className?: string; delay?: number }) {
+export function SplitText({ text: en, className = "", delay = 0 }: { text: string; className?: string; delay?: number }) {
   const reduce = useReducedMotion();
+  const text = useLang().t(en);
   return (
     <span className={className} aria-label={text}>
       {text.split(" ").map((w, i) => (

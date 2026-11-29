@@ -43,7 +43,7 @@ export default function Footer() {
         <a href={`mailto:${site.email}`} className="link-underline">{site.email}</a>
         <a href={site.instagram} target="_blank" rel="noreferrer" className="link-underline">{site.instagramHandle}</a>
       </address>
-      <p className="mt-4 text-[11px] text-mute">© {new Date().getFullYear()} {site.artist}. {t("Serving {x}.").replace("{x}", site.serviceText)}</p>
+      <p className="mt-4 text-[11px] text-mute">© {new Date().getFullYear()} {site.artist}. {t("Serving {x}.").replace("{x}", t(site.serviceText))}</p>
     </footer>
   );
 }

@@ -101,19 +101,35 @@ class ApiError extends Error {
 /* ─────────────────────────────── Customer actions ───────────────────────────── */
 
 function actionLookup_(body) {
+  // Either the booking reference or the mobile number is enough. If both are given, both must match.
   var ref = normRef_(body.ref);
   var phone = normPhone_(body.phone);
-  if (!ref || phone.length < 10) {
-    throw new ApiError('invalid_input', 'Enter your delivery reference and the phone number used for the booking.');
+  if (!ref && phone.length < 10) {
+    throw new ApiError('invalid_input', 'Enter your booking reference or the mobile number used for the booking.');
   }
-  throttleCheck_(ref);
-  var found = findOrder_(ref);
-  if (!found || normPhone_(found.order.Phone) !== phone) {
-    throttleFail_(ref);
-    throw new ApiError('not_found', "We couldn't find an order with those details. Check the reference and phone number and try again.");
+  var key = ref || ('p' + phone.slice(-10));
+  throttleCheck_(key);
+  var found = ref ? findOrder_(ref) : findOrderByPhone_(phone);
+  var phoneOk = !ref || phone.length < 10 || (found && normPhone_(found.order.Phone) === phone);
+  if (!found || !phoneOk) {
+    throttleFail_(key);
+    throw new ApiError('not_found', "We couldn't find an order with those details. Check the booking reference or mobile number and try again.");
   }
-  throttleClear_(ref);
-  return { token: makeToken_(ref), order: publicOrder_(found.order) };
+  throttleClear_(key);
+  return { token: makeToken_(normRef_(found.order.Reference)), order: publicOrder_(found.order) };
+}
+
+// Latest order (last row) booked with this mobile number.
+function findOrderByPhone_(phone) {
+  var data = readAll_();
+  var phoneIdx = data.headers.indexOf('Phone');
+  var tail = phone.slice(-10);
+  for (var i = data.rows.length - 1; i >= 0; i--) {
+    if (normPhone_(data.rows[i][phoneIdx]).slice(-10) === tail) {
+      return { sheet: data.sheet, headers: data.headers, rowIndex: i + 2, order: rowToObj_(data.headers, data.rows[i]) };
+    }
+  }
+  return null;
 }
 
 function actionStatus_(body) {

@@ -79,7 +79,8 @@ export async function call<T>(action: string, payload: Record<string, unknown>):
   return body.data as T;
 }
 
-export const lookupOrder = (ref: string, phone: string) => call<{ token: string; order: Order }>("lookup", { ref, phone });
+/** Either the booking reference or the mobile number is enough; if both are sent, both must match. */
+export const lookupOrder = (ref: string, phone: string) => call<{ token: string; order: Order }>("lookup", { ref: ref || undefined, phone: phone || undefined });
 export type ProofInput = { token: string; utr: string; amount?: number; image: { mime: string; data: string } };
 export const submitProof = (p: ProofInput) => call<{ order: Order }>("submitProof", p);
 export const albumReview = (token: string, decision: "approve" | "comment", comment = "") => call<{ order: Order }>("albumReview", { token, decision, comment });

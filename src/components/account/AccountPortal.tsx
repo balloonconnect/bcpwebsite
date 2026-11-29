@@ -134,7 +134,7 @@ function Login({ notice, onSuccess }: { notice: string; onSuccess: (token: strin
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get("ref");
-    setRef(q?.trim() || store.get(REF_KEY) || "");
+    setRef(q?.trim() || "");
   }, []);
 
   const submit = async (e: React.FormEvent) => {
@@ -142,8 +142,8 @@ function Login({ notice, onSuccess }: { notice: string; onSuccess: (token: strin
     setFormError("");
     const digits = phone.replace(/\D/g, "");
     const next: typeof errors = {};
-    if (!ref.trim()) next.ref = tr("Enter your booking reference.");
-    if (digits.length < 10) next.phone = tr("Enter the 10-digit mobile number you booked with.");
+    if (!ref.trim() && !digits) next.ref = tr("Enter your booking reference or mobile number.");
+    else if (digits && digits.length < 10) next.phone = tr("Enter the 10-digit mobile number you booked with.");
     setErrors(next);
     if (next.ref || next.phone) return;
     setBusy(true);
@@ -158,7 +158,7 @@ function Login({ notice, onSuccess }: { notice: string; onSuccess: (token: strin
 
   return (
     <form onSubmit={submit} noValidate className="max-w-[520px]" data-testid="acct-login">
-      <p className="lead text-mute">{tr("Sign in with your booking reference and the mobile number you booked with to see your order progress, status and payment.")}</p>
+      <p className="lead text-mute">{tr("Sign in with your booking reference or the mobile number you booked with — either one is enough — to see your order progress, status and payment.")}</p>
       {notice && <p className="mt-6 text-[14px] text-mute" role="status">{tr(notice)}</p>}
       <div className="mt-8 space-y-6">
         <div>
@@ -166,6 +166,7 @@ function Login({ notice, onSuccess }: { notice: string; onSuccess: (token: strin
           <input id="acct-ref" name="reference" className="field-box mt-2" placeholder="BCP-2026-0148" autoComplete="off" autoCapitalize="characters" spellCheck={false} value={ref} onChange={(e) => setRef(e.target.value)} aria-invalid={!!errors.ref} aria-describedby={errors.ref ? "acct-ref-err" : undefined} />
           {errors.ref && <p id="acct-ref-err" className="mt-2 text-[13px] text-flame-strong">{errors.ref}</p>}
         </div>
+        <p className="text-center text-[12px] uppercase tracking-label text-mute" aria-hidden>{tr("or")}</p>
         <div>
           <label htmlFor="acct-phone" className="label">{tr("Mobile number")}</label>
           <input id="acct-phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" className="field-box mt-2" placeholder="98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} aria-invalid={!!errors.phone} aria-describedby={errors.phone ? "acct-phone-err" : undefined} />

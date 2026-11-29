@@ -14,7 +14,7 @@ async function mockApi(page: Page, o: Order, onCall?: (b: { action: string; ref?
     onCall?.(body);
     const reply = (j: unknown) => route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(j) });
     if (body.action === "lookup") {
-      if (body.phone !== "9999999999") return reply({ ok: false, error: "not_found", message: "We couldn't find that booking. Check the reference and phone number." });
+      if (!(body.phone === "9999999999" || (!body.phone && String(body.ref).toUpperCase() === "BCP-2026-0148"))) return reply({ ok: false, error: "not_found", message: "We couldn't find that booking. Check the reference and phone number." });
       return reply({ ok: true, data: { token: "tok", order: o } });
     }
     return reply({ ok: true, data: { order: o } });
@@ -45,8 +45,7 @@ test("login rejects bad input and shows backend errors", async ({ page }) => {
   await mockApi(page, order());
   await page.goto("/account/");
   await page.getByTestId("acct-submit").click();
-  await expect(page.getByText("Enter your booking reference.")).toBeVisible();
-  await expect(page.getByText("10-digit mobile number")).toBeVisible();
+  await expect(page.getByText("Enter your booking reference or mobile number.")).toBeVisible();
   await login(page, "8888888888");
   await expect(page.getByTestId("acct-form-error")).toContainText("couldn't find");
 });
@@ -185,4 +184,30 @@ test("QR carries the exact amount: full balance, next milestone and a custom amo
   await page.getByLabel("Amount paid (₹)").fill("9999999");
   await expect(page.getByText("cannot be more than the balance")).toBeVisible();
   await expect(page.getByTestId("acct-qr")).toHaveCount(0);
+});
+
+test("login works with only the mobile number or only the booking reference", async ({ page }) => {
+  const bodies: Record<string, unknown>[] = [];
+  await mockApi(page, order(), (b) => bodies.push(b as Record<string, unknown>));
+  await page.goto("/account/");
+  await page.getByLabel("Mobile number").fill("99999 99999");
+  await page.getByTestId("acct-submit").click();
+  await expect(page.getByTestId("acct-order")).toBeVisible();
+  expect(bodies.find((b) => b.action === "lookup")).toMatchObject({ phone: "9999999999" });
+  expect(bodies.find((b) => b.action === "lookup")?.ref).toBeUndefined();
+  await page.getByTestId("acct-logout").click();
+  await page.getByLabel("Booking reference").fill("BCP-2026-0148");
+  await page.getByTestId("acct-submit").click();
+  await expect(page.getByTestId("acct-order")).toBeVisible();
+  const last = [...bodies].reverse().find((b) => b.action === "lookup");
+  expect(last).toMatchObject({ ref: "BCP-2026-0148" });
+  expect(last?.phone).toBeUndefined();
+});
+
+test("a short mobile number is rejected when no reference is given", async ({ page }) => {
+  await mockApi(page, order());
+  await page.goto("/account/");
+  await page.getByLabel("Mobile number").fill("12345");
+  await page.getByTestId("acct-submit").click();
+  await expect(page.getByText("10-digit mobile number")).toBeVisible();
 });

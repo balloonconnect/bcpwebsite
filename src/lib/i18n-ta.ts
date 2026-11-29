@@ -172,4 +172,7 @@ export const TA: Record<string, string> = {
   "Your number is sent to BCP in a WhatsApp message you send yourself — nothing is stored on this website. BCP confirms the offer and your date on WhatsApp.": "உங்கள் எண் நீங்களே அனுப்பும் வாட்ஸ்அப் செய்தியில் BCP-க்கு அனுப்பப்படுகிறது — இந்த இணையதளத்தில் எதுவும் சேமிக்கப்படாது. சலுகையையும் உங்கள் தேதியையும் BCP வாட்ஸ்அப்பில் உறுதிப்படுத்தும்.",
   "Follow my work": "என் படைப்புகளைப் பின்தொடருங்கள்",
   "Close menu": "மெனுவை மூடு",
+  "Enter your booking reference or mobile number.": "உங்கள் முன்பதிவு குறிப்பு எண்ணையோ மொபைல் எண்ணையோ உள்ளிடுங்கள்.",
+  "Sign in with your booking reference or the mobile number you booked with — either one is enough — to see your order progress, status and payment.": "உங்கள் ஆர்டரின் முன்னேற்றம், நிலை மற்றும் கட்டணத்தைப் பார்க்க, முன்பதிவு குறிப்பு எண் அல்லது முன்பதிவு செய்த மொபைல் எண் — ஏதேனும் ஒன்றைக் கொண்டு உள்நுழையுங்கள்.",
+  "or": "அல்லது",
 };

@@ -76,7 +76,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         style={
           {
             "--font-display": "'Playfair Display', Georgia, 'Times New Roman', 'Noto Sans Tamil', serif",
-            "--font-script": "'Caveat', cursive",
+            "--font-script": "'Caveat', 'Noto Sans Tamil', cursive",
             "--font-sans": "'Inter', 'Noto Sans Tamil', system-ui, -apple-system, sans-serif",
           } as React.CSSProperties
         }

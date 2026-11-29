@@ -31,7 +31,7 @@ test.describe("English / Tamil switch", () => {
     await expect(page.getByTestId("acct-login")).toContainText("முன்பதிவு குறிப்பு எண்");
     await expect(page.getByTestId("acct-submit")).toHaveText("என் ஆர்டரைப் பார்க்க");
     await page.getByTestId("acct-submit").click();
-    await expect(page.getByText("உங்கள் முன்பதிவு குறிப்பு எண்ணை உள்ளிடுங்கள்.")).toBeVisible();
+    await expect(page.getByText("உங்கள் முன்பதிவு குறிப்பு எண்ணையோ மொபைல் எண்ணையோ உள்ளிடுங்கள்.")).toBeVisible();
   });
 
   test("desktop header has the switch", async ({ page }, info) => {
