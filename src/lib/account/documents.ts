@@ -137,7 +137,7 @@ export async function buildOrderPdf(o: Order, kind: DocKind, contact?: { phone?:
       startY: y + 6,
       head: [["Stage", "Share", "Amount", isInvoice ? "Status" : "When"]],
       body: ms.map((m) => [
-        m.key === "album" && extras > 0 ? `${m.label} (incl. additional items)` : m.label,
+        `${m.key === "album" && extras > 0 ? `${m.label} (incl. additional items)` : m.label}${m.delivers ? `\nDelivers: ${m.delivers}` : ""}`,
         `${m.pct}%`,
         rs(m.amount),
         isInvoice ? label[m.status] || "" : m.due,
@@ -189,6 +189,14 @@ export async function buildOrderPdf(o: Order, kind: DocKind, contact?: { phone?:
     y += blockH + 16;
   }
 
+  if (o.customerNote) {
+    const noteLines = doc.splitTextToSize(`Note: ${o.customerNote}`, W - M * 2 - 16);
+    if (y + noteLines.length * 12 + 20 > H - 60) { doc.addPage(); y = 48; }
+    doc.setFillColor(245, 245, 245).roundedRect(M, y - 10, W - M * 2, noteLines.length * 12 + 14, 3, 3, "F");
+    doc.setFont("helvetica", "normal").setFontSize(9.5).setTextColor(...INK).text(noteLines, M + 8, y + 4, { lineHeightFactor: 1.3 });
+    y += noteLines.length * 12 + 22;
+  }
+
   // ── Terms + thank-you ─────────────────────────────────────
   const terms = [
     "Payments are made in four stages (10% booking, 50% photos, 30% video and album layout, 10% album and frame delivery) and each delivery is released once its stage is paid.",
@@ -231,7 +239,7 @@ export function whatsappMessage(o: Order, kind: DocKind | "reminder"): string {
   const name = (o.customerName || "").split(" ")[0] || "there";
   const { lines } = orderLines(o);
   const itemsTxt = lines.map((l) => `• ${l.name}${l.qty > 1 ? ` × ${l.qty}` : ""} — ${rs(l.amount)}`).join("\n");
-  const head = `Hi ${name}, this is Balloon Connect Photography.`;
+  const head = `Hi ${name}, this is Balloon Connect Photography.${o.customerNote ? `\n\n${o.customerNote}` : ""}`;
   if (kind === "quotation") {
     return `${head}\n\nYour quotation ${docNumber("quotation", o.reference)}:\n${itemsTxt}\n\nTotal: ${rs(o.total)}\nBooking advance (10%): ${rs(o.milestones?.[0]?.amount ?? 0)}\n\nView your package, payment schedule and download the quotation PDF here:\n${link}\n\nThank you!`;
   }

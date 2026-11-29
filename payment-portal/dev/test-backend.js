@@ -470,4 +470,44 @@ t('works on an older sheet without the new columns (they are added on save)', ()
   assert.equal(o.packageTotal, 12000); assert.deepEqual(o.items, []);
 });
 
+console.log('Customer message, delivery plan and details-only edits');
+const details = (g, over = {}) => g.call(Object.assign({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0148', packageName: 'Baby Gold', packageDetails: '2 hr shoot\n30 photos', packageTotal: 10000, items: [], customerNote: '', deliveryPlan: {} }, over));
+t('details can be edited without touching the rest of the order, and need an admin', () => {
+  const g = fresh();
+  assert.equal(g.call({ action: 'admin.saveDetails', idToken: 'OTHER', ref: 'BCP-2026-0148', packageTotal: 1 }).error, 'forbidden');
+  const r = details(g, { items: [{ name: 'Frame', qty: 2, price: 750 }], customerNote: 'Your video will be ready by 12 Dec.' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const o = login(g).data.order;
+  assert.equal(o.total, 11500); assert.equal(o.paid, 5000); assert.equal(o.customerName, 'Priya <b>Raman</b>');
+  assert.equal(o.packageName, 'Baby Gold'); assert.equal(o.customerNote, 'Your video will be ready by 12 Dec.');
+  assert.equal(r.data.order.eventDateRaw, '2026-10-12');
+});
+t('the delivery plan shows on each milestone, with defaults when blank', () => {
+  const g = fresh();
+  details(g, { deliveryPlan: { photos: '30 edited photos in a private gallery', video: '' } });
+  const ms = login(g).data.order.milestones;
+  assert.equal(ms[1].delivers, '30 edited photos in a private gallery');
+  assert.equal(ms[2].delivers, 'Your video and album layout');
+  assert.equal(ms[0].delivers, 'Your date is reserved');
+});
+t('the new total cannot drop below what is already paid; the percentages never change', () => {
+  const g = fresh();
+  assert.equal(details(g, { packageTotal: 4000 }).error, 'invalid_amount');
+  assert.deepEqual(login(g).data.order.milestones.map((m) => m.pct), [10, 50, 30, 10]);
+});
+t('saving details on a fully paid order with new extras reopens a balance', () => {
+  const g = fresh();
+  g.call({ action: 'admin.saveOrder', idToken: 'GOOD', existing: true, reference: 'BCP-2026-0148', customerName: 'Priya', phone: '9876543210', eventType: 'Baby Shoot', eventDate: '2026-10-12', packageTotal: 12000, paid: 12000, driveUrl: DRIVE });
+  assert.equal(login(g).data.order.status, 'APPROVED');
+  details(g, { packageTotal: 12000, items: [{ name: 'Extra sheet', qty: 2, price: 500 }] });
+  const o = login(g).data.order;
+  assert.equal(o.status, 'PARTIALLY_PAID'); assert.equal(o.balance, 1000);
+});
+t('the customer note is capped and unknown order is rejected', () => {
+  const g = fresh();
+  details(g, { customerNote: 'x'.repeat(2000) });
+  assert.equal(login(g).data.order.customerNote.length, 600);
+  assert.equal(details(g, { ref: 'BCP-2026-9999' }).error, 'not_found');
+});
+
 console.log(`\n${passed} backend checks passed`);

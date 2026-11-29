@@ -242,3 +242,15 @@ test("orders without package details still show documents and no empty package s
   await expect(page.getByTestId("acct-items")).toHaveCount(0);
   await expect(page.getByTestId("acct-docs")).toBeVisible();
 });
+
+test("customer sees the studio message and what each payment delivers", async ({ page }) => {
+  const ms = [
+    { key: "booking", label: "Booking advance", pct: 10, due: "Due on booking", amount: 1200, paid: 1200, status: "paid", delivers: "Your date is reserved" },
+    { key: "photos", label: "Photo delivery", pct: 50, due: "Due by the invoice due date", amount: 6000, paid: 3800, status: "due", delivers: "30 edited photos in a private gallery" },
+  ] as Order["milestones"];
+  await mockApi(page, order({ customerNote: "Your video will be ready by 12 Dec.", milestones: ms }));
+  await login(page);
+  await expect(page.getByTestId("acct-note")).toContainText("12 Dec");
+  await expect(page.getByTestId("acct-delivers").nth(1)).toContainText("30 edited photos in a private gallery");
+  await page.goto("/account/");
+});

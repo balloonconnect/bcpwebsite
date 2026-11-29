@@ -27,7 +27,7 @@ var HEADERS = [
   'CustomerEmailStatus', 'WhatsAppStatus', 'PaymentAmount', 'PaymentLog'
 ];
 // Optional columns: added by setupPortal(); the API works without them (older sheets keep working).
-var OPTIONAL_HEADERS = ['Stage', 'AlbumApprovedAt', 'AlbumComment', 'CopyNotice', 'PackageName', 'PackageDetails', 'Items'];
+var OPTIONAL_HEADERS = ['Stage', 'AlbumApprovedAt', 'AlbumComment', 'CopyNotice', 'PackageName', 'PackageDetails', 'Items', 'CustomerNote', 'DeliveryPlan'];
 // Project stages, in order. A blank Stage means "Booked".
 var STAGES = ['Booked', 'Shoot done', 'Copy files', 'Culling', 'Editing', 'Instagram prep', 'Album design', 'Customer review', 'Delivered'];
 // Default payment split on every order. Photos unlock once the first two are paid.
@@ -37,6 +37,7 @@ var MILESTONES = [
   { key: 'video', label: 'Video & album layout', pct: 30, due: 'Due by the invoice due date' },
   { key: 'album', label: 'Album & frame delivery', pct: 10, due: 'Due before print handover' }
 ];
+var DEFAULT_DELIVERS = { booking: 'Your date is reserved', photos: 'Your edited photos', video: 'Your video and album layout', album: 'Your album and frame' };
 var PHOTO_MILESTONE = 1; // index of the milestone that unlocks the photo gallery
 var ST = {
   NOT_SUBMITTED: 'NOT_SUBMITTED',
@@ -83,6 +84,7 @@ var ROUTES = {
   'admin.decide': actionAdminDecide_,
   'admin.orders': actionAdminOrders_,
   'admin.saveOrder': actionAdminSaveOrder_,
+  'admin.saveDetails': actionAdminSaveDetails_,
   'admin.setStage': actionAdminSetStage_,
   albumReview: actionAlbumReview_
 };
@@ -431,6 +433,18 @@ function parseItems_(raw) {
     return { name: name, qty: qty, price: price, amount: round2_(qty * price) };
   });
 }
+// What each payment stage delivers, set per order by the studio (blank = the default wording is used).
+var DELIVERY_KEYS = ['booking', 'photos', 'video', 'album'];
+function parseDeliveryPlan_(raw) {
+  var obj = raw;
+  if (typeof raw === 'string') { try { obj = JSON.parse(raw || '{}'); } catch (e) { obj = {}; } }
+  if (!obj || typeof obj !== 'object') obj = {};
+  var out = {};
+  DELIVERY_KEYS.forEach(function (k) { out[k] = String(obj[k] == null ? '' : obj[k]).trim().slice(0, 160); });
+  return out;
+}
+function cleanNote_(v) { return String(v == null ? '' : v).trim().slice(0, 600); }
+
 function itemsOf_(o) {
   try { return parseItems_(String(o.Items || '[]')); } catch (e) { return []; }
 }
@@ -463,6 +477,8 @@ function actionAdminSaveOrder_(body) {
   var eventDate = parseIsoDate_(body.eventDate);
   var items = parseItems_(body.items);
   var extras = itemsTotal_(items);
+  var customerNote = cleanNote_(body.customerNote);
+  var deliveryPlan = parseDeliveryPlan_(body.deliveryPlan);
   var packageName = String(body.packageName || '').trim().slice(0, 120);
   var packageDetails = String(body.packageDetails || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean).slice(0, 60).map(function (l) { return l.slice(0, 160); }).join('\n');
   // The form sends the package price; the order total is that plus any extra items. (Older callers may still send "total".)
@@ -492,7 +508,8 @@ function actionAdminSaveOrder_(body) {
       var status = normStatus_(found.order.Status);
       var patch = {
         CustomerName: name, Email: email, EventType: eventType, EventDate: eventDate,
-        Total: total, Paid: paid, Stage: stage, PackageName: packageName, PackageDetails: packageDetails, Items: JSON.stringify(items)
+        Total: total, Paid: paid, Stage: stage, PackageName: packageName, PackageDetails: packageDetails, Items: JSON.stringify(items),
+        CustomerNote: customerNote, DeliveryPlan: JSON.stringify(deliveryPlan)
       };
       if (stage === 'Delivered' && String(found.order.Stage || '').trim() !== 'Delivered') {
         var bl = deliveryBlockers_(found.order);
@@ -516,7 +533,8 @@ function actionAdminSaveOrder_(body) {
         var v = {
           Reference: ref, CustomerName: name, Phone: phone, Email: email, EventType: eventType, EventDate: eventDate,
           Total: total, Paid: paid, Status: (paid >= total - 1e-9 && driveUrl) ? ST.APPROVED : (paid > 0 ? ST.PARTIALLY_PAID : ST.NOT_SUBMITTED),
-          DriveUrl: driveUrl, Stage: stage, PackageName: packageName, PackageDetails: packageDetails, Items: JSON.stringify(items)
+          DriveUrl: driveUrl, Stage: stage, PackageName: packageName, PackageDetails: packageDetails, Items: JSON.stringify(items),
+          CustomerNote: customerNote, DeliveryPlan: JSON.stringify(deliveryPlan)
         }[h];
         return v === undefined ? '' : v;
       });
@@ -532,6 +550,46 @@ function actionAdminSaveOrder_(body) {
   var fresh = findOrder_(ref).order;
   var out = adminOrder_(fresh, {});
   out.stage = String(fresh.Stage || '').trim();
+  return { savedBy: admin, order: out };
+}
+
+// Edit only the package, extra items, customer message and delivery plan of an existing order.
+function actionAdminSaveDetails_(body) {
+  var admin = requireAdmin_(body);
+  var items = parseItems_(body.items);
+  var extras = itemsTotal_(items);
+  var pkg = parseMoney_(body.packageTotal, 'Package price');
+  if (pkg <= 0) throw new ApiError('invalid_amount', 'Package price must be greater than zero.');
+  var total = round2_(pkg + extras);
+  var packageName = String(body.packageName || '').trim().slice(0, 120);
+  var packageDetails = String(body.packageDetails || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean).slice(0, 60).map(function (l) { return l.slice(0, 160); }).join('\n');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  var ref = normRef_(body.ref || body.reference);
+  try {
+    ensureOptionalColumns_();
+    var found = findOrder_(ref);
+    if (!found) throw new ApiError('not_found', 'Order not found.');
+    var status = normStatus_(found.order.Status);
+    var oldTotal = num_(found.order.Total);
+    var paid = num_(found.order.Paid);
+    if (status === ST.APPROVED && paid < oldTotal) paid = oldTotal;
+    if (paid > total + 1e-9) throw new ApiError('invalid_amount', 'The new total (' + inr_(total) + ') is less than the ' + inr_(paid) + ' already paid.');
+    updateRow_(found, {
+      Total: total, Paid: paid, PackageName: packageName, PackageDetails: packageDetails, Items: JSON.stringify(items),
+      CustomerNote: cleanNote_(body.customerNote), DeliveryPlan: JSON.stringify(parseDeliveryPlan_(body.deliveryPlan))
+    });
+    if (status !== ST.PENDING && status !== ST.NEEDS_CORRECTION) {
+      var next = (paid >= total - 1e-9 && cleanDriveUrl_(found.order.DriveUrl)) ? ST.APPROVED : (paid > 0 ? ST.PARTIALLY_PAID : ST.NOT_SUBMITTED);
+      if (next !== status) updateRow_(found, { Status: next });
+    }
+  } finally {
+    lock.releaseLock();
+  }
+  var fresh = findOrder_(ref).order;
+  var out = adminOrder_(fresh, {});
+  out.stage = String(fresh.Stage || '').trim();
+  out.eventDateRaw = sheetDateIso_(fresh.EventDate);
   return { savedBy: admin, order: out };
 }
 
@@ -638,7 +696,8 @@ function publicOrder_(o) {
   var pendingAmt = status === ST.PENDING ? num_(o.PaymentAmount) : 0;
   var items = itemsOf_(o);
   var extras = itemsTotal_(items);
-  var ms = milestones_(total, paid, pendingAmt, extras);
+  var plan = parseDeliveryPlan_(o.DeliveryPlan);
+  var ms = milestones_(total, paid, pendingAmt, extras, plan);
   var photosUnlocked = !lockDelivery_() || paid >= ms[PHOTO_MILESTONE].upTo - 1e-9;
   return {
     reference: String(o.Reference || '').trim(),
@@ -647,6 +706,8 @@ function publicOrder_(o) {
     packageTotal: round2_(total - extras),
     extrasTotal: extras,
     items: items,
+    customerNote: String(o.CustomerNote || '').trim(),
+    deliveryPlan: plan,
     customerName: String(o.CustomerName || '').trim(),
     eventType: String(o.EventType || '').trim(),
     eventDate: fmtDate_(o.EventDate),
@@ -676,7 +737,7 @@ function lockDelivery_() {
 }
 
 // Milestones are paid in order against the running total. status: paid | proof_pending | due | upcoming.
-function milestones_(total, paid, pending, extras) {
+function milestones_(total, paid, pending, extras, plan) {
   // The 10/50/30/10 split applies to the package price; any extra items added later fall into the final milestone.
   var base = round2_(total - (extras || 0));
   var out = [];
@@ -687,7 +748,7 @@ function milestones_(total, paid, pending, extras) {
     used = round2_(used + amount);
     var start = cum;
     cum = round2_(cum + amount);
-    out.push({ key: m.key, label: m.label, pct: m.pct, due: m.due, amount: amount, upTo: cum, start: start, status: '' });
+    out.push({ key: m.key, label: m.label, pct: m.pct, due: m.due, delivers: (plan && plan[m.key]) || DEFAULT_DELIVERS[m.key], amount: amount, upTo: cum, start: start, status: '' });
   });
   var dueSet = false;
   out.forEach(function (m) {

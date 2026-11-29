@@ -23,6 +23,11 @@ async function setup(page: Page, orders: O[]) {
       const o = mk({ reference: b.reference || "BCP-2026-0201", customerName: b.customerName, phone: b.phone, eventType: b.eventType, packageName: b.packageName, packageDetails: String(b.packageDetails || "").split("\n").filter(Boolean), packageTotal: Number(b.packageTotal), items: (b.items || []).map((i: O) => ({ name: i.name, qty: Number(i.qty), price: Number(i.price), amount: Number(i.qty) * Number(i.price) })), total: Number(b.packageTotal) + (b.items || []).reduce((n: number, i: O) => n + Number(i.qty) * Number(i.price), 0), paid: Number(b.paid), balance: Number(b.packageTotal) + (b.items || []).reduce((n: number, i: O) => n + Number(i.qty) * Number(i.price), 0) - Number(b.paid), stage: b.stage });
       return reply({ ok: true, data: { order: o } });
     }
+    if (b.action === "admin.saveDetails") {
+      const extras = (b.items || []).reduce((n: number, i: O) => n + Number(i.qty) * Number(i.price), 0);
+      const total = Number(b.packageTotal) + extras;
+      return reply({ ok: true, data: { order: mk({ packageName: b.packageName, packageDetails: String(b.packageDetails || "").split("\n").filter(Boolean), packageTotal: Number(b.packageTotal), items: (b.items || []).map((i: O) => ({ name: i.name, qty: Number(i.qty), price: Number(i.price), amount: Number(i.qty) * Number(i.price) })), customerNote: b.customerNote, deliveryPlan: b.deliveryPlan, total, balance: total - 5000, milestones: [{ key: "photos", label: "Photo delivery", pct: 50, due: "", amount: 1, paid: 0, status: "due", delivers: (b.deliveryPlan || {}).photos }] }) } });
+    }
     if (b.action === "admin.decide") return reply({ ok: true, data: { order: mk({ status: "PARTIALLY_PAID", paid: 7000, balance: 5000 }) } });
     return reply({ ok: false, error: "unknown_action", message: "Unknown request." });
   });
@@ -139,4 +144,26 @@ test("admin adds extra items, sees the total, and gets quotation / invoice / Wha
   expect(dl.suggestedFilename()).toBe("BCP-Invoice-BCP-2026-0201.pdf");
   const [dl2] = await Promise.all([page.waitForEvent("download"), page.getByTestId("admin-pdf-quotation").click()]);
   expect(dl2.suggestedFilename()).toBe("BCP-Quotation-BCP-2026-0201.pdf");
+});
+
+test("admin edits package details, adds an additional item, a customer message and a delivery plan", async ({ page }) => {
+  const calls = await setup(page, [mk({ packageName: "Baby Gold", packageDetails: ["2 hr shoot"], packageTotal: 12000 })]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-row").click();
+  await page.getByTestId("admin-add-request").click();
+  await expect(page.getByTestId("admin-details-form")).toBeVisible();
+  await page.getByLabel("Item name").fill("Extra album sheet");
+  await page.getByLabel("Quantity").fill("2");
+  await page.getByLabel("Price each").fill("500");
+  await page.getByLabel("50% · Photo delivery").fill("30 edited photos");
+  await page.getByLabel("Message for the customer (shown on their portal)").fill("Your video will be ready by 12 Dec.");
+  await page.getByLabel("Package details — one inclusion per line").fill("2 hr shoot\n30 photos");
+  await expect(page.getByTestId("admin-total-calc")).toContainText("13,000");
+  await page.getByTestId("admin-details-save").click();
+  await expect(page.getByTestId("admin-item-list")).toContainText("Extra album sheet");
+  await expect(page.getByTestId("admin-note")).toContainText("12 Dec");
+  await expect(page.getByTestId("admin-milestones")).toContainText("Delivers: 30 edited photos");
+  const c = calls.filter((x) => x.action === "admin.saveDetails").pop() as O;
+  expect(c.ref).toBe("BCP-2026-0148"); expect(c.packageTotal).toBe("12000");
+  expect((c.deliveryPlan as O).photos).toBe("30 edited photos");
 });

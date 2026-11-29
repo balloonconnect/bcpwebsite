@@ -5,7 +5,7 @@ import { Loader2, Plus } from "lucide-react";
 import { SplitText } from "../AnimationWrapper";
 import { inr } from "@/lib/account/api";
 import { buildOrderPdf, docFileName, downloadBlob, whatsappLink, whatsappMessage, type DocKind } from "@/lib/account/documents";
-import { GOOGLE_CLIENT_ID, STATUS_TEXT, decide, getProof, listOrders, saveOrder, setStage, type AdminOrder, type OrderForm } from "@/lib/admin/api";
+import { GOOGLE_CLIENT_ID, STATUS_TEXT, decide, getProof, listOrders, saveDetails, saveOrder, setStage, type AdminOrder, type DetailsForm, type OrderForm } from "@/lib/admin/api";
 
 const KEY = "bcp-admin-idtoken";
 const store = {
@@ -26,7 +26,7 @@ const FILTERS = [
   { id: "APPROVED", label: "Paid" },
 ] as const;
 
-const EMPTY: OrderForm = { existing: false, reference: "", customerName: "", phone: "", email: "", eventType: "", eventDate: "", packageName: "", packageDetails: "", packageTotal: "", items: [], paid: "0", stage: "", driveUrl: "" };
+const EMPTY: OrderForm = { existing: false, reference: "", customerName: "", phone: "", email: "", eventType: "", eventDate: "", packageName: "", packageDetails: "", packageTotal: "", items: [], customerNote: "", deliveryPlan: { booking: "", photos: "", video: "", album: "" }, paid: "0", stage: "", driveUrl: "" };
 
 export default function AdminPanel() {
   const [token, setToken] = useState<string | null>(null);
@@ -148,7 +148,7 @@ export default function AdminPanel() {
                     onSaved={(o) => { replaceOrder(o); setForm(null); setSel(o.reference); setNextRef((n) => (n && o.reference === n ? n.replace(/(\d+)$/, (d) => String(Number(d) + 1).padStart(d.length, "0")) : n)); }} />
                 ) : current ? (
                   <Detail key={current.reference} token={token} order={current} stages={stages} onChange={replaceOrder}
-                    onEdit={() => setForm({ existing: true, reference: current.reference, customerName: current.customerName, phone: current.phone, email: current.email, eventType: current.eventType, eventDate: current.eventDateRaw, packageName: current.packageName || "", packageDetails: (current.packageDetails || []).join("\n"), packageTotal: String(current.packageTotal ?? current.total), items: (current.items || []).map((i) => ({ name: i.name, qty: String(i.qty), price: String(i.price) })), paid: String(current.paid), stage: current.stage, driveUrl: current.driveUrl })} />
+                    onEdit={() => setForm({ existing: true, reference: current.reference, customerName: current.customerName, phone: current.phone, email: current.email, eventType: current.eventType, eventDate: current.eventDateRaw, packageName: current.packageName || "", packageDetails: (current.packageDetails || []).join("\n"), packageTotal: String(current.packageTotal ?? current.total), items: (current.items || []).map((i) => ({ name: i.name, qty: String(i.qty), price: String(i.price) })), customerNote: current.customerNote || "", deliveryPlan: planOf(current), paid: String(current.paid), stage: current.stage, driveUrl: current.driveUrl })} />
                 ) : (
                   <p className="text-mute">Select an order to review payments, update progress or edit details.</p>
                 )}
@@ -218,7 +218,7 @@ function Detail({ token, order, stages, onChange, onEdit }: { token: string; ord
         ))}
       </dl>
 
-      <PackageAndDocs order={order} />
+      <PackageAndDocs token={token} order={order} onChange={onChange} />
 
       <div className="mt-8">
         <label htmlFor="stage" className="label">Progress stage (shown to the customer)</label>
@@ -238,7 +238,7 @@ function Detail({ token, order, stages, onChange, onEdit }: { token: string; ord
         <ul className="mt-8 divide-y divide-line border-y border-line text-[14px]" aria-label="Payment plan" data-testid="admin-milestones">
           {order.milestones.map((m) => (
             <li key={m.key} className="flex justify-between gap-4 py-2.5">
-              <span>{m.pct}% · {m.label}</span>
+              <span>{m.pct}% · {m.label}{m.delivers ? <span className="block text-[12px] text-mute">Delivers: {m.delivers}</span> : null}</span>
               <span className="text-mute">{inr(m.amount)} · {m.status === "paid" ? "Paid" : m.status === "proof_pending" ? "Proof pending" : m.status === "due" ? "Due now" : "Upcoming"}</span>
             </li>
           ))}
@@ -324,9 +324,6 @@ function OrderEditor({ token, stages, nextRef, initial, onSaved, onCancel }: { t
     setErr("");
     try { const r = await saveOrder(token, f); onSaved(r.order); } catch (x) { setErr((x as Error).message); setBusy(false); }
   };
-  const setItem = (i: number, patch: Partial<OrderForm["items"][number]>) => setF((p) => ({ ...p, items: p.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) }));
-  const num = (v: string) => { const n = Number(String(v).replace(/[,\s₹]/g, "")); return Number.isFinite(n) ? n : 0; };
-  const grandTotal = num(f.packageTotal) + f.items.reduce((n, it) => n + num(it.qty) * num(it.price), 0);
   const field = (k: keyof OrderForm, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <div>
       <label htmlFor={`of-${k}`} className="label">{label}</label>
@@ -343,30 +340,7 @@ function OrderEditor({ token, stages, nextRef, initial, onSaved, onCancel }: { t
       {field("email", "Email (optional)", { type: "email" })}
       {field("eventType", "Event type", { placeholder: "Wedding, Baby shoot…" })}
       {field("eventDate", "Event date", { type: "date" })}
-      {field("packageName", "Package name (shown to the customer)", { placeholder: "Baby Shoot Gold" })}
-      <div>
-        <label htmlFor="of-packageDetails" className="label">Package details — one inclusion per line</label>
-        <textarea id="of-packageDetails" className="field-box mt-2 min-h-[110px]" value={f.packageDetails} onChange={(e) => setF((p) => ({ ...p, packageDetails: e.target.value }))} placeholder={"2 hour shoot\n30 edited photos\nPrivate online gallery"} />
-      </div>
-      {field("packageTotal", "Package price (₹)", { inputMode: "decimal" })}
-
-      <fieldset className="grid gap-3" data-testid="admin-items">
-        <legend className="label">Additional items (extra album sheets, frames…) — added to the final 10%</legend>
-        {f.items.map((it, i) => (
-          <div key={i} className="grid grid-cols-[1fr_64px_96px_auto] items-end gap-2" data-testid="admin-item-row">
-            <div><label htmlFor={`it-name-${i}`} className="sr-only">Item name</label><input id={`it-name-${i}`} className="field-box" placeholder="Item name" value={it.name} onChange={(e) => setItem(i, { name: e.target.value })} /></div>
-            <div><label htmlFor={`it-qty-${i}`} className="sr-only">Quantity</label><input id={`it-qty-${i}`} className="field-box" inputMode="numeric" placeholder="Qty" value={it.qty} onChange={(e) => setItem(i, { qty: e.target.value })} /></div>
-            <div><label htmlFor={`it-price-${i}`} className="sr-only">Price each</label><input id={`it-price-${i}`} className="field-box" inputMode="decimal" placeholder="Price ₹" value={it.price} onChange={(e) => setItem(i, { price: e.target.value })} /></div>
-            <button type="button" className="link-line pb-3 text-[13px]" onClick={() => setF((p) => ({ ...p, items: p.items.filter((_, j) => j !== i) }))} aria-label={`Remove item ${i + 1}`}>Remove</button>
-          </div>
-        ))}
-        <button type="button" className="btn-ghost w-fit !min-h-[40px] !px-4" onClick={() => setF((p) => ({ ...p, items: [...p.items, { name: "", qty: "1", price: "" }] }))} data-testid="admin-add-item"><Plus className="mr-1 inline h-4 w-4" />Add item</button>
-      </fieldset>
-
-      <div className="flex justify-between border-y border-line py-3 text-[15px]" data-testid="admin-total-calc">
-        <span className="text-mute">Order total (package + additional items)</span>
-        <span>{inr(grandTotal)}</span>
-      </div>
+      <PackageFields f={f} setF={setF} />
       {field("paid", "Paid so far (₹)", { inputMode: "decimal" })}
       <div>
         <label htmlFor="of-stage" className="label">Progress stage</label>
@@ -388,7 +362,8 @@ function OrderEditor({ token, stages, nextRef, initial, onSaved, onCancel }: { t
 
 /* ─────────────── package, additional items, documents, WhatsApp ─────────────── */
 
-function PackageAndDocs({ order }: { order: AdminOrder }) {
+function PackageAndDocs({ token, order, onChange }: { token: string; order: AdminOrder; onChange: (o: AdminOrder) => void }) {
+  const [editing, setEditing] = useState<"" | "details" | "item">("");
   const [busy, setBusy] = useState<DocKind | "">("");
   const [err, setErr] = useState("");
   const download = async (kind: DocKind) => {
@@ -399,11 +374,18 @@ function PackageAndDocs({ order }: { order: AdminOrder }) {
   const wa = (kind: DocKind | "reminder") => whatsappLink(order.phone, whatsappMessage(order, kind));
   return (
     <div className="mt-8" data-testid="admin-package">
-      <p className="label">Package</p>
+      <div className="flex items-center justify-between gap-4">
+        <p className="label">Package</p>
+        <span className="flex gap-4">
+          <button type="button" className="link-line text-[13px]" onClick={() => setEditing("details")} data-testid="admin-edit-details">Edit package &amp; message</button>
+          <button type="button" className="link-line text-[13px]" onClick={() => setEditing("item")} data-testid="admin-add-request">+ Additional item</button>
+        </span>
+      </div>
       <p className="mt-2 text-[15px]">{order.packageName || <span className="text-mute">No package name set — use Edit.</span>} <span className="text-mute">· {inr(order.packageTotal ?? order.total)}</span></p>
       {order.packageDetails && order.packageDetails.length > 0 && (
         <ul className="mt-2 list-disc space-y-1 pl-5 text-[14px] text-mute">{order.packageDetails.map((d) => <li key={d}>{d}</li>)}</ul>
       )}
+      {order.customerNote && <p className="mt-3 rounded-[4px] bg-bone p-3 text-[14px]" data-testid="admin-note">Message to customer: {order.customerNote}</p>}
       {order.items && order.items.length > 0 && (
         <ul className="mt-4 divide-y divide-line border-y border-line text-[14px]" aria-label="Additional items" data-testid="admin-item-list">
           {order.items.map((it, i) => <li key={i} className="flex justify-between gap-4 py-2"><span>{it.name} <span className="text-mute">× {it.qty} @ {inr(it.price)}</span></span><span>{inr(it.amount)}</span></li>)}
@@ -420,6 +402,99 @@ function PackageAndDocs({ order }: { order: AdminOrder }) {
         {order.balance > 0 && <a className="btn-ghost !min-h-[40px] !px-4" href={wa("reminder")} target="_blank" rel="noreferrer" data-testid="admin-wa-reminder">Payment reminder</a>}
       </div>
       {err && <p role="alert" className="mt-3 text-[13px] text-flame-strong">{err}</p>}
+      {editing && <DetailsEditor key={editing} token={token} order={order} openWithItem={editing === "item"} onSaved={(o) => { onChange({ ...order, ...o }); setEditing(""); }} onCancel={() => setEditing("")} />}
     </div>
+  );
+}
+
+const PLAN_KEYS = [
+  { key: "booking", label: "10% · Booking advance", ph: "Your date is reserved" },
+  { key: "photos", label: "50% · Photo delivery", ph: "30 edited photos in a private gallery" },
+  { key: "video", label: "30% · Video & album layout", ph: "Highlight video and album layout for approval" },
+  { key: "album", label: "10% · Album & frame delivery", ph: "Printed album and frame" },
+] as const;
+const planOf = (o: AdminOrder): DetailsForm["deliveryPlan"] => ({ booking: o.deliveryPlan?.booking || "", photos: o.deliveryPlan?.photos || "", video: o.deliveryPlan?.video || "", album: o.deliveryPlan?.album || "" });
+
+/** Package, additional items, message to the customer and delivery plan — used when creating an order and when editing details. */
+function PackageFields({ f, setF }: { f: DetailsForm; setF: React.Dispatch<React.SetStateAction<any>> }) { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const setItem = (i: number, patch: Partial<DetailsForm["items"][number]>) => setF((p: DetailsForm) => ({ ...p, items: p.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) }));
+  const num = (v: string) => { const n = Number(String(v).replace(/[,\s₹]/g, "")); return Number.isFinite(n) ? n : 0; };
+  const grandTotal = num(f.packageTotal) + f.items.reduce((n, it) => n + num(it.qty) * num(it.price), 0);
+  return (
+    <>
+      <div>
+        <label htmlFor="of-packageName" className="label">Package name (shown to the customer)</label>
+        <input id="of-packageName" className="field-box mt-2" value={f.packageName} onChange={(e) => setF((p: DetailsForm) => ({ ...p, packageName: e.target.value }))} placeholder="Baby Shoot Gold" />
+      </div>
+      <div>
+        <label htmlFor="of-packageDetails" className="label">Package details — one inclusion per line</label>
+        <textarea id="of-packageDetails" className="field-box mt-2 min-h-[110px]" value={f.packageDetails} onChange={(e) => setF((p: DetailsForm) => ({ ...p, packageDetails: e.target.value }))} placeholder={"2 hour shoot\n30 edited photos\nPrivate online gallery"} />
+      </div>
+      <div>
+        <label htmlFor="of-packageTotal" className="label">Package price (₹)</label>
+        <input id="of-packageTotal" className="field-box mt-2" inputMode="decimal" value={f.packageTotal} onChange={(e) => setF((p: DetailsForm) => ({ ...p, packageTotal: e.target.value }))} />
+      </div>
+
+      <fieldset className="grid gap-3" data-testid="admin-items">
+        <legend className="label">Additional items (extra album sheets, frames…) — added to the final 10%</legend>
+        {f.items.map((it, i) => (
+          <div key={i} className="grid grid-cols-[1fr_64px_96px_auto] items-end gap-2" data-testid="admin-item-row">
+            <div><label htmlFor={`it-name-${i}`} className="sr-only">Item name</label><input id={`it-name-${i}`} className="field-box" placeholder="Item name" value={it.name} onChange={(e) => setItem(i, { name: e.target.value })} /></div>
+            <div><label htmlFor={`it-qty-${i}`} className="sr-only">Quantity</label><input id={`it-qty-${i}`} className="field-box" inputMode="numeric" placeholder="Qty" value={it.qty} onChange={(e) => setItem(i, { qty: e.target.value })} /></div>
+            <div><label htmlFor={`it-price-${i}`} className="sr-only">Price each</label><input id={`it-price-${i}`} className="field-box" inputMode="decimal" placeholder="Price ₹" value={it.price} onChange={(e) => setItem(i, { price: e.target.value })} /></div>
+            <button type="button" className="link-line pb-3 text-[13px]" onClick={() => setF((p: DetailsForm) => ({ ...p, items: p.items.filter((_, j) => j !== i) }))} aria-label={`Remove item ${i + 1}`}>Remove</button>
+          </div>
+        ))}
+        <button type="button" className="btn-ghost w-fit !min-h-[40px] !px-4" onClick={() => setF((p: DetailsForm) => ({ ...p, items: [...p.items, { name: "", qty: "1", price: "" }] }))} data-testid="admin-add-item"><Plus className="mr-1 inline h-4 w-4" />Add item</button>
+      </fieldset>
+
+      <div className="flex justify-between border-y border-line py-3 text-[15px]" data-testid="admin-total-calc">
+        <span className="text-mute">Order total (package + additional items)</span>
+        <span>{inr(grandTotal)}</span>
+      </div>
+
+      <fieldset className="grid gap-3" data-testid="admin-plan">
+        <legend className="label">Delivery plan — what the customer receives when each payment stage is paid</legend>
+        {PLAN_KEYS.map(({ key, label, ph }) => (
+          <div key={key}>
+            <label htmlFor={`plan-${key}`} className="text-[13px] text-mute">{label}</label>
+            <input id={`plan-${key}`} className="field-box mt-1" maxLength={160} placeholder={ph} value={f.deliveryPlan[key]} onChange={(e) => setF((p: DetailsForm) => ({ ...p, deliveryPlan: { ...p.deliveryPlan, [key]: e.target.value } }))} />
+          </div>
+        ))}
+      </fieldset>
+
+      <div>
+        <label htmlFor="of-customerNote" className="label">Message for the customer (shown on their portal)</label>
+        <textarea id="of-customerNote" className="field-box mt-2 min-h-[84px]" maxLength={600} value={f.customerNote} onChange={(e) => setF((p: DetailsForm) => ({ ...p, customerNote: e.target.value }))} placeholder="Your video will be ready by 12 Dec." />
+      </div>
+    </>
+  );
+}
+
+/** Edit the package, extra items, message and delivery plan of an existing order without touching anything else. */
+function DetailsEditor({ token, order, openWithItem, onSaved, onCancel }: { token: string; order: AdminOrder; openWithItem: boolean; onSaved: (o: AdminOrder) => void; onCancel: () => void }) {
+  const base: DetailsForm = {
+    packageName: order.packageName || "", packageDetails: (order.packageDetails || []).join("\n"), packageTotal: String(order.packageTotal ?? order.total),
+    items: (order.items || []).map((i) => ({ name: i.name, qty: String(i.qty), price: String(i.price) })), customerNote: order.customerNote || "", deliveryPlan: planOf(order),
+  };
+  const [f, setF] = useState<DetailsForm>(openWithItem ? { ...base, items: [...base.items, { name: "", qty: "1", price: "" }] } : base);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setErr("");
+    try { const r = await saveDetails(token, order.reference, f); onSaved(r.order); } catch (x) { setErr((x as Error).message); setBusy(false); }
+  };
+  return (
+    <form onSubmit={submit} className="mt-6 grid gap-5 rounded-[4px] border border-line p-5" data-testid="admin-details-form">
+      <h3 className="font-display text-[1.35rem]">Edit package &amp; extras</h3>
+      <PackageFields f={f} setF={setF} />
+      {err && <p role="alert" className="text-[14px] text-flame-strong" data-testid="admin-details-error">{err}</p>}
+      <div className="flex gap-3">
+        <button type="submit" className="btn-primary" disabled={busy} data-testid="admin-details-save">{busy ? "Saving…" : "Save details"}</button>
+        <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
   );
 }

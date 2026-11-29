@@ -23,6 +23,9 @@ export type Order = {
   /** Extra items the studio added after booking (e.g. extra album sheets). */
   items?: OrderItem[];
   extrasTotal?: number;
+  /** A message from the studio to the customer, and what each payment stage delivers. */
+  customerNote?: string;
+  deliveryPlan?: Record<"booking" | "photos" | "video" | "album", string>;
   customerName: string;
   eventType: string;
   eventDate: string; // "dd MMM yyyy" or free text from the sheet
@@ -49,6 +52,8 @@ export type Order = {
 
 export type Milestone = {
   key: string; label: string; pct: number; due: string; amount: number; paid: number;
+  /** What the customer receives once this stage is paid (set by the studio; a default is used when blank). */
+  delivers?: string;
   status: "paid" | "proof_pending" | "due" | "upcoming";
 };
 

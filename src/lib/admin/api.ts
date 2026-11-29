@@ -40,8 +40,13 @@ export type OrderForm = {
   packageDetails: string; // one inclusion per line
   packageTotal: string;
   items: { name: string; qty: string; price: string }[];
+  customerNote: string;
+  deliveryPlan: Record<"booking" | "photos" | "video" | "album", string>;
   paid: string;
   stage: string;
   driveUrl: string;
 };
 export const saveOrder = (idToken: string, f: OrderForm) => call<{ order: AdminOrder }>("admin.saveOrder", { idToken, ...f });
+
+export type DetailsForm = Pick<OrderForm, "packageName" | "packageDetails" | "packageTotal" | "items" | "customerNote" | "deliveryPlan">;
+export const saveDetails = (idToken: string, ref: string, f: DetailsForm) => call<{ order: AdminOrder }>("admin.saveDetails", { idToken, ref, ...f });

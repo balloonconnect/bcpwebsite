@@ -258,6 +258,13 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
         </div>
 
         <div className="space-y-10">
+          {order.customerNote && (
+            <section aria-labelledby="acct-note" className="rounded-[4px] bg-bone p-5" data-testid="acct-note">
+              <h2 id="acct-note" className="eyebrow">{tr("Message from the studio")}</h2>
+              <p className="mt-2 whitespace-pre-line text-[15px]">{order.customerNote}</p>
+            </section>
+          )}
+
           {(order.packageName || (order.packageDetails && order.packageDetails.length > 0)) && (
             <section aria-labelledby="acct-package" data-testid="acct-package">
               <h2 id="acct-package" className="eyebrow">{tr("Your package")}</h2>
@@ -305,6 +312,7 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
                     <li key={m.key} data-status={m.status} className="flex items-start justify-between gap-4 py-3">
                       <span>
                         <span className="block text-ink">{m.pct}% · {tr(m.label)}</span>
+                        {m.delivers && <span className="block text-mute" data-testid="acct-delivers">{tr("You receive:")} {tr(m.delivers)}</span>}
                         <span className="block text-mute">{tr(m.due)}{m.key === "album" && order.extrasTotal ? ` · ${tr("includes additional items")}` : ""}</span>
                       </span>
                       <span className="shrink-0 text-right">
