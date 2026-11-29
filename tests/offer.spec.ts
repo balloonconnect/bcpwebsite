@@ -69,8 +69,7 @@ test("offer: a 10% off button reopens it after closing", async ({ page }) => {
   await expect(page.getByTestId("offer-popup")).toBeVisible();
 });
 
-test("on mobile home the 10% pill sits above the announcement text, not over it", async ({ page }) => {
-  test.skip((page.viewportSize()?.width ?? 1440) >= 1024, "mobile layout only");
+test("on home the 10% pill sits above the announcement text, not over it", async ({ page }) => {
   await page.goto("/");
   await page.waitForTimeout(1200);
   const pill = await page.getByTestId("offer-pill").boundingBox();

@@ -31,7 +31,7 @@ export function NavLink({ href, label }: { href: string; label: string }) {
 
 export default function Navigation() {
   return (
-    <nav aria-label="Primary" className="hidden items-center gap-10 lg:flex">
+    <nav aria-label="Primary" className="hidden items-center gap-10 xl:flex">
       {NAV.map((n) => (
         <NavLink key={n.href} {...n} />
       ))}

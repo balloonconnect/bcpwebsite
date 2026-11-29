@@ -33,7 +33,7 @@ export default function MobileMenu({ open, onClose }: { open: boolean; onClose: 
           role="dialog"
           aria-modal="true"
           aria-label="Menu"
-          className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-accent px-[var(--gutter)] pb-8 pt-[var(--header-h)] text-paper lg:hidden"
+          className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-accent px-[var(--gutter)] pb-8 pt-[var(--header-h)] text-paper xl:hidden"
           initial={{ clipPath: "circle(0% at 100% 0%)" }}
           animate={{ clipPath: "circle(150% at 100% 0%)" }}
           exit={{ clipPath: "circle(0% at 100% 0%)" }}

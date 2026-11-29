@@ -35,7 +35,7 @@ export default function Header() {
           solid && !onHome && !menu ? "bg-paper/95" : ""
         }`}
       >
-        <div className="grid h-[var(--header-h)] grid-cols-[1fr_auto] items-center gap-x-8 px-[var(--gutter)] lg:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)]">
+        <div className="grid h-[var(--header-h)] grid-cols-[1fr_auto] items-center gap-x-8 px-[var(--gutter)] xl:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)]">
           <Link href="/" className="flex items-center gap-2.5 whitespace-nowrap font-display text-[clamp(1rem,0.9rem+0.45vw,1.35rem)] leading-none tracking-[-0.02em]" aria-label={`${site.artist} — home`}>
             <Image src="/brand/bcp-logo-96.png" alt="" width={44} height={44} priority className="h-9 w-9 shrink-0 sm:h-11 sm:w-11" />
             <span className="hidden min-[400px]:inline">{site.artist}</span>
@@ -44,13 +44,13 @@ export default function Header() {
 
           <Navigation />
 
-          <div className="flex items-center justify-end gap-4 text-[12px] sm:gap-5 sm:text-[13px] lg:gap-7">
-            <Link href="/contact/" className="btn-primary hidden !min-h-[40px] !px-5 lg:inline-flex">
+          <div className="flex items-center justify-end gap-4 text-[12px] sm:gap-5 sm:text-[13px] xl:gap-7">
+            <Link href="/contact/" className="btn-primary hidden !min-h-[40px] !px-5 xl:inline-flex">
               <span className="diamond diamond-pulse" />
               Contact me
             </Link>
             <button
-              className="relative -mr-1 h-8 w-8 lg:hidden"
+              className="relative -mr-1 h-8 w-8 xl:hidden"
               onClick={() => setMenu((m) => !m)}
               aria-expanded={menu}
               aria-controls="mobile-menu"

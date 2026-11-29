@@ -32,7 +32,7 @@ export default function OfferPopup() {
     const place = () => {
       const f = document.getElementById("home-footer");
       const textTop = f?.querySelector("p")?.getBoundingClientRect().top;
-      setPillBottom(f && textTop !== undefined && window.innerWidth < 1024 ? Math.max(16, window.innerHeight - textTop + 12) : null);
+      setPillBottom(f && textTop !== undefined ? Math.max(16, window.innerHeight - textTop + 12) : null);
     };
     place();
     window.addEventListener("resize", place);

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-const compact = (p: Page) => (p.viewportSize()?.width ?? 1440) < 1024;
+const compact = (p: Page) => (p.viewportSize()?.width ?? 1440) < 1280;
 const inDays = (n: number) => {
   const d = new Date(Date.now() + n * 864e5);
   return `${d.getDate()} ${d.toLocaleString("en-US", { month: "long" })}`;
@@ -83,7 +83,7 @@ test("package requests are planned inside the chat with what the user said", asy
 });
 
 test("mobile menu: smaller text, one display (style) font", async ({ page }) => {
-  test.skip(!compact(page), "burger only below 1024px");
+  test.skip(!compact(page), "burger only below 1280px");
   await page.goto("/");
   await page.getByTestId("menu-toggle").click();
   const menu = page.locator("#mobile-menu");

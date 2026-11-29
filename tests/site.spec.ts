@@ -6,7 +6,7 @@ const pages = [
   "/collections/films/", "/collections/glamour-model/",
   "/about/", "/contact/", "/privacy/", "/terms/", "/account/",
 ];
-const compact = (p: Page) => (p.viewportSize()?.width ?? 1440) < 1024; // burger below 1024px
+const compact = (p: Page) => (p.viewportSize()?.width ?? 1440) < 1280; // burger below 1280px
 
 test.describe("every page renders without errors or horizontal overflow", () => {
   for (const path of pages) {
@@ -50,7 +50,7 @@ test("primary navigation", async ({ page }) => {
 });
 
 test("mobile menu opens, marks the active page and closes", async ({ page }) => {
-  test.skip(!compact(page), "burger only below 1024px");
+  test.skip(!compact(page), "burger only below 1280px");
   await page.goto("/about/");
   await page.getByTestId("menu-toggle").click();
   const menu = page.locator("#mobile-menu");
@@ -215,7 +215,7 @@ test("desktop hover: category cover zooms", async ({ page }) => {
 });
 
 test("burger keeps pulsing while the menu is closed", async ({ page }) => {
-  test.skip((page.viewportSize()?.width ?? 1440) >= 1024, "burger only below lg");
+  test.skip((page.viewportSize()?.width ?? 1440) >= 1280, "burger only below xl");
   await page.goto("/about/");
   await expect(page.getByTestId("menu-hint")).toBeVisible();
   await page.getByTestId("menu-toggle").click();
