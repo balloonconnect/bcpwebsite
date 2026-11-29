@@ -161,3 +161,28 @@ test("album review is hidden outside the Customer review stage", async ({ page }
   await expect(page.getByTestId("acct-order")).toBeVisible();
   await expect(page.getByTestId("acct-album")).toHaveCount(0);
 });
+
+const upiAmount = async (page: Page) => new URL((await page.getByTestId("acct-qr").getAttribute("data-upi"))!.replace("upi://", "https://x/")).searchParams.get("am");
+
+test("QR carries the exact amount: full balance, next milestone and a custom amount", async ({ page }) => {
+  await mockApi(page, order({ milestones: MS(["paid", "due", "upcoming", "upcoming"]).map((m, i) => (i === 1 ? { ...m, paid: 3800 } : m)), lockDelivery: true, photosUnlocked: false }));
+  await login(page);
+  // Photo delivery is due: 6000 - 3800 already paid = 2200 outstanding on that milestone
+  await expect(page.getByTestId("acct-pay-amount")).toHaveText("Pay ₹2,200");
+  await expect.poll(() => upiAmount(page)).toBe("2200.00");
+  await page.getByTestId("acct-mode-full").check();
+  await expect(page.getByTestId("acct-pay-amount")).toHaveText("Pay ₹7,000");
+  await expect.poll(() => upiAmount(page)).toBe("7000.00");
+  await page.getByTestId("acct-mode-custom").check();
+  await expect(page.getByTestId("acct-qr")).toHaveCount(0);
+  await page.getByLabel("Amount paid (₹)").fill("4000");
+  await expect(page.getByTestId("acct-pay-amount")).toHaveText("Pay ₹4,000");
+  await expect.poll(() => upiAmount(page)).toBe("4000.00");
+  await expect(page.getByTestId("acct-proof-amount")).toHaveText("₹4,000");
+  const link = await page.getByTestId("acct-qr").getAttribute("data-upi");
+  expect(link).toContain("pa=7094295334%40okbizaxis");
+  expect(link).toContain("tn=BCP-2026-0148");
+  await page.getByLabel("Amount paid (₹)").fill("9999999");
+  await expect(page.getByText("cannot be more than the balance")).toBeVisible();
+  await expect(page.getByTestId("acct-qr")).toHaveCount(0);
+});

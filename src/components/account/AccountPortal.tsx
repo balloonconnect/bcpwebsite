@@ -6,6 +6,7 @@ import { Check, Copy, ExternalLink, Loader2, Lock } from "lucide-react";
 import { EASE, SplitText } from "../AnimationWrapper";
 import { site, waLink } from "@/data/catalog";
 import { ApiError, PORTAL, albumReview, fetchStatus, inr, lookupOrder, submitProof, upiLink, type Order } from "@/lib/account/api";
+import UpiQr from "./UpiQr";
 import { prepareImage } from "@/lib/account/image";
 import { deriveProgress } from "@/lib/account/progress";
 
@@ -378,27 +379,66 @@ function PayCard({ order, token, onDone }: { order: Order; token: string; onDone
       setTimeout(() => setCopied(false), 2000);
     } catch { /* clipboard blocked */ }
   };
-  const paidMsg = `Hi ${site.artist}, I've paid ${inr(order.balance)} for booking ${order.reference}. Sharing the payment screenshot here.`;
+
+  // What the customer is paying now: the next milestone, the full balance, or a custom amount.
+  const due = order.milestones?.find((m) => m.status === "due");
+  const nextAmt = due ? Math.min(order.balance, Math.round((due.amount - due.paid) * 100) / 100) : 0;
+  const hasNext = !!due && nextAmt > 0 && nextAmt < order.balance;
+  const [mode, setMode] = useState<"next" | "full" | "custom">(hasNext ? "next" : "full");
+  const [custom, setCustom] = useState("");
+  const customN = Number(custom.replace(/[,\s₹]/g, ""));
+  const customOk = custom.trim() !== "" && isFinite(customN) && customN > 0 && customN <= order.balance + 1e-9 && Math.abs(Math.round(customN * 100) / 100 - customN) < 1e-9;
+  const customError = mode === "custom" && custom.trim() !== "" && !customOk
+    ? customN > order.balance ? `The amount cannot be more than the balance of ${inr(order.balance)}.` : "Enter a valid amount, e.g. 2000."
+    : "";
+  const amount: number | null = mode === "next" ? nextAmt : mode === "full" ? order.balance : customOk ? customN : null;
+  const paidMsg = `Hi ${site.artist}, I've paid ${inr(amount ?? order.balance)} for booking ${order.reference}. Sharing the payment screenshot here.`;
 
   return (
     <section aria-labelledby="acct-pay" className="rounded-[4px] border border-line p-6 sm:p-8" data-testid="acct-pay">
       <p className="label">Payment</p>
-      <h2 id="acct-pay" className="mt-2 font-display text-[1.75rem] leading-tight">Pay {inr(order.balance)}</h2>
+      <h2 id="acct-pay" className="mt-2 font-display text-[1.75rem] leading-tight" data-testid="acct-pay-amount">{amount !== null ? `Pay ${inr(amount)}` : "Choose an amount"}</h2>
+
+      <fieldset className="mt-5">
+        <legend className="sr-only">What are you paying now?</legend>
+        <div className="flex flex-col gap-2 text-[14px]">
+          {hasNext && due && (
+            <label className="flex items-center gap-3"><input type="radio" name="pay-mode" checked={mode === "next"} onChange={() => setMode("next")} data-testid="acct-mode-next" /> {due.label} ({inr(nextAmt)})</label>
+          )}
+          <label className="flex items-center gap-3"><input type="radio" name="pay-mode" checked={mode === "full"} onChange={() => setMode("full")} data-testid="acct-mode-full" /> Full balance ({inr(order.balance)})</label>
+          <label className="flex items-center gap-3"><input type="radio" name="pay-mode" checked={mode === "custom"} onChange={() => setMode("custom")} data-testid="acct-mode-custom" /> A custom amount</label>
+        </div>
+      </fieldset>
+      {mode === "custom" && (
+        <div className="mt-4">
+          <label htmlFor="pf-amount" className="label">Amount paid (₹)</label>
+          <input id="pf-amount" className="field-box mt-2" inputMode="decimal" autoComplete="off" placeholder="e.g. 2000" value={custom} onChange={(e) => setCustom(e.target.value)} aria-invalid={!!customError} />
+          {customError && <p className="mt-2 text-[13px] text-flame-strong">{customError}</p>}
+        </div>
+      )}
+
       <div className="mx-auto mt-6 w-full max-w-[260px] rounded-[4px] border border-line bg-white p-3">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={PORTAL.qrImage} alt={`UPI QR code for ${PORTAL.payee}`} width={480} height={480} className="h-auto w-full" data-testid="acct-qr" />
+        {amount !== null ? (
+          <UpiQr link={upiLink(order, amount)} label={`UPI QR code for ${inr(amount)} to ${PORTAL.payee}`} />
+        ) : (
+          <div className="flex aspect-square items-center justify-center p-4 text-center text-[13px] text-mute">Enter an amount to see your QR code.</div>
+        )}
       </div>
-      <p className="mt-4 text-center text-[13px] text-mute">Scan with any UPI app and enter <strong className="font-normal text-ink">{inr(order.balance)}</strong>.</p>
+      <p className="mt-4 text-center text-[13px] text-mute">
+        {amount !== null ? <>Scan with any UPI app — <strong className="font-normal text-ink">{inr(amount)}</strong> is filled in for you.</> : "The QR code appears once you enter an amount."}
+      </p>
       <div className="mt-5 flex items-center justify-between gap-3 border-y border-line py-3 text-[15px]">
         <span className="min-w-0 break-all" data-testid="acct-upi">{PORTAL.upiId}</span>
         <button type="button" onClick={copy} className="link-line flex shrink-0 items-center gap-1.5" aria-label="Copy UPI ID">
           {copied ? <Check className="h-3.5 w-3.5" aria-hidden /> : <Copy className="h-3.5 w-3.5" aria-hidden />} {copied ? "Copied" : "Copy"}
         </button>
       </div>
-      <div className="mt-6 flex flex-col gap-3">
-        <a className="btn-primary sm:hidden" href={upiLink(order)}>Open UPI app</a>
-      </div>
-      <ProofForm order={order} token={token} onDone={onDone} />
+      {amount !== null && (
+        <div className="mt-6 flex flex-col gap-3">
+          <a className="btn-primary sm:hidden" href={upiLink(order, amount)}>Open UPI app</a>
+        </div>
+      )}
+      <ProofForm token={token} onDone={onDone} amount={amount} sendAmount={mode !== "full"} />
       <a className="link-line mt-5 inline-block" href={waLink(paidMsg)} target="_blank" rel="noreferrer" data-testid="acct-paid">Or send proof on WhatsApp</a>
       <p className="mt-4 text-[12px] text-mute">We verify every payment before updating your status.</p>
     </section>
@@ -407,9 +447,7 @@ function PayCard({ order, token, onDone }: { order: Order; token: string; onDone
 
 /* ───────────────────────────── payment proof upload ───────────────────────────── */
 
-function ProofForm({ order, token, onDone }: { order: Order; token: string; onDone: () => void }) {
-  const [mode, setMode] = useState<"full" | "custom">("full");
-  const [amount, setAmount] = useState("");
+function ProofForm({ token, onDone, amount, sendAmount }: { token: string; onDone: () => void; amount: number | null; sendAmount: boolean }) {
   const [utr, setUtr] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<{ amount?: string; utr?: string; file?: string }>({});
@@ -420,13 +458,7 @@ function ProofForm({ order, token, onDone }: { order: Order; token: string; onDo
     e.preventDefault();
     setFormError("");
     const next: typeof errors = {};
-    let amt: number | undefined;
-    if (mode === "custom") {
-      const n = Number(amount.replace(/[,\s₹]/g, ""));
-      if (!amount.trim() || !isFinite(n) || n <= 0) next.amount = "Enter the amount you paid, e.g. 2000.";
-      else if (n > order.balance) next.amount = `The amount cannot be more than the balance of ${inr(order.balance)}.`;
-      else amt = n;
-    }
+    if (amount === null) next.amount = "Choose or enter the amount you paid above.";
     const u = utr.replace(/\s+/g, "").toUpperCase();
     if (!/^[A-Z0-9]{5}$/.test(u)) next.utr = "Enter only the last 5 digits of your UPI transaction ID / UTR.";
     if (!file) next.file = "Choose your payment screenshot.";
@@ -435,7 +467,7 @@ function ProofForm({ order, token, onDone }: { order: Order; token: string; onDo
     setBusy(true);
     try {
       const image = await prepareImage(file);
-      await submitProof({ token, utr: u, amount: amt, image });
+      await submitProof({ token, utr: u, amount: sendAmount && amount !== null ? amount : undefined, image });
       onDone();
     } catch (err) {
       setFormError((err as Error).message);
@@ -446,20 +478,8 @@ function ProofForm({ order, token, onDone }: { order: Order; token: string; onDo
   return (
     <form onSubmit={submit} noValidate className="mt-8 border-t border-line pt-6" data-testid="acct-proof-form">
       <p className="label">Already paid? Submit your proof</p>
-      <fieldset className="mt-4">
-        <legend className="sr-only">How much did you pay?</legend>
-        <div className="flex flex-col gap-2 text-[14px]">
-          <label className="flex items-center gap-3"><input type="radio" name="pay-mode" checked={mode === "full"} onChange={() => setMode("full")} /> Full balance ({inr(order.balance)})</label>
-          <label className="flex items-center gap-3"><input type="radio" name="pay-mode" checked={mode === "custom"} onChange={() => setMode("custom")} data-testid="acct-mode-custom" /> A custom amount</label>
-        </div>
-      </fieldset>
-      {mode === "custom" && (
-        <div className="mt-4">
-          <label htmlFor="pf-amount" className="label">Amount paid (₹)</label>
-          <input id="pf-amount" className="field-box mt-2" inputMode="decimal" autoComplete="off" placeholder="e.g. 2000" value={amount} onChange={(e) => setAmount(e.target.value)} aria-invalid={!!errors.amount} />
-          {errors.amount && <p className="mt-2 text-[13px] text-flame-strong">{errors.amount}</p>}
-        </div>
-      )}
+      <p className="mt-3 text-[14px] text-mute">Amount: <strong className="font-normal text-ink" data-testid="acct-proof-amount">{amount !== null ? inr(amount) : "—"}</strong></p>
+      {errors.amount && <p className="mt-2 text-[13px] text-flame-strong">{errors.amount}</p>}
       <div className="mt-4">
         <label htmlFor="pf-utr" className="label">UTR (last 5 digits)</label>
         <input id="pf-utr" className="field-box mt-2" autoComplete="off" maxLength={5} placeholder="12345" value={utr} onChange={(e) => setUtr(e.target.value)} aria-invalid={!!errors.utr} />
