@@ -589,7 +589,7 @@ function fmtDate_(v) {
 /* ─────────────────────────────── Sheet access ───────────────────────────────── */
 
 function ordersSheet_() {
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ORDERS);
+  var sheet = portalSheet_().getSheetByName(SHEET_ORDERS);
   if (!sheet) throw new Error('Orders sheet is missing. Run setupPortal() once from the Apps Script editor.');
   return sheet;
 }
@@ -882,7 +882,7 @@ function onOpen() {
 }
 
 function setupPortal() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = portalSheet_();
   var sheet = ss.getSheetByName(SHEET_ORDERS) || ss.insertSheet(SHEET_ORDERS);
   if (sheet.getLastRow() === 0) {
     var all = HEADERS.concat(OPTIONAL_HEADERS);
@@ -941,4 +941,13 @@ function checkConfiguration() {
   console.log(msg);
   try { SpreadsheetApp.getUi().alert('BCP Portal configuration', msg, SpreadsheetApp.getUi().ButtonSet.OK); } catch (e) { /* run from editor */ }
   return msg;
+}
+
+
+// Works both container-bound and standalone: standalone projects read the
+// spreadsheet id from the SHEET_ID script property.
+function portalSheet_() {
+  var id = PropertiesService.getScriptProperties().getProperty('SHEET_ID');
+  if (id) return SpreadsheetApp.openById(id);
+  return SpreadsheetApp.getActiveSpreadsheet();
 }
