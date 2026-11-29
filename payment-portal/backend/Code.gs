@@ -91,6 +91,7 @@ var ROUTES = {
   'catalog.get': actionCatalogGet_,
   'admin.catalog': actionAdminCatalog_,
   'admin.saveCatalog': actionAdminSaveCatalog_,
+  'admin.uploadImage': actionAdminUploadImage_,
   albumReview: actionAlbumReview_
 };
 
@@ -702,13 +703,44 @@ function parsePackages_(raw) {
     var out = {
       id: id, name: name, category: cleanText_(p.category, 40) || 'Other', blurb: cleanText_(p.blurb, 240),
       events: (Array.isArray(p.events) ? p.events : []).slice(0, 12).map(function (x) { return cleanSlug_(x); }).filter(Boolean),
-      photo: cleanText_(p.photo, 40).replace(/[^A-Za-z0-9_-]/g, ''), startingPrice: price,
+      photo: cleanText_(p.photo, 40).replace(/[^A-Za-z0-9_-]/g, ''), image: cleanImageUrl_(p.image), startingPrice: price,
       groups: groups, addOns: (Array.isArray(p.addOns) ? p.addOns : []).slice(0, 12).map(function (x) { return cleanText_(x, 60); }).filter(Boolean)
     };
     var badge = cleanText_(p.badge, 30);
     if (badge) out.badge = badge;
     return out;
   });
+}
+
+// Package images uploaded by the admin live in a public Drive folder; only those URLs are accepted.
+function cleanImageUrl_(v) {
+  var u = String(v || '').trim();
+  return /^https:\/\/(lh3\.googleusercontent\.com\/d\/|drive\.google\.com\/thumbnail\?id=)[A-Za-z0-9_\-]{10,80}(=w\d{3,4}|&sz=w\d{3,4})?$/.test(u) ? u : '';
+}
+
+function packageImageFolder_() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('PACKAGE_IMAGE_FOLDER');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { /* recreate below */ } }
+  var folder = DriveApp.createFolder('BCP Package Images');
+  folder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  props.setProperty('PACKAGE_IMAGE_FOLDER', folder.getId());
+  return folder;
+}
+
+// Admin uploads a (pre-resized) picture for a package card; returns a public image URL.
+function actionAdminUploadImage_(body) {
+  var admin = requireAdmin_(body);
+  var mime = String(body.mime || '').toLowerCase();
+  var ext = mime === 'image/jpeg' ? 'jpg' : mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : '';
+  if (!ext) throw new ApiError('invalid_image', 'Upload a JPEG, PNG or WebP picture.');
+  var bytes;
+  try { bytes = Utilities.base64Decode(String(body.data || '')); } catch (e) { throw new ApiError('invalid_image', 'That picture could not be read.'); }
+  if (!bytes || bytes.length < 200) throw new ApiError('invalid_image', 'That picture could not be read.');
+  if (bytes.length > 1800000) throw new ApiError('image_too_large', 'That picture is too large. Choose a smaller one.');
+  var file = packageImageFolder_().createFile(Utilities.newBlob(bytes, mime, 'package-' + new Date().getTime() + '.' + ext));
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return { url: 'https://lh3.googleusercontent.com/d/' + file.getId() + '=w1200', uploadedBy: admin };
 }
 
 function parsePrices_(raw) {

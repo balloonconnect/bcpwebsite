@@ -22,6 +22,7 @@ async function setup(page: Page, orders: O[]) {
       if (amt > 7000) return reply({ ok: false, error: "amount_too_high", message: "The cash amount cannot be more than the balance due (₹7,000)." });
       return reply({ ok: true, data: { order: mk({ paid: 5000 + amt, balance: 7000 - amt, status: "PARTIALLY_PAID", ledger: [{ at: "2026-11-20T06:30:00.000Z", amount: amt, utr: "CASH", by: "owner@example.com", note: b.note }] }) } });
     }
+    if (b.action === "admin.uploadImage") return reply({ ok: true, data: { url: "https://lh3.googleusercontent.com/d/ABCDEFGHIJKLMNOP=w1200" } });
     if (b.action === "admin.catalog") return reply({ ok: true, data: { packages: store.packages, prices: store.prices, packagesUpdatedAt: "", pricesUpdatedAt: "" } });
     if (b.action === "admin.saveCatalog") { store[b.kind as "packages" | "prices"] = b.data; return reply({ ok: true, data: { kind: b.kind, data: b.data, updatedAt: "now" } }); }
     if (b.action === "admin.setStage" && b.stage === "Delivered") return reply({ ok: false, error: "delivery_blocked", message: "Cannot mark as Delivered yet: payment is not cleared." });
@@ -282,8 +283,10 @@ test("delivery plan can be picked from the package details, links and item sugge
   await expect(page.getByLabel("50% · Photo delivery")).toHaveValue("30 edited photos, Candid photography");
   // item name suggestions come from the price list and fill the price
   await page.getByTestId("admin-add-item").click();
-  await expect(page.locator("#item-suggestions option[value=\"Album Bag\"]")).toHaveCount(1);
-  await page.getByLabel("Item name").fill("Album Bag");
+  await page.getByLabel("Item name").fill("album b");
+  await expect(page.getByTestId("item-suggestions")).toContainText("Album Bag");
+  await page.getByTestId("item-suggestions").getByRole("button", { name: /Album Bag/ }).click();
+  await expect(page.getByLabel("Item name")).toHaveValue("Album Bag");
   await expect(page.getByLabel("Price each")).toHaveValue("500");
   // optional links
   await page.getByTestId("admin-link-add").selectOption("Video");
@@ -294,4 +297,25 @@ test("delivery plan can be picked from the package details, links and item sugge
   const c = calls.filter((x) => x.action === "admin.saveDetails").pop() as O;
   expect(c.links).toEqual([{ label: "Video", url: "https://youtu.be/abc" }, { label: "Album review", url: "https://example.com/album" }]);
   expect((c.deliveryPlan as O).photos).toBe("30 edited photos, Candid photography");
+});
+
+test("admin uploads a picture for a package and it is saved with the package", async ({ page }) => {
+  const calls = await setup(page, [mk()]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-tab-packages").click();
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  await page.getByTestId("admin-pkg-file").setInputFiles({ name: "pic.png", mimeType: "image/png", buffer: png });
+  await expect(page.getByTestId("admin-pkg-preview")).toHaveAttribute("src", /lh3\.googleusercontent\.com/);
+  await page.getByTestId("admin-pkg-save").click();
+  await expect(page.getByTestId("admin-pkg-msg")).toContainText("Saved");
+  const up = calls.find((x) => x.action === "admin.uploadImage") as O;
+  expect(up.mime).toBe("image/jpeg"); expect(String(up.data).length).toBeGreaterThan(100);
+  const c = calls.filter((x) => x.action === "admin.saveCatalog").pop() as O;
+  expect((c.data as O[])[0].image).toBe("https://lh3.googleusercontent.com/d/ABCDEFGHIJKLMNOP=w1200");
+});
+
+test("public package card shows an uploaded picture", async ({ page }) => {
+  await page.route("https://script.google.com/**", (route) => route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ ok: true, data: { packages: [{ id: "x", name: "Pic Package", category: "Wedding", blurb: "b", events: ["wedding"], photo: "DWiBQFWkn5V", image: "https://lh3.googleusercontent.com/d/ABCDEFGHIJKLMNOP=w1200", startingPrice: 1000, groups: [], addOns: [] }] } }) }));
+  await page.goto("/build-your-package/");
+  await expect(page.getByTestId("package-image")).toHaveAttribute("src", /ABCDEFGHIJKLMNOP/);
 });

@@ -622,4 +622,17 @@ t('creating an order with links stores them', () => {
   assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.data.order.links[0].label, 'Reel');
 });
 
+t('admin uploads a package picture; only admins; bad types and sizes rejected; the URL is kept on a package', () => {
+  const g = fresh();
+  const up = g.call({ action: 'admin.uploadImage', idToken: 'GOOD', mime: 'image/jpeg', data: IMG.data });
+  assert.equal(up.ok, true, JSON.stringify(up));
+  assert.ok(/^https:\/\/lh3\.googleusercontent\.com\/d\/[A-Za-z0-9_-]+=w1200$/.test(up.data.url));
+  assert.equal(g.call({ action: 'admin.uploadImage', idToken: 'OTHER', mime: 'image/jpeg', data: IMG.data }).error, 'forbidden');
+  assert.equal(g.call({ action: 'admin.uploadImage', idToken: 'GOOD', mime: 'text/html', data: IMG.data }).error, 'invalid_image');
+  assert.equal(g.call({ action: 'admin.uploadImage', idToken: 'GOOD', mime: 'image/png', data: Buffer.alloc(2000000, 1).toString('base64') }).error, 'image_too_large');
+  g.call({ action: 'admin.saveCatalog', idToken: 'GOOD', kind: 'packages', data: [{ name: 'With picture', image: up.data.url }, { name: 'Bad picture', image: 'https://evil.example/x.jpg' }] });
+  const pub = g.call({ action: 'catalog.get' }).data.packages;
+  assert.equal(pub[0].image, up.data.url); assert.equal(pub[1].image, '');
+});
+
 console.log(`\n${passed} backend checks passed`);

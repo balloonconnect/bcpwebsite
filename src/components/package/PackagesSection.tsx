@@ -30,7 +30,12 @@ function PackageCard({ pkg, index }: { pkg: PackageConcept; index: number }) {
     <Reveal delay={(index % 3) * 0.07}>
       <article className="flex h-full flex-col overflow-hidden rounded-[10px] border border-line bg-white transition-shadow duration-500 hover:shadow-[0_28px_60px_-36px_rgba(0,0,0,0.4)]" data-testid="package-card">
         <div className="relative aspect-[4/3] overflow-hidden bg-bone">
-          <Image src={photoSrc(pkg.photo)} alt={`${pkg.name} — sample photograph by Balloon Connect Photography`} fill sizes="(min-width:1024px) 31vw, (min-width:640px) 47vw, 92vw" className="object-cover transition-transform duration-[1.2s] ease-soft hover:scale-[1.04]" />
+          {pkg.image ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={pkg.image} alt={`${pkg.name} — photograph by Balloon Connect Photography`} loading="lazy" referrerPolicy="no-referrer" className="absolute inset-0 h-full w-full object-cover transition-transform duration-[1.2s] ease-soft hover:scale-[1.04]" data-testid="package-image" />
+          ) : (
+            <Image src={photoSrc(pkg.photo)} alt={`${pkg.name} — sample photograph by Balloon Connect Photography`} fill sizes="(min-width:1024px) 31vw, (min-width:640px) 47vw, 92vw" className="object-cover transition-transform duration-[1.2s] ease-soft hover:scale-[1.04]" />
+          )}
           <span className="absolute left-3 top-3 rounded-full bg-white/92 px-3 py-1 text-[11px] uppercase tracking-label">{String(index + 1).padStart(2, "0")} · {t(pkg.category)}</span>
           {pkg.badge && pkg.startingPrice !== null && <span className="absolute right-3 top-3 rounded-full bg-flame px-3 py-1 text-[11px] uppercase tracking-label text-white">{t(pkg.badge)}</span>}
         </div>

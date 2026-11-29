@@ -510,9 +510,16 @@ function PackageFields({ f, setF, packages, prices }: { f: DetailsForm; setF: Re
   const priceCats = Array.from(new Set(prices.map((x) => x.category)));
   const inclusions = Array.from(new Set(f.packageDetails.split("\n").map((l) => l.trim()).filter(Boolean)));
   const labelled = prices.map((x) => ({ x, label: itemLabel(x) }));
+  const [sugOpen, setSugOpen] = useState(-1);
   const suggest = (i: number, name: string) => {
     const hit = labelled.find((l) => l.label.toLowerCase() === name.trim().toLowerCase());
     setF((p: DetailsForm) => ({ ...p, items: p.items.map((it, j) => (j === i ? { ...it, name, ...(hit && !it.price ? { price: String(hit.x.price) } : {}) } : it)) }));
+  };
+  const pickItem = (i: number, x: ItemPrice) => { setF((p: DetailsForm) => ({ ...p, items: p.items.map((it, j) => (j === i ? { ...it, name: itemLabel(x), price: String(x.price) } : it)) })); setSugOpen(-1); };
+  const matches = (q: string) => {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    return labelled.filter(({ x, label }) => words.every((w) => `${label} ${x.category}`.toLowerCase().split(/[\s–-]+/).some((tok) => tok.startsWith(w))) && label.toLowerCase() !== q.trim().toLowerCase()).slice(0, 8);
   };
   return (
     <>
@@ -536,7 +543,6 @@ function PackageFields({ f, setF, packages, prices }: { f: DetailsForm; setF: Re
         <input id="of-packageTotal" className="field-box mt-2" inputMode="decimal" value={f.packageTotal} onChange={(e) => setF((p: DetailsForm) => ({ ...p, packageTotal: e.target.value }))} />
       </div>
 
-      <datalist id="item-suggestions">{labelled.map(({ x, label }) => <option key={x.id} value={label}>{inr(x.price)}</option>)}</datalist>
       <fieldset className="grid gap-3" data-testid="admin-items">
         <legend className="label">Additional items (extra album sheets, frames…) — added to the final 10%</legend>
         <div>
@@ -547,8 +553,24 @@ function PackageFields({ f, setF, packages, prices }: { f: DetailsForm; setF: Re
           </select>
         </div>
         {f.items.map((it, i) => (
-          <div key={i} className="grid grid-cols-[1fr_64px_96px_auto] items-end gap-2" data-testid="admin-item-row">
-            <div><label htmlFor={`it-name-${i}`} className="sr-only">Item name</label><input id={`it-name-${i}`} className="field-box" list="item-suggestions" autoComplete="off" placeholder="Item name" value={it.name} onChange={(e) => suggest(i, e.target.value)} /></div>
+          <div key={i} className="grid grid-cols-[64px_1fr_auto] items-end gap-2 sm:grid-cols-[1fr_64px_96px_auto]" data-testid="admin-item-row">
+            <div className="relative col-span-3 sm:col-span-1">
+              <label htmlFor={`it-name-${i}`} className="sr-only">Item name</label>
+              <input id={`it-name-${i}`} className="field-box" autoComplete="off" role="combobox" aria-expanded={sugOpen === i} aria-controls={`it-sug-${i}`} placeholder="Item name — type to search the price list" value={it.name}
+                onFocus={() => setSugOpen(i)} onBlur={() => setTimeout(() => setSugOpen((c) => (c === i ? -1 : c)), 150)} onChange={(e) => { suggest(i, e.target.value); setSugOpen(i); }} />
+              {sugOpen === i && matches(it.name).length > 0 && (
+                <ul id={`it-sug-${i}`} role="listbox" data-testid="item-suggestions" className="absolute left-0 right-0 top-full z-30 mt-1 max-h-60 overflow-auto rounded-[4px] border border-line bg-white shadow-lg">
+                  {matches(it.name).map(({ x, label }) => (
+                    <li key={x.id} role="option" aria-selected="false">
+                      <button type="button" className="flex w-full items-center justify-between gap-3 px-3 py-3 text-left text-[14px] hover:bg-bone" onPointerDown={(e) => { e.preventDefault(); pickItem(i, x); }}>
+                        <span className="min-w-0"><span className="block truncate">{label}</span><span className="block text-[11px] uppercase tracking-label text-mute">{x.category}</span></span>
+                        <span className="shrink-0">{inr(x.price)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
             <div><label htmlFor={`it-qty-${i}`} className="sr-only">Quantity</label><input id={`it-qty-${i}`} className="field-box" inputMode="numeric" placeholder="Qty" value={it.qty} onChange={(e) => setItem(i, { qty: e.target.value })} /></div>
             <div><label htmlFor={`it-price-${i}`} className="sr-only">Price each</label><input id={`it-price-${i}`} className="field-box" inputMode="decimal" placeholder="Price ₹" value={it.price} onChange={(e) => setItem(i, { price: e.target.value })} /></div>
             <button type="button" className="link-line pb-3 text-[13px]" onClick={() => setF((p: DetailsForm) => ({ ...p, items: p.items.filter((_, j) => j !== i) }))} aria-label={`Remove item ${i + 1}`}>Remove</button>

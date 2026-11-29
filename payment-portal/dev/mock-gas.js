@@ -77,7 +77,7 @@ function createGas(opts = {}) {
 
   const makeFile = (blob) => {
     const id = 'FILE' + String(idCounter++).padStart(8, '0') + 'abcdef';
-    const f = { getId: () => id, getBlob: () => blob };
+    const f = { getId: () => id, getBlob: () => blob, setSharing: (a) => { sharing[id] = a; } };
     driveFiles[id] = f;
     return f;
   };
@@ -98,10 +98,10 @@ function createGas(opts = {}) {
       newDataValidation: () => ({ requireValueInList() { return this; }, setAllowInvalid() { return this; }, build() { return {}; } }),
     },
     DriveApp: {
-      Access,
+      Access, Permission: { VIEW: 'VIEW' },
       createFolder: (name) => {
         const id = 'FOLDER' + String(idCounter++).padStart(6, '0') + 'abcdef';
-        folders[id] = { getId: () => id, createFile: (blob) => makeFile(blob), getSharingAccess: () => sharing[id] || Access.PRIVATE };
+        folders[id] = { getId: () => id, createFile: (blob) => makeFile(blob), setSharing: (a) => { sharing[id] = a; }, getSharingAccess: () => sharing[id] || Access.PRIVATE };
         return folders[id];
       },
       getFolderById: (id) => { if (!folders[id]) throw new Error('Not found'); return folders[id]; },

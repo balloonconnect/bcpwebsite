@@ -51,6 +51,8 @@ export interface PackageConcept {
   events: string[];
   /** Portfolio photo id (public/portfolio/bcp-ig-<id>.webp). */
   photo: string;
+  /** Picture uploaded by the admin (public URL). Takes priority over `photo`. */
+  image?: string;
   /** null → "Request a Custom Quote". */
   startingPrice: number | null;
   /** Only set values BCP has defined. Unset fields render as "Confirmed in your quote". */

@@ -1,4 +1,11 @@
-import { call, type Order } from "@/lib/account/api";
+import { call as rawCall, ApiError, type Order } from "@/lib/account/api";
+
+async function call<T>(action: string, payload: Record<string, unknown>): Promise<T> {
+  try { return await rawCall<T>(action, payload); } catch (e) {
+    if (e instanceof ApiError && (e as ApiError & { code?: string }).code === "unknown_action") throw new ApiError("unknown_action", "The studio backend (Apps Script) has not been updated for this feature yet. Publish the latest Code.gs as a new version, then try again.");
+    throw e;
+  }
+}
 
 export const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "709434409817-6hq6c3f1q9g1bcj0on3dcnuos9n7tjlp.apps.googleusercontent.com";
 
@@ -56,6 +63,7 @@ export const saveDetails = (idToken: string, ref: string, f: DetailsForm) => cal
 import type { PackageConcept } from "@/data/pricing";
 import type { ItemPrice } from "@/data/itemPrices";
 export type AdminCatalog = { packages: PackageConcept[] | null; prices: ItemPrice[] | null; packagesUpdatedAt: string; pricesUpdatedAt: string };
+export const uploadImage = (idToken: string, p: { mime: string; data: string }) => call<{ url: string }>("admin.uploadImage", { idToken, ...p });
 export const getCatalog = (idToken: string) => call<AdminCatalog>("admin.catalog", { idToken });
 export const saveCatalog = <K extends "packages" | "prices">(idToken: string, kind: K, data: K extends "packages" ? PackageConcept[] : ItemPrice[]) =>
   call<{ kind: K; data: typeof data; updatedAt: string }>("admin.saveCatalog", { idToken, kind, data });
