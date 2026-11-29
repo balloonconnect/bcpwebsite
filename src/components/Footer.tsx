@@ -23,6 +23,7 @@ export function FooterContent({ overlay = false }: { overlay?: boolean }) {
           ))}
           <li><button onClick={openCookieSettings} className="link-underline uppercase tracking-label">{t("Cookie settings")}</button></li>
         </ul>
+        <p className="mt-3 text-[11px] uppercase tracking-label text-mute" data-testid="msme">MSME: {site.msme}</p>
       </div>
       <Social stack={overlay} />
     </div>

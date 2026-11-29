@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
 /** In Tamil mode, visible text should not contain untranslated English words (brand names, phone numbers, emails, handles excepted). */
-const ALLOWED = new Set(["balloon", "connect", "photography", "bcp", "whatsapp", "instagram", "gmail", "com", "insta360", "upi", "qr", "pdf", "utr", "vignesh", "kannan", "meta", "ig", "ai", "dm", "ok", "udumalaipet", "balloon_connect_photography", "spl", "tamil", "nadu", "english", "insta", "language", "bangalore", "coimbatore"]);
+const ALLOWED = new Set(["balloon", "connect", "photography", "bcp", "whatsapp", "instagram", "gmail", "com", "insta360", "upi", "qr", "pdf", "utr", "vignesh", "kannan", "meta", "ig", "ai", "dm", "ok", "udumalaipet", "balloon_connect_photography", "spl", "tamil", "nadu", "english", "insta", "language", "bangalore", "coimbatore", "msme", "udyam", "tn"]);
 
 async function offenders(page: Page): Promise<string[]> {
   const text = await page.evaluate(() => {

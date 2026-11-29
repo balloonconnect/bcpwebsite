@@ -605,17 +605,54 @@ t('paying the rest in cash completes the order when the gallery link exists', ()
   const r = g.call({ action: 'admin.recordCash', idToken: 'GOOD', ref: 'BCP-2026-0148', amount: 7000 });
   assert.equal(r.data.order.status, 'APPROVED'); assert.equal(r.data.order.balance, 0);
 });
-t('extra links are saved with the order and shown to the customer; bad links rejected', () => {
-  const g = fresh();
-  const l = [{ label: 'Video', url: 'https://youtu.be/abc' }, { label: 'Album review', url: 'https://example.com/album' }];
-  const r = g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0148', packageTotal: 12000, links: l });
+t('links unlock by the payment rule the admin chose; the customer sees them only then', () => {
+  const g = fresh(); // paid 5000 of 12000 (41%)
+  const l = [{ label: 'Booking note', url: 'https://example.com/a', unlock: 1 }, { label: 'Video', url: 'https://youtu.be/abc', unlock: 3 }, { label: 'Album review', url: 'https://example.com/album', unlock: 4 }];
+  const r = g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0148', packageTotal: 12000, links: l, driveUnlock: 3 });
   assert.equal(r.ok, true, JSON.stringify(r));
-  assert.deepEqual(login(g).data.order.links, l);
+  assert.deepEqual(r.data.order.links.map((x) => x.unlock), [1, 3, 4]);
+  assert.equal(r.data.order.driveUnlock, 3);
+  let o = login(g).data.order;
+  assert.equal(o.links[0].url, 'https://example.com/a'); assert.equal(o.links[0].locked, false);
+  assert.equal(o.links[1].url, ''); assert.equal(o.links[1].locked, true); assert.ok(/30%/.test(o.links[1].unlockText));
+  assert.equal(o.driveUrl, ''); // 10%+50%+30% = 90% not paid yet
+  g.call({ action: 'admin.recordCash', idToken: 'GOOD', ref: 'BCP-2026-0148', amount: 5800 }); // paid 10800 = 90%
+  o = login(g).data.order;
+  assert.equal(o.links[1].url, 'https://youtu.be/abc'); assert.equal(o.links[2].url, ''); assert.equal(o.driveUrl, DRIVE);
+  g.call({ action: 'admin.recordCash', idToken: 'GOOD', ref: 'BCP-2026-0148', amount: 1200 });
+  assert.equal(login(g).data.order.links[2].url, 'https://example.com/album');
   assert.equal(g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0148', packageTotal: 12000, links: [{ label: 'x', url: 'javascript:alert(1)' }] }).error, 'invalid_link');
-  // omitting links keeps them
-  g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0148', packageTotal: 12000 });
-  assert.equal(login(g).data.order.links.length, 2);
 });
+t('omitting links keeps them; the photos link can be set with its rule from details', () => {
+  const g = fresh();
+  g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0149', packageTotal: 8000, links: [{ label: 'Video', url: 'https://youtu.be/abc', unlock: 1 }] });
+  g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0149', packageTotal: 8000 });
+  assert.equal(g.call({ action: 'admin.orders', idToken: 'GOOD' }).data.orders.find((x) => x.reference === 'BCP-2026-0149').links.length, 1);
+  const r = g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0149', packageTotal: 8000, driveUrl: DRIVE, driveUnlock: 1 });
+  assert.equal(r.data.order.driveUrl, DRIVE); assert.equal(r.data.order.driveUnlock, 1);
+  assert.equal(g.call({ action: 'lookup', ref: 'BCP-2026-0149' }).data.order.driveUrl, DRIVE);
+});
+t('payments show date and time, percent of total and mode (UPI or cash) to admin and customer', () => {
+  const g = fresh();
+  g.call({ action: 'admin.recordCash', idToken: 'GOOD', ref: 'BCP-2026-0148', amount: 1200, note: 'studio' });
+  const o = login(g).data.order;
+  const cash = o.history.find((h) => h.kind === 'cash');
+  assert.equal(cash.mode, 'Cash'); assert.equal(cash.pct, 10); assert.ok(cash.at);
+  const a = g.call({ action: 'admin.orders', idToken: 'GOOD' }).data.orders.find((x) => x.reference === 'BCP-2026-0148');
+  assert.equal(a.ledger[0].mode, 'Cash'); assert.equal(a.ledger[0].pct, 10);
+});
+t('a submitted payment emails every admin with the details and the screenshot attached', () => {
+  const g = fresh();
+  const tok = login(g).data.token;
+  const r = g.call({ action: 'submitProof', token: tok, utr: '12345', amount: 3000, image: IMG });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const mail = g.outbox.find((m) => /Payment received/.test(m.payload.subject));
+  assert.ok(mail, JSON.stringify(g.outbox.map((m) => m.payload.subject)));
+  assert.deepEqual(mail.payload.to, ['owner@example.com']);
+  assert.ok(mail.payload.html.includes('12345') && mail.payload.html.includes('UPI') && mail.payload.html.includes('25%') && mail.payload.html.includes('UDYAM-TN-03-0160318'));
+  assert.equal(mail.payload.attachments.length, 1); assert.ok(/^payment-BCP-2026-0148\.jpg$/.test(mail.payload.attachments[0].filename));
+});
+
 t('creating an order with links stores them', () => {
   const g = fresh();
   const r = g.call({ action: 'admin.saveOrder', idToken: 'GOOD', customerName: 'Link Cust', phone: '9876500002', eventType: 'Baby', eventDate: '2026-12-20', packageTotal: 5000, paid: 0, links: [{ label: 'Reel', url: 'https://instagram.com/reel/x' }] });

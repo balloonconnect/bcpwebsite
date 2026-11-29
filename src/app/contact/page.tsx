@@ -24,6 +24,7 @@ export default function ContactPage() {
           </p>
           <dl className="mt-12 space-y-6 text-sm" data-testid="contact-details">
             <div><dt className="label"><T>Business name</T></dt><dd className="mt-1">{site.artist}</dd></div>
+            <div><dt className="label">MSME</dt><dd className="mt-1" data-testid="contact-msme">{site.msme}</dd></div>
             <div><dt className="label"><T>Phone / WhatsApp</T></dt><dd className="mt-1 flex flex-wrap gap-x-4"><a href={telLink} className="link-underline">{site.phone}</a><a href={waLink()} target="_blank" rel="noreferrer" className="link-underline"><T>Chat on WhatsApp ↗</T></a></dd></div>
             <div><dt className="label"><T>Service areas</T></dt><dd className="mt-1" data-testid="service-areas">{site.serviceAreas.map((a, i) => <span key={a}>{i > 0 && " · "}<T>{a}</T></span>)}</dd></div>
             <div><dt className="label"><T>Email</T></dt><dd className="mt-1"><a href={`mailto:${site.email}`} className="link-underline">{site.email}</a></dd></div>

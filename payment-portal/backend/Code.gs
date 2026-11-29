@@ -20,6 +20,8 @@
  */
 
 var SHEET_ORDERS = 'Orders';
+var MSME_NO = 'UDYAM-TN-03-0160318';
+var UNLOCK_TEXT = ['10% booking advance', '10% + 50% (photo delivery)', '10% + 50% + 30%', '100% (full payment)'];
 var SHEET_CATALOG = 'Catalog';
 var HEADERS = [
   'Reference', 'CustomerName', 'Phone', 'Email', 'EventType', 'EventDate',
@@ -28,7 +30,7 @@ var HEADERS = [
   'CustomerEmailStatus', 'WhatsAppStatus', 'PaymentAmount', 'PaymentLog'
 ];
 // Optional columns: added by setupPortal(); the API works without them (older sheets keep working).
-var OPTIONAL_HEADERS = ['Stage', 'AlbumApprovedAt', 'AlbumComment', 'CopyNotice', 'PackageName', 'PackageDetails', 'Items', 'CustomerNote', 'DeliveryPlan', 'Discount', 'Links'];
+var OPTIONAL_HEADERS = ['Stage', 'AlbumApprovedAt', 'AlbumComment', 'CopyNotice', 'PackageName', 'PackageDetails', 'Items', 'CustomerNote', 'DeliveryPlan', 'Discount', 'Links', 'DriveUnlock'];
 // Project stages, in order. A blank Stage means "Booked".
 var STAGES = ['Booked', 'Shoot done', 'Copy files', 'Culling', 'Editing', 'Instagram prep', 'Album design', 'Customer review', 'Delivered'];
 // Default payment split on every order. Photos unlock once the first two are paid.
@@ -482,10 +484,16 @@ function parseLinks_(raw) {
     var label = String((l && l.label) || '').replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, 60);
     if (!url && !label) return;
     if (!/^https:\/\/[^\s<>"']+$/i.test(url) || url.length > 500) throw new ApiError('invalid_link', 'Link "' + (label || url.slice(0, 30)) + '" must start with https://');
-    out.push({ label: label || 'Link', url: url });
+    out.push({ label: label || 'Link', url: url, unlock: unlockOf_(l && l.unlock, 2) });
   });
   return out;
 }
+// 1 = after the 10% booking, 2 = 10% + 50%, 3 = 10% + 50% + 30%, 4 = fully paid.
+function unlockOf_(v, dflt) {
+  var n = Math.round(Number(v));
+  return n >= 1 && n <= 4 ? n : dflt;
+}
+function driveUnlockOf_(o) { return unlockOf_(o.DriveUnlock, 2); }
 function linksOf_(o) { try { return parseLinks_(o.Links); } catch (e) { return []; } }
 
 function cleanNote_(v) { return String(v == null ? '' : v).trim().slice(0, 600); }
@@ -535,6 +543,7 @@ function actionAdminSaveOrder_(body) {
   if (paid > total + 1e-9) throw new ApiError('invalid_amount', 'Amount paid cannot be more than the total.');
   var stage = stageOrBlank_(body.stage);
   var links = parseLinks_(body.links);
+  var driveUnlock = unlockOf_(body.driveUnlock, 2);
   var driveUrl = '';
   if (String(body.driveUrl || '').trim()) {
     driveUrl = cleanDriveUrl_(body.driveUrl);
@@ -555,7 +564,7 @@ function actionAdminSaveOrder_(body) {
       var patch = {
         CustomerName: name, Email: email, EventType: eventType, EventDate: eventDate,
         Total: total, Paid: paid, Stage: stage, PackageName: packageName, PackageDetails: packageDetails, Items: JSON.stringify(items),
-        CustomerNote: customerNote, DeliveryPlan: JSON.stringify(deliveryPlan), Discount: JSON.stringify(discount), Links: JSON.stringify(links)
+        CustomerNote: customerNote, DeliveryPlan: JSON.stringify(deliveryPlan), Discount: JSON.stringify(discount), Links: JSON.stringify(links), DriveUnlock: driveUnlock
       };
       if (stage === 'Delivered' && String(found.order.Stage || '').trim() !== 'Delivered') {
         var bl = deliveryBlockers_(found.order);
@@ -580,7 +589,7 @@ function actionAdminSaveOrder_(body) {
           Reference: ref, CustomerName: name, Phone: phone, Email: email, EventType: eventType, EventDate: eventDate,
           Total: total, Paid: paid, Status: (paid >= total - 1e-9 && driveUrl) ? ST.APPROVED : (paid > 0 ? ST.PARTIALLY_PAID : ST.NOT_SUBMITTED),
           DriveUrl: driveUrl, Stage: stage, PackageName: packageName, PackageDetails: packageDetails, Items: JSON.stringify(items),
-          CustomerNote: customerNote, DeliveryPlan: JSON.stringify(deliveryPlan), Discount: JSON.stringify(discount), Links: JSON.stringify(links)
+          CustomerNote: customerNote, DeliveryPlan: JSON.stringify(deliveryPlan), Discount: JSON.stringify(discount), Links: JSON.stringify(links), DriveUnlock: driveUnlock
         }[h];
         return v === undefined ? '' : v;
       });
@@ -608,6 +617,12 @@ function actionAdminSaveDetails_(body) {
   if (pkg <= 0) throw new ApiError('invalid_amount', 'Package price must be greater than zero.');
   var discount = parseDiscount_(body.discount, pkg);
   var links = body.links === undefined ? null : parseLinks_(body.links);
+  var newDrive;
+  if (body.driveUrl !== undefined) {
+    newDrive = String(body.driveUrl || '').trim() ? cleanDriveUrl_(body.driveUrl) : '';
+    if (String(body.driveUrl || '').trim() && !newDrive) throw new ApiError('invalid_drive_url', 'Enter a valid Google Drive folder or file link (https://drive.google.com/…).');
+  }
+  var newUnlock = body.driveUnlock === undefined ? null : unlockOf_(body.driveUnlock, 2);
   var total = round2_(pkg - discount.amount + extras);
   var packageName = String(body.packageName || '').trim().slice(0, 120);
   var packageDetails = String(body.packageDetails || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean).slice(0, 60).map(function (l) { return l.slice(0, 160); }).join('\n');
@@ -624,6 +639,8 @@ function actionAdminSaveDetails_(body) {
     if (status === ST.APPROVED && paid < oldTotal) paid = oldTotal;
     if (paid > total + 1e-9) throw new ApiError('invalid_amount', 'The new total (' + inr_(total) + ') is less than the ' + inr_(paid) + ' already paid.');
     if (links) updateRow_(found, { Links: JSON.stringify(links) });
+    if (newDrive !== undefined) updateRow_(found, { DriveUrl: newDrive });
+    if (newUnlock) updateRow_(found, { DriveUnlock: newUnlock });
     updateRow_(found, {
       Total: total, Paid: paid, PackageName: packageName, PackageDetails: packageDetails, Items: JSON.stringify(items),
       CustomerNote: cleanNote_(body.customerNote), DeliveryPlan: JSON.stringify(parseDeliveryPlan_(body.deliveryPlan)), Discount: JSON.stringify(discount)
@@ -898,12 +915,15 @@ function ledger_(o) {
     var at = new Date(p[0]);
     var amount = num_(p[1]);
     if (isNaN(at) || amount <= 0) return;
-    out.push({ at: at.toISOString(), amount: amount, utr: p[2], by: p[3] || '', note: p[4] || '' });
+    var total = num_(o.Total);
+    out.push({ at: at.toISOString(), amount: amount, utr: p[2], by: p[3] || '', note: p[4] || '', mode: p[2] === 'CASH' ? 'Cash' : 'UPI', pct: total > 0 ? Math.round(amount / total * 1000) / 10 : 0 });
   });
   return out;
 }
 
 // What the customer sees as "payment history".
+function pctOf_(amount, o) { var t = num_(o.Total); return t > 0 ? Math.round(amount / t * 1000) / 10 : 0; }
+
 function historyFor_(o, status, paid) {
   var rows = ledger_(o);
   var logged = rows.reduce(function (n, r) { return n + r.amount; }, 0);
@@ -911,11 +931,11 @@ function historyFor_(o, status, paid) {
   var earlier = round2_(paid - logged);
   if (earlier > 0) history.push({ kind: 'earlier', at: '', amount: earlier, utr: '' });
   rows.forEach(function (r) {
-    if (r.utr === 'CASH') history.push({ kind: 'cash', at: r.at, amount: r.amount, utr: '', note: r.note });
-    else history.push({ kind: 'verified', at: r.at, amount: r.amount, utr: r.utr });
+    if (r.utr === 'CASH') history.push({ kind: 'cash', at: r.at, amount: r.amount, utr: '', note: r.note, mode: 'Cash', pct: r.pct });
+    else history.push({ kind: 'verified', at: r.at, amount: r.amount, utr: r.utr, mode: 'UPI', pct: r.pct });
   });
   if (status === ST.PENDING) {
-    history.push({ kind: 'pending', at: iso_(o.SubmittedAt), amount: num_(o.PaymentAmount), utr: String(o.UTR || '').trim() });
+    history.push({ kind: 'pending', at: iso_(o.SubmittedAt), amount: num_(o.PaymentAmount), utr: String(o.UTR || '').trim(), mode: 'UPI', pct: pctOf_(num_(o.PaymentAmount), o) });
   } else if (status === ST.NEEDS_CORRECTION && num_(o.PaymentAmount) > 0) {
     history.push({ kind: 'correction', at: iso_(o.SubmittedAt), amount: num_(o.PaymentAmount), utr: String(o.UTR || '').trim() });
   }
@@ -934,7 +954,7 @@ function publicOrder_(o) {
   var discount = discountOf_(o);
   var plan = parseDeliveryPlan_(o.DeliveryPlan);
   var ms = milestones_(total, paid, pendingAmt, extras, plan);
-  var photosUnlocked = !lockDelivery_() || paid >= ms[PHOTO_MILESTONE].upTo - 1e-9;
+  var photosUnlocked = !lockDelivery_() || paid >= ms[driveUnlockOf_(o) - 1].upTo - 1e-9;
   return {
     reference: String(o.Reference || '').trim(),
     packageName: String(o.PackageName || '').trim(),
@@ -945,7 +965,10 @@ function publicOrder_(o) {
     items: items,
     customerNote: String(o.CustomerNote || '').trim(),
     deliveryPlan: plan,
-    links: linksOf_(o),
+    links: linksOf_(o).map(function (l) {
+      var open = !lockDelivery_() || paid >= ms[l.unlock - 1].upTo - 1e-9;
+      return { label: l.label, url: open ? l.url : '', locked: !open, unlockText: UNLOCK_TEXT[l.unlock - 1] };
+    }),
     customerName: String(o.CustomerName || '').trim(),
     eventType: String(o.EventType || '').trim(),
     eventDate: fmtDate_(o.EventDate),
@@ -966,6 +989,7 @@ function publicOrder_(o) {
     albumApprovedAt: iso_(o.AlbumApprovedAt),
     albumComment: String(o.AlbumComment || '').split('\n').pop(),
     // The gallery link is held back until the photo-delivery milestone is paid (when Lock delivery is on).
+    driveUnlockText: UNLOCK_TEXT[driveUnlockOf_(o) - 1],
     driveUrl: photosUnlocked && paid > 0 ? cleanDriveUrl_(o.DriveUrl) : ''
   };
 }
@@ -1017,6 +1041,8 @@ function adminOrder_(o, utrRefs) {
   base.email = String(o.Email || '').trim();
   base.reviewNote = String(o.ReviewNote || '');
   base.driveUrl = cleanDriveUrl_(o.DriveUrl);
+  base.driveUnlock = driveUnlockOf_(o);
+  base.links = linksOf_(o);
   base.reviewedAt = iso_(o.ReviewedAt);
   base.verifiedAmount = o.VerifiedAmount === '' ? null : num_(o.VerifiedAmount);
   base.ledger = ledger_(o);
@@ -1257,7 +1283,7 @@ function inr_(n) { return '₹' + Number(n).toLocaleString('en-IN'); }
 function stamp_() { return Utilities.formatDate(new Date(), TZ, 'dd MMM, HH:mm'); }
 
 // Returns 'sent · …', 'failed: …' or 'not_configured'. Never throws.
-function sendEmail_(to, subject, html, text) {
+function sendEmail_(to, subject, html, text, attachments) {
   var p = PropertiesService.getScriptProperties();
   var key = p.getProperty('RESEND_API_KEY');
   var from = p.getProperty('MAIL_FROM');
@@ -1267,7 +1293,7 @@ function sendEmail_(to, subject, html, text) {
       method: 'post',
       contentType: 'application/json',
       headers: { Authorization: 'Bearer ' + key },
-      payload: JSON.stringify({ from: from, to: [to], subject: subject, html: html, text: text }),
+      payload: JSON.stringify(attachments && attachments.length ? { from: from, to: Array.isArray(to) ? to : [to], subject: subject, html: html, text: text, attachments: attachments } : { from: from, to: Array.isArray(to) ? to : [to], subject: subject, html: html, text: text }),
       muteHttpExceptions: true
     });
     var code = res.getResponseCode();
@@ -1284,6 +1310,8 @@ function siteUrl_() {
   return String(PropertiesService.getScriptProperties().getProperty('SITE_URL') || '').replace(/\/+$/, '');
 }
 
+function emailFooter_() { return '<p style="margin:22px 0 0;padding-top:14px;border-top:1px solid #eee;font-size:12px;color:#8a8d96">Balloon Connect Photography · MSME: ' + MSME_NO + '</p>'; }
+
 function emailShell_(heading, bodyHtml, ctaLabel, ctaUrl) {
   var cta = ctaUrl
     ? '<p style="margin:24px 0 0"><a href="' + esc_(ctaUrl) + '" style="background:#F26A21;color:#292B32;text-decoration:none;font-weight:700;padding:14px 22px;border-radius:12px;display:inline-block">' + esc_(ctaLabel) + '</a></p>'
@@ -1291,24 +1319,52 @@ function emailShell_(heading, bodyHtml, ctaLabel, ctaUrl) {
   return '<div style="font-family:Inter,Arial,sans-serif;background:#FFF9F4;padding:24px"><div style="max-width:520px;margin:auto;background:#fff;border-radius:16px;padding:28px;color:#292B32">' +
     (siteUrl_() ? '<img src="' + esc_(siteUrl_()) + '/assets/logo-192.png" width="56" height="56" alt="" style="display:block;margin:0 0 8px">' : '') +
     '<p style="margin:0 0 6px;font-size:13px;color:#8a8d96">Balloon Connect Photography</p>' +
-    '<h1 style="margin:0 0 16px;font-size:22px">' + esc_(heading) + '</h1>' + bodyHtml + cta + '</div></div>';
+    '<h1 style="margin:0 0 16px;font-size:22px">' + esc_(heading) + '</h1>' + bodyHtml + cta + emailFooter_() + '</div></div>';
 }
 
+function ownerRecipients_() {
+  var p = PropertiesService.getScriptProperties();
+  var list = [];
+  [p.getProperty('OWNER_EMAIL'), p.getProperty('ADMIN_EMAILS')].forEach(function (v) {
+    String(v || '').split(/[,;\s]+/).forEach(function (e) { e = e.trim(); if (/^\S+@\S+\.\S+$/.test(e) && list.indexOf(e.toLowerCase()) === -1) list.push(e.toLowerCase()); });
+  });
+  return list;
+}
+
+// Sent as soon as a customer submits a payment: every detail plus the payment screenshot attached.
 function notifyOwnerSubmitted_(o) {
-  var to = PropertiesService.getScriptProperties().getProperty('OWNER_EMAIL');
+  var to = ownerRecipients_();
+  if (!to.length) return 'not_configured';
   var pub = publicOrder_(o);
-  var adminLink = siteUrl_() ? siteUrl_() + '/#/admin' : '';
+  var adminLink = siteUrl_() ? siteUrl_() + '/admin/' : '';
+  var claimed = num_(o.PaymentAmount);
+  var row = function (k, v) { return '<tr><td style="color:#8a8d96;padding:2px 16px 2px 0;vertical-align:top">' + k + '</td><td>' + v + '</td></tr>'; };
+  var when = o.SubmittedAt ? Utilities.formatDate(new Date(o.SubmittedAt), TZ, 'dd MMM yyyy, hh:mm a') : stamp_();
+  var next = (pub.milestones || []).filter(function (m) { return m.status === 'proof_pending' || m.status === 'due'; })[0];
   var html = emailShell_(
-    'Payment proof submitted',
-    '<p style="margin:0 0 12px"><b>' + esc_(pub.customerName) + '</b> submitted proof for <b>' + esc_(pub.reference) + '</b>.</p>' +
-    '<table style="font-size:15px;line-height:1.7"><tr><td style="color:#8a8d96;padding-right:16px">Event</td><td>' + esc_(pub.eventType) + ' · ' + esc_(pub.eventDate) + '</td></tr>' +
-    '<tr><td style="color:#8a8d96">Balance due</td><td><b>' + esc_(inr_(pub.balance)) + '</b></td></tr>' +
-    '<tr><td style="color:#8a8d96">UTR</td><td>' + esc_(pub.utr) + '</td></tr></table>' +
+    'Payment received — please verify',
+    '<p style="margin:0 0 12px"><b>' + esc_(pub.customerName) + '</b> paid for <b>' + esc_(pub.reference) + '</b>. The payment screenshot is attached.</p>' +
+    '<table style="font-size:15px;line-height:1.6">' +
+    row('Amount paid', '<b>' + esc_(inr_(claimed)) + '</b> (' + pctOf_(claimed, o) + '% of the total)') +
+    row('Payment mode', 'UPI') + row('UTR (last 5)', esc_(pub.utr)) + row('Date &amp; time', esc_(when)) +
+    row('Customer', esc_(pub.customerName) + ' · ' + esc_(String(o.Phone || '')) + (o.Email ? ' · ' + esc_(String(o.Email)) : '')) +
+    row('Event', esc_(pub.eventType) + (pub.eventDate ? ' · ' + esc_(pub.eventDate) : '')) +
+    (pub.packageName ? row('Package', esc_(pub.packageName)) : '') +
+    row('Order total', esc_(inr_(pub.total))) + row('Paid before this', esc_(inr_(pub.paid))) +
+    row('Balance after this', '<b>' + esc_(inr_(Math.max(0, round2_(pub.balance - claimed)))) + '</b>') +
+    (next ? row('Payment stage', esc_(next.pct + '% · ' + next.label)) : '') + '</table>' +
     '<p style="margin:16px 0 0;color:#5c5f68">Check the payment in your bank / UPI app before approving.</p>',
     'Review payment', adminLink);
-  var text = 'Payment proof submitted by ' + pub.customerName + ' for ' + pub.reference +
-    '. Balance ' + inr_(pub.balance) + ', UTR ' + pub.utr + (adminLink ? '. Review: ' + adminLink : '.');
-  return sendEmail_(to, 'Payment proof submitted — ' + pub.reference, html, text);
+  var text = 'Payment received from ' + pub.customerName + ' for ' + pub.reference + '. Amount ' + inr_(claimed) + ' (' + pctOf_(claimed, o) + '%), UPI, UTR ' + pub.utr + ', ' + when + '. Total ' + inr_(pub.total) + ', balance after this ' + inr_(Math.max(0, round2_(pub.balance - claimed))) + (adminLink ? '. Review: ' + adminLink : '.');
+  var attachments = [];
+  try {
+    var id = String(o.ProofFileId || '').trim();
+    if (id) {
+      var blob = DriveApp.getFileById(id).getBlob();
+      attachments.push({ filename: 'payment-' + pub.reference + '.' + (blob.getContentType() === 'image/png' ? 'png' : blob.getContentType() === 'image/webp' ? 'webp' : 'jpg'), content: Utilities.base64Encode(blob.getBytes()) });
+    }
+  } catch (e) { /* send without the attachment */ }
+  return sendEmail_(to, 'Payment received ' + inr_(claimed) + ' — ' + pub.reference + ' · ' + pub.customerName, html, text, attachments);
 }
 
 function notifyCustomerDecision_(o, decision) {

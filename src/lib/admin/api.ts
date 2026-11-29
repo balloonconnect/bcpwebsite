@@ -16,7 +16,8 @@ export type AdminOrder = Order & {
   eventDateRaw: string;
   hasProof: boolean;
   duplicateUtrRefs: string[];
-  ledger: { at: string; amount: number; utr: string; by: string; note?: string }[];
+  driveUnlock?: number;
+  ledger: { at: string; amount: number; utr: string; by: string; note?: string; mode?: string; pct?: number }[];
   deliveryBlockers?: string[];
   albumApprovedAt?: string;
 };
@@ -49,7 +50,9 @@ export type OrderForm = {
   items: { name: string; qty: string; price: string }[];
   discount: { label: string; type: "percent" | "amount"; value: string };
   customerNote: string;
-  links: { label: string; url: string }[];
+  links: { label: string; url: string; unlock?: number }[];
+  /** 1–4: which payment level releases the photos link (2 = 10%+50%). */
+  driveUnlock: number;
   deliveryPlan: Record<"booking" | "photos" | "video" | "album", string>;
   paid: string;
   stage: string;
@@ -57,7 +60,7 @@ export type OrderForm = {
 };
 export const saveOrder = (idToken: string, f: OrderForm) => call<{ order: AdminOrder }>("admin.saveOrder", { idToken, ...f });
 
-export type DetailsForm = Pick<OrderForm, "packageName" | "packageDetails" | "packageTotal" | "items" | "discount" | "customerNote" | "deliveryPlan" | "links">;
+export type DetailsForm = Pick<OrderForm, "packageName" | "packageDetails" | "packageTotal" | "items" | "discount" | "customerNote" | "deliveryPlan" | "links" | "driveUnlock">;
 export const saveDetails = (idToken: string, ref: string, f: DetailsForm) => call<{ order: AdminOrder }>("admin.saveDetails", { idToken, ref, ...f });
 
 import type { PackageConcept } from "@/data/pricing";

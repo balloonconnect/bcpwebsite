@@ -71,7 +71,7 @@ export function answer(input: string, today = new Date()): Reply {
 
   if (/\b(contact|phone|call|number|whatsapp|reach|email|mail|instagram|insta)\b/.test(t))
     return {
-      text: `You can reach Balloon Connect Photography on WhatsApp ${site.phone}, call ${PHONES.join(" / ")}, email ${site.email}, or follow @balloon_connect_photography on Instagram.`,
+      text: `You can reach Balloon Connect Photography on WhatsApp ${site.phone}, call ${PHONES.join(" / ")}, email ${site.email}, or follow @balloon_connect_photography on Instagram. MSME: ${site.msme}.`,
       actions: [WA, { label: "Instagram", href: site.instagram, external: true }, { label: "Contact page", href: "/contact/" }],
     };
 

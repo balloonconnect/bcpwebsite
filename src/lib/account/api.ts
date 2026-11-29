@@ -40,9 +40,11 @@ export type Order = {
   utr: string;
   submittedAt: string;
   claimedAmount: number;
-  history: { kind: "verified" | "earlier" | "pending" | "correction" | "cash"; at: string; amount: number; utr: string; note?: string }[];
-  /** Extra delivery links added by the studio (video, album review, reel…). */
-  links?: { label: string; url: string }[];
+  history: { kind: "verified" | "earlier" | "pending" | "correction" | "cash"; at: string; amount: number; utr: string; note?: string; /** UPI or Cash */ mode?: string; /** Share of the order total, in percent */ pct?: number }[];
+  /** Extra delivery links added by the studio. A locked link has no url until its payment rule is met. */
+  links?: { label: string; url: string; locked?: boolean; unlockText?: string; unlock?: number }[];
+  /** Payment rule that releases the photos link (e.g. "10% + 50% (photo delivery)"). */
+  driveUnlockText?: string;
   reviewNote: string;
   driveUrl: string;
   /** 10 / 50 / 30 / 10 payment split, paid in order against the running total. */
@@ -105,6 +107,8 @@ export const submitProof = (p: ProofInput) => call<{ order: Order }>("submitProo
 export const albumReview = (token: string, decision: "approve" | "comment", comment = "") => call<{ order: Order }>("albumReview", { token, decision, comment });
 export const fetchStatus = (token: string) => call<{ order: Order }>("status", { token });
 
+/** "20 Nov 2026, 5:30 pm" in Indian time. */
+export const fmtDateTime = (iso: string) => (iso ? new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true }) : "");
 export const inr = (n: number) => { const v = Number(n || 0); return "₹" + v.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 }); };
 
 export function upiLink(order: Pick<Order, "reference" | "balance">, amount = order.balance) {

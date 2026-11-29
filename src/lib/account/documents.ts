@@ -1,6 +1,6 @@
 import QRCode from "qrcode";
 import { site } from "../../data/catalog";
-import { PORTAL, upiLink, type Order } from "./api";
+import { PORTAL, upiLink, fmtDateTime, type Order } from "./api";
 
 // The built-in PDF fonts have no ₹ glyph, so documents use "Rs.".
 const rs = (n: number) => { const v = Number(n || 0); return `Rs. ${v.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 })}`; };
@@ -66,7 +66,7 @@ export async function buildOrderPdf(o: Order, kind: DocKind, contact?: { phone?:
   doc.setTextColor(...INK).setFont("helvetica", "bold").setFontSize(17).text(site.artist, tx, y + 10);
   doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(...MUTE).text(site.tagline, tx, y + 25);
   doc.text(`Serving ${site.serviceText}`, tx, y + 38);
-  const right = [site.address, site.phone, site.email, site.instagramHandle, site.url.replace(/^https?:\/\//, "")].filter(Boolean);
+  const right = [site.address, site.phone, site.email, site.instagramHandle, site.url.replace(/^https?:\/\//, ""), `MSME: ${site.msme}`].filter(Boolean);
   doc.setFontSize(8.5).text(right, W - M, y, { align: "right", lineHeightFactor: 1.5 });
   y += 62;
   doc.setDrawColor(...ACCENT).setLineWidth(1.6).line(M, y, W - M, y);
@@ -156,19 +156,25 @@ export async function buildOrderPdf(o: Order, kind: DocKind, contact?: { phone?:
   }
 
   // ── Payments received (invoice) ───────────────────────────
-  const received = (o.history || []).filter((h) => h.kind === "verified" || h.kind === "earlier");
+  const received = (o.history || []).filter((h) => h.kind === "verified" || h.kind === "earlier" || h.kind === "cash");
   if (isInvoice && received.length) {
     if (y > H - 200) { doc.addPage(); y = 48; }
     doc.setFont("helvetica", "bold").setFontSize(10).setTextColor(...INK).text("Payments received", M, y);
     autoTable(doc, {
       startY: y + 6,
-      head: [["Date", "Reference", "Amount"]],
-      body: received.map((h) => [h.at ? new Date(h.at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "Earlier payments", h.utr ? `UTR ${h.utr}` : "-", rs(h.amount)]),
+      head: [["Date & time", "Mode", "Reference", "% of total", "Amount"]],
+      body: received.map((h) => [
+        h.at ? fmtDateTime(h.at) : "Earlier payments",
+        h.kind === "cash" ? "Cash" : h.kind === "earlier" ? "-" : h.mode || "UPI",
+        h.utr ? `UTR ${h.utr}` : h.note || "-",
+        `${h.pct ?? (o.total > 0 ? Math.round((h.amount / o.total) * 1000) / 10 : 0)}%`,
+        rs(h.amount),
+      ]),
       styles: { fontSize: 9, cellPadding: 5, lineColor: [225, 225, 225], lineWidth: 0.4 },
       headStyles: { fillColor: [245, 245, 245], textColor: INK },
-      columnStyles: { 2: { halign: "right", cellWidth: 90 } },
+      columnStyles: { 3: { halign: "right", cellWidth: 62 }, 4: { halign: "right", cellWidth: 84 } },
       didParseCell: (d) => {
-        if (d.section === "head" && d.column.index === 2) d.cell.styles.halign = "right";
+        if (d.section === "head" && d.column.index >= 3) d.cell.styles.halign = "right";
       },
       margin: { left: M, right: M },
     });
@@ -218,7 +224,7 @@ export async function buildOrderPdf(o: Order, kind: DocKind, contact?: { phone?:
     doc.setPage(p);
     doc.setDrawColor(225).setLineWidth(0.5).line(M, H - 34, W - M, H - 34);
     doc.setFont("helvetica", "normal").setFontSize(8).setTextColor(...MUTE);
-    doc.text(`${site.artist}  |  ${site.phone}  |  ${site.email}`, M, H - 20);
+    doc.text(`${site.artist}  |  ${site.phone}  |  ${site.email}  |  MSME: ${site.msme}`, M, H - 20);
     doc.text(`${docNumber(kind, o.reference)}  ·  Page ${p} of ${pages}`, W - M, H - 20, { align: "right" });
   }
   return doc.output("blob");
@@ -236,20 +242,33 @@ export function downloadBlob(blob: Blob, name: string) {
 }
 
 /** A ready-to-send WhatsApp message (one tap from the admin panel). The customer downloads the PDFs from the portal link. */
+const SIGN = () => `\n\n━━━━━━━━━━━━━━\n*${site.artist}*\n_${site.tagline}_\n📞 ${site.phone}\n💬 wa.me/${site.whatsapp}\n✉️ ${site.email}\n📷 ${site.instagramHandle}\n🌐 ${site.url.replace(/^https?:\/\//, "")}\nMSME: ${site.msme}`;
+
+/** "• 20 Nov 2026, 5:30 pm · Cash · 10% · ₹2,000" for each payment received. */
+export function paymentLines(o: Order): string {
+  return (o.history || [])
+    .filter((h) => h.kind === "verified" || h.kind === "cash" || h.kind === "earlier")
+    .map((h) => `• ${h.at ? fmtDateTime(h.at) : "Earlier payment"} · ${h.kind === "cash" ? "Cash" : h.kind === "earlier" ? "Payment" : h.mode || "UPI"} · ${h.pct ?? (o.total > 0 ? Math.round((h.amount / o.total) * 1000) / 10 : 0)}% · ${rs(h.amount)}`)
+    .join("\n");
+}
+
 export function whatsappMessage(o: Order, kind: DocKind | "reminder"): string {
   const link = `${site.url}/account/?ref=${encodeURIComponent(o.reference)}`;
   const name = (o.customerName || "").split(" ")[0] || "there";
   const { lines, discount } = orderLines(o);
   const itemsTxt = lines.map((l) => `• ${l.name}${l.qty > 1 ? ` × ${l.qty}` : ""} — ${rs(l.amount)}`).join("\n");
-  const head = `Hi ${name}, this is Balloon Connect Photography.${o.customerNote ? `\n\n${o.customerNote}` : ""}`;
+  const head = `🌟 *${site.artist}*\n\nHi ${name}, thank you for choosing us!${o.customerNote ? `\n\n${o.customerNote}` : ""}`;
+  const disc = discount ? `${discount.label}: -${rs(discount.amount)}\n` : "";
   if (kind === "quotation") {
-    return `${head}\n\nYour quotation ${docNumber("quotation", o.reference)}:\n${itemsTxt}\n\n${discount ? `${discount.label}: -${rs(discount.amount)}\n` : ""}Total: ${rs(o.total)}\nBooking advance (10%): ${rs(o.milestones?.[0]?.amount ?? 0)}\n\nView your package, payment schedule and download the quotation PDF here:\n${link}\n\nThank you!`;
+    return `${head}\n\n*Quotation ${docNumber("quotation", o.reference)}*\n${itemsTxt}\n\n${disc}*Total: ${rs(o.total)}*\nBooking advance (10%): ${rs(o.milestones?.[0]?.amount ?? 0)}\n\nSee your package, payment schedule and download the quotation PDF:\n${link}${SIGN()}`;
   }
   if (kind === "invoice") {
-    return `${head}\n\nYour invoice ${docNumber("invoice", o.reference)}:\n${itemsTxt}\n\n${discount ? `${discount.label}: -${rs(discount.amount)}\n` : ""}Total: ${rs(o.total)}\nPaid: ${rs(o.paid)}\nBalance: ${rs(o.balance)}\n\nDownload the invoice PDF and pay by UPI here:\n${link}\n\nThank you!`;
+    const pays = paymentLines(o);
+    return `${head}\n\n*Invoice ${docNumber("invoice", o.reference)}*\n${itemsTxt}\n\n${disc}*Total: ${rs(o.total)}*\n${pays ? `\n*Payments received*\n${pays}\n\n` : ""}Paid: ${rs(o.paid)}\nBalance: ${rs(o.balance)}\n\nDownload the invoice PDF${o.balance > 0 ? " and pay by UPI" : ""}:\n${link}${SIGN()}`;
   }
   const next = (o.milestones || []).find((m) => m.status === "due");
-  return `${head}\n\nA small reminder for booking ${o.reference}: ${next ? `${next.label} of ${rs(Math.max(0, next.amount - next.paid))} is due.` : `balance ${rs(o.balance)} is due.`}\n\nPay by UPI and share the proof here:\n${link}\n\nThank you!`;
+  const pays = paymentLines(o);
+  return `${head}\n\nA friendly reminder for booking ${o.reference}: ${next ? `${next.label} of ${rs(Math.max(0, next.amount - next.paid))} is due.` : `balance ${rs(o.balance)} is due.`}${pays ? `\n\n*Payments received so far*\n${pays}` : ""}\n\nPay by UPI and share the proof here:\n${link}${SIGN()}`;
 }
 
 /** wa.me link to the customer's own number (10-digit Indian mobile). */

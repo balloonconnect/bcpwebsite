@@ -10,6 +10,8 @@ export const site = {
   email: "balloonconnectcbe@gmail.com",
   /** Printed on quotations and invoices. */
   address: "Coimbatore, Tamil Nadu",
+  /** MSME (Udyam) registration — shown on the site, quotations, invoices, WhatsApp messages and emails. */
+  msme: "UDYAM-TN-03-0160318",
   instagram: "https://www.instagram.com/balloon_connect_photography/",
   instagramHandle: "@balloon_connect_photography",
   /** Cities BCP shoots in. */

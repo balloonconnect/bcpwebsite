@@ -114,6 +114,7 @@ export const TA_APP: Record<string, string> = {
   "We couldn't prepare the PDF. Please try again.": "PDF-ஐத் தயாரிக்க முடியவில்லை. மீண்டும் முயலவும்.",
   "Message from the studio": "ஸ்டுடியோவின் செய்தி",
   "Cash received": "ரொக்கமாகப் பெறப்பட்டது",
+  "Unlocks after": "இதற்குப் பிறகு திறக்கும்",
   "Your links": "உங்கள் இணைப்புகள்",
   "You receive:": "நீங்கள் பெறுவது:",
   "Your date is reserved": "உங்கள் தேதி உறுதிசெய்யப்படுகிறது",
