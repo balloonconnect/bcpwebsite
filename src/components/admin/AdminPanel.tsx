@@ -32,6 +32,7 @@ export default function AdminPanel() {
   const [ready, setReady] = useState(false);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [stages, setStages] = useState<string[]>([]);
+  const [nextRef, setNextRef] = useState("");
   const [admin, setAdmin] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -54,6 +55,7 @@ export default function AdminPanel() {
       const d = await listOrders(t);
       setOrders(d.orders);
       setStages(d.stages);
+      setNextRef(d.nextRef || "");
       setAdmin(d.admin);
     } catch (e) {
       const err = e as Error & { code?: string };
@@ -141,8 +143,8 @@ export default function AdminPanel() {
 
               <div>
                 {form ? (
-                  <OrderEditor key={form.reference || "new"} token={token} stages={stages} initial={form} onCancel={() => setForm(null)}
-                    onSaved={(o) => { replaceOrder(o); setForm(null); setSel(o.reference); }} />
+                  <OrderEditor key={form.reference || "new"} token={token} stages={stages} nextRef={nextRef} initial={form} onCancel={() => setForm(null)}
+                    onSaved={(o) => { replaceOrder(o); setForm(null); setSel(o.reference); setNextRef((n) => (n && o.reference === n ? n.replace(/(\d+)$/, (d) => String(Number(d) + 1).padStart(d.length, "0")) : n)); }} />
                 ) : current ? (
                   <Detail key={current.reference} token={token} order={current} stages={stages} onChange={replaceOrder}
                     onEdit={() => setForm({ existing: true, reference: current.reference, customerName: current.customerName, phone: current.phone, email: current.email, eventType: current.eventType, eventDate: current.eventDateRaw, total: String(current.total), paid: String(current.paid), stage: current.stage, driveUrl: current.driveUrl })} />
@@ -205,7 +207,7 @@ function Detail({ token, order, stages, onChange, onEdit }: { token: string; ord
       <div className="flex items-start justify-between gap-4">
         <div>
           <h2 className="font-display text-[1.75rem] leading-tight">{order.customerName}</h2>
-          <p className="mt-1 text-[13px] text-mute">{order.reference} · {order.phone}{order.email ? ` · ${order.email}` : ""}</p>
+          <p className="mt-1 text-[13px] text-mute"><button type="button" className="underline decoration-line underline-offset-2" title="Copy reference" onClick={() => { try { void navigator.clipboard.writeText(order.reference); } catch { /* ignore */ } }} data-testid="admin-copy-ref">{order.reference}</button> · {order.phone}{order.email ? ` · ${order.email}` : ""}</p>
         </div>
         <button type="button" className="link-line shrink-0" onClick={onEdit} data-testid="admin-edit">Edit</button>
       </div>
@@ -308,7 +310,7 @@ function Review({ token, order, onChange }: { token: string; order: AdminOrder; 
 
 /* ───────────────────────────── create / edit ───────────────────────────── */
 
-function OrderEditor({ token, stages, initial, onSaved, onCancel }: { token: string; stages: string[]; initial: OrderForm; onSaved: (o: AdminOrder) => void; onCancel: () => void }) {
+function OrderEditor({ token, stages, nextRef, initial, onSaved, onCancel }: { token: string; stages: string[]; nextRef: string; initial: OrderForm; onSaved: (o: AdminOrder) => void; onCancel: () => void }) {
   const [f, setF] = useState<OrderForm>(initial);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -328,7 +330,8 @@ function OrderEditor({ token, stages, initial, onSaved, onCancel }: { token: str
   return (
     <form onSubmit={submit} className="grid gap-5" data-testid="admin-form">
       <h2 className="font-display text-[1.75rem]">{f.existing ? `Edit ${f.reference}` : "New order"}</h2>
-      {!f.existing && field("reference", "Reference (leave blank to generate)", { placeholder: "BCP-2026-0150", autoCapitalize: "characters" })}
+      {!f.existing && field("reference", "Booking reference", { placeholder: nextRef ? `Auto: ${nextRef}` : "Auto-generated", autoCapitalize: "characters" })}
+      {!f.existing && <p className="-mt-3 text-[13px] text-mute" data-testid="admin-ref-hint">Leave blank and the next reference{nextRef ? ` (${nextRef})` : ""} is generated automatically. The customer signs in with it and their mobile number.</p>}
       {field("customerName", "Customer name")}
       {field("phone", "Mobile number", { type: "tel", inputMode: "tel", placeholder: "98765 43210" })}
       {field("email", "Email (optional)", { type: "email" })}

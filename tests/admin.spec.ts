@@ -15,7 +15,7 @@ async function setup(page: Page, orders: O[]) {
     const b = JSON.parse(route.request().postData() || "{}");
     calls.push(b);
     const reply = (j: unknown) => route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(j) });
-    if (b.action === "admin.orders") return reply({ ok: true, data: { admin: "owner@example.com", stages: ["Booked", "Shoot done", "Copy files", "Culling", "Editing", "Instagram prep", "Album design", "Customer review", "Delivered"], orders: list } });
+    if (b.action === "admin.orders") return reply({ ok: true, data: { admin: "owner@example.com", nextRef: "BCP-NOV26-001", stages: ["Booked", "Shoot done", "Copy files", "Culling", "Editing", "Instagram prep", "Album design", "Customer review", "Delivered"], orders: list } });
     if (b.action === "admin.setStage" && b.stage === "Delivered") return reply({ ok: false, error: "delivery_blocked", message: "Cannot mark as Delivered yet: payment is not cleared." });
     if (b.action === "admin.setStage") return reply({ ok: true, data: { stage: b.stage } });
     if (b.action === "admin.saveOrder") {
@@ -99,4 +99,12 @@ test("Delivered is blocked with the reasons shown", async ({ page }) => {
   await expect(page.getByTestId("admin-blockers")).toContainText("the customer has not approved the album");
   await page.getByTestId("admin-stage").selectOption("Delivered");
   await expect(page.getByText("Cannot mark as Delivered yet: payment is not cleared.")).toBeVisible();
+});
+
+test("new order shows the auto-generated reference hint", async ({ page }) => {
+  await setup(page, [mk()]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-new").click();
+  await expect(page.getByTestId("admin-ref-hint")).toContainText("BCP-NOV26-001");
+  await expect(page.getByLabel("Booking reference")).toHaveAttribute("placeholder", "Auto: BCP-NOV26-001");
 });

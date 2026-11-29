@@ -22,7 +22,7 @@ export const STATUS_TEXT: Record<Order["status"], string> = {
   APPROVED: "Fully paid",
 };
 
-export const listOrders = (idToken: string) => call<{ admin: string; stages: string[]; orders: AdminOrder[] }>("admin.orders", { idToken });
+export const listOrders = (idToken: string) => call<{ admin: string; stages: string[]; orders: AdminOrder[]; nextRef?: string }>("admin.orders", { idToken });
 export const getProof = (idToken: string, ref: string) => call<{ mime: string; data: string }>("admin.proof", { idToken, ref });
 export const decide = (idToken: string, p: { ref: string; decision: "approve" | "reject"; note?: string; driveUrl?: string; verifiedAmount?: number; verified?: boolean }) =>
   call<{ order: AdminOrder }>("admin.decide", { idToken, ...p });

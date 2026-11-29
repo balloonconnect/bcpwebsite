@@ -360,7 +360,7 @@ function actionAdminOrders_(body) {
     orders.push(a);
   });
   orders.reverse();
-  return { admin: admin, stages: STAGES, orders: orders };
+  return { admin: admin, stages: STAGES, orders: orders, nextRef: nextReference_(data) };
 }
 
 // Matches the references already used in the sheet: BCP-OCT26-001, BCP-OCT26-002, …
