@@ -118,4 +118,9 @@ export const TA_APP: Record<string, string> = {
   "Your edited photos": "உங்கள் எடிட் செய்த புகைப்படங்கள்",
   "Your video and album layout": "உங்கள் வீடியோ மற்றும் ஆல்பம் வடிவமைப்பு",
   "Your album and frame": "உங்கள் ஆல்பம் மற்றும் பிரேம்",
+  "Discount": "தள்ளுபடி",
+  "Website offer": "இணையதள சலுகை",
+  "off": "தள்ளுபடி",
+  "you save": "நீங்கள் சேமிப்பது",
+  "Mega Sale": "மெகா சேல்",
 };

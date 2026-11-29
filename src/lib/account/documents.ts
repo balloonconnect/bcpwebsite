@@ -3,7 +3,7 @@ import { site } from "../../data/catalog";
 import { PORTAL, upiLink, type Order } from "./api";
 
 // The built-in PDF fonts have no ₹ glyph, so documents use "Rs.".
-const rs = (n: number) => `Rs. ${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const rs = (n: number) => { const v = Number(n || 0); return `Rs. ${v.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 })}`; };
 const today = () => new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 const ACCENT: [number, number, number] = [226, 94, 36];
 const INK: [number, number, number] = [17, 17, 17];
@@ -32,6 +32,7 @@ async function dataUrl(url: string): Promise<string | null> {
 /** The package + extra items as printable lines. Older orders with no package details still get one line. */
 export function orderLines(o: Order) {
   const pkgTotal = o.packageTotal ?? Math.max(0, o.total - (o.extrasTotal || 0));
+  const discount = o.discount && o.discount.amount > 0 ? o.discount : null;
   const lines = [
     {
       name: o.packageName || `${o.eventType || "Photography"} package`,
@@ -42,7 +43,7 @@ export function orderLines(o: Order) {
     },
     ...(o.items || []).map((i) => ({ name: i.name, details: [] as string[], qty: i.qty, rate: i.price, amount: i.amount })),
   ];
-  return { lines, pkgTotal, extras: o.extrasTotal || 0 };
+  return { lines, pkgTotal, extras: o.extrasTotal || 0, discount };
 }
 
 /** Builds a quotation or invoice PDF in the browser (jsPDF is loaded on demand) and returns it as a Blob. */
@@ -54,7 +55,7 @@ export async function buildOrderPdf(o: Order, kind: DocKind, contact?: { phone?:
   const M = 40;
   const last = () => (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
   const isInvoice = kind === "invoice";
-  const { lines, pkgTotal, extras } = orderLines(o);
+  const { lines, pkgTotal, extras, discount } = orderLines(o);
   const ms = o.milestones || [];
 
   // ── Letterhead ────────────────────────────────────────────
@@ -109,6 +110,7 @@ export async function buildOrderPdf(o: Order, kind: DocKind, contact?: { phone?:
 
   // ── Totals ────────────────────────────────────────────────
   const totals: [string, string, boolean?][] = [["Package", rs(pkgTotal)]];
+  if (discount) totals.push([`${discount.label}${discount.type === "percent" ? ` (${discount.value}%)` : ""}`, `- ${rs(discount.amount)}`]);
   if (extras > 0) totals.push(["Additional items", rs(extras)]);
   totals.push(["Total", rs(o.total), true]);
   if (isInvoice) {
@@ -119,7 +121,7 @@ export async function buildOrderPdf(o: Order, kind: DocKind, contact?: { phone?:
     startY: y,
     body: totals.map(([k, v]) => [k, v]),
     styles: { fontSize: 10, cellPadding: 5, lineColor: [225, 225, 225], lineWidth: 0.4 },
-    columnStyles: { 0: { cellWidth: 110 }, 1: { halign: "right" } },
+    columnStyles: { 0: { cellWidth: 140 }, 1: { halign: "right" } },
     tableWidth: 290,
     margin: { left: W - M - 290, right: M },
     didParseCell: (d) => {
@@ -237,14 +239,14 @@ export function downloadBlob(blob: Blob, name: string) {
 export function whatsappMessage(o: Order, kind: DocKind | "reminder"): string {
   const link = `${site.url}/account/?ref=${encodeURIComponent(o.reference)}`;
   const name = (o.customerName || "").split(" ")[0] || "there";
-  const { lines } = orderLines(o);
+  const { lines, discount } = orderLines(o);
   const itemsTxt = lines.map((l) => `• ${l.name}${l.qty > 1 ? ` × ${l.qty}` : ""} — ${rs(l.amount)}`).join("\n");
   const head = `Hi ${name}, this is Balloon Connect Photography.${o.customerNote ? `\n\n${o.customerNote}` : ""}`;
   if (kind === "quotation") {
-    return `${head}\n\nYour quotation ${docNumber("quotation", o.reference)}:\n${itemsTxt}\n\nTotal: ${rs(o.total)}\nBooking advance (10%): ${rs(o.milestones?.[0]?.amount ?? 0)}\n\nView your package, payment schedule and download the quotation PDF here:\n${link}\n\nThank you!`;
+    return `${head}\n\nYour quotation ${docNumber("quotation", o.reference)}:\n${itemsTxt}\n\n${discount ? `${discount.label}: -${rs(discount.amount)}\n` : ""}Total: ${rs(o.total)}\nBooking advance (10%): ${rs(o.milestones?.[0]?.amount ?? 0)}\n\nView your package, payment schedule and download the quotation PDF here:\n${link}\n\nThank you!`;
   }
   if (kind === "invoice") {
-    return `${head}\n\nYour invoice ${docNumber("invoice", o.reference)}:\n${itemsTxt}\n\nTotal: ${rs(o.total)}\nPaid: ${rs(o.paid)}\nBalance: ${rs(o.balance)}\n\nDownload the invoice PDF and pay by UPI here:\n${link}\n\nThank you!`;
+    return `${head}\n\nYour invoice ${docNumber("invoice", o.reference)}:\n${itemsTxt}\n\n${discount ? `${discount.label}: -${rs(discount.amount)}\n` : ""}Total: ${rs(o.total)}\nPaid: ${rs(o.paid)}\nBalance: ${rs(o.balance)}\n\nDownload the invoice PDF and pay by UPI here:\n${link}\n\nThank you!`;
   }
   const next = (o.milestones || []).find((m) => m.status === "due");
   return `${head}\n\nA small reminder for booking ${o.reference}: ${next ? `${next.label} of ${rs(Math.max(0, next.amount - next.paid))} is due.` : `balance ${rs(o.balance)} is due.`}\n\nPay by UPI and share the proof here:\n${link}\n\nThank you!`;

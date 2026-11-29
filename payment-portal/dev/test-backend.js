@@ -510,4 +510,36 @@ t('the customer note is capped and unknown order is rejected', () => {
   assert.equal(details(g, { ref: 'BCP-2026-9999' }).error, 'not_found');
 });
 
+console.log('Discounts');
+t('a percentage discount applies to the package price only; the split follows the net package', () => {
+  const g = fresh();
+  const r = details(g, { packageTotal: 10000, discount: { label: 'Website offer', type: 'percent', value: 10 }, items: [{ name: 'Extra sheet', qty: 2, price: 500 }] });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const o = login(g).data.order;
+  assert.equal(o.packageTotal, 10000); assert.equal(o.discount.amount, 1000); assert.equal(o.discount.label, 'Website offer');
+  assert.equal(o.total, 10000 - 1000 + 1000);
+  assert.deepEqual(o.milestones.map((m) => m.amount), [900, 4500, 2700, 900 + 1000], 'split of the 9000 net + extras in the last');
+});
+t('a fixed discount works, is shown with a default label, and cannot exceed the package price', () => {
+  const g = fresh();
+  details(g, { packageTotal: 10000, discount: { type: 'amount', value: 750 } });
+  const o = login(g).data.order;
+  assert.equal(o.discount.amount, 750); assert.equal(o.discount.label, 'Discount'); assert.equal(o.total, 9250);
+  assert.equal(details(g, { packageTotal: 10000, discount: { type: 'amount', value: 10001 } }).error, 'invalid_discount');
+  assert.equal(details(g, { packageTotal: 10000, discount: { type: 'percent', value: 101 } }).error, 'invalid_discount');
+});
+t('no discount by default; removing it restores the full price', () => {
+  const g = fresh();
+  assert.equal(login(g).data.order.discount.amount, 0);
+  details(g, { packageTotal: 10000, discount: { label: 'X', type: 'percent', value: 10 } });
+  details(g, { packageTotal: 10000, discount: { type: 'amount', value: 0 } });
+  const o = login(g).data.order; assert.equal(o.total, 10000); assert.equal(o.discount.amount, 0);
+});
+t('creating an order with a discount stores it', () => {
+  const g = fresh();
+  const r = g.call({ action: 'admin.saveOrder', idToken: 'GOOD', customerName: 'New Cust', phone: '9876500001', eventType: 'Baby', eventDate: '2026-12-20', packageTotal: 5499, discount: { label: 'Mega Sale', type: 'percent', value: 10 }, paid: 0 });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.data.order.discount.amount, 549.9); assert.equal(r.data.order.total, 4949.1);
+});
+
 console.log(`\n${passed} backend checks passed`);

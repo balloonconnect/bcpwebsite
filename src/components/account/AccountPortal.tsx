@@ -265,10 +265,15 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
             </section>
           )}
 
-          {(order.packageName || (order.packageDetails && order.packageDetails.length > 0)) && (
+          {(order.packageName || (order.packageDetails && order.packageDetails.length > 0) || (order.discount && order.discount.amount > 0)) && (
             <section aria-labelledby="acct-package" data-testid="acct-package">
               <h2 id="acct-package" className="eyebrow">{tr("Your package")}</h2>
               {order.packageName && <p className="mt-3 font-display text-[1.5rem] leading-tight" data-testid="acct-package-name">{order.packageName}</p>}
+              {order.discount && order.discount.amount > 0 && (
+                <p className="mt-3 inline-block rounded-full bg-bone px-3 py-1.5 text-[13px]" data-testid="acct-saving">
+                  {tr(order.discount.label || "Discount")}{order.discount.type === "percent" ? ` · ${order.discount.value}% ${tr("off")}` : ""} — {tr("you save")} {inr(order.discount.amount)}
+                </p>
+              )}
               {order.packageDetails && order.packageDetails.length > 0 && (
                 <ul className="mt-3 list-disc space-y-1.5 pl-5 text-[15px] text-mute">
                   {order.packageDetails.map((d) => <li key={d}>{d}</li>)}
@@ -298,7 +303,8 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
             <dl className="mt-4 divide-y divide-line border-y border-line text-[15px]">
               <Row k={tr("Event")} v={order.eventType} />
               <Row k={tr("Event date")} v={order.eventDate} />
-              {order.extrasTotal ? <Row k={tr("Package")} v={inr(order.packageTotal ?? order.total - order.extrasTotal)} /> : null}
+              {order.extrasTotal || order.discount?.amount ? <Row k={tr("Package")} v={inr(order.packageTotal ?? order.total - (order.extrasTotal || 0))} /> : null}
+              {order.discount && order.discount.amount > 0 ? <Row k={tr(order.discount.label || "Discount")} v={`− ${inr(order.discount.amount)}`} testId="acct-discount" /> : null}
               {order.extrasTotal ? <Row k={tr("Additional items")} v={inr(order.extrasTotal)} /> : null}
               <Row k={tr("Total")} v={inr(order.total)} />
               <Row k={tr("Paid")} v={inr(order.paid)} />

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Plus } from "lucide-react";
 import { SplitText } from "../AnimationWrapper";
+import { catalogue, serviceById } from "@/data/pricing";
 import { inr } from "@/lib/account/api";
 import { buildOrderPdf, docFileName, downloadBlob, whatsappLink, whatsappMessage, type DocKind } from "@/lib/account/documents";
 import { GOOGLE_CLIENT_ID, STATUS_TEXT, decide, getProof, listOrders, saveDetails, saveOrder, setStage, type AdminOrder, type DetailsForm, type OrderForm } from "@/lib/admin/api";
@@ -26,7 +27,7 @@ const FILTERS = [
   { id: "APPROVED", label: "Paid" },
 ] as const;
 
-const EMPTY: OrderForm = { existing: false, reference: "", customerName: "", phone: "", email: "", eventType: "", eventDate: "", packageName: "", packageDetails: "", packageTotal: "", items: [], customerNote: "", deliveryPlan: { booking: "", photos: "", video: "", album: "" }, paid: "0", stage: "", driveUrl: "" };
+const EMPTY: OrderForm = { existing: false, reference: "", customerName: "", phone: "", email: "", eventType: "", eventDate: "", packageName: "", packageDetails: "", packageTotal: "", items: [], discount: { label: "", type: "percent", value: "" }, customerNote: "", deliveryPlan: { booking: "", photos: "", video: "", album: "" }, paid: "0", stage: "", driveUrl: "" };
 
 export default function AdminPanel() {
   const [token, setToken] = useState<string | null>(null);
@@ -148,7 +149,7 @@ export default function AdminPanel() {
                     onSaved={(o) => { replaceOrder(o); setForm(null); setSel(o.reference); setNextRef((n) => (n && o.reference === n ? n.replace(/(\d+)$/, (d) => String(Number(d) + 1).padStart(d.length, "0")) : n)); }} />
                 ) : current ? (
                   <Detail key={current.reference} token={token} order={current} stages={stages} onChange={replaceOrder}
-                    onEdit={() => setForm({ existing: true, reference: current.reference, customerName: current.customerName, phone: current.phone, email: current.email, eventType: current.eventType, eventDate: current.eventDateRaw, packageName: current.packageName || "", packageDetails: (current.packageDetails || []).join("\n"), packageTotal: String(current.packageTotal ?? current.total), items: (current.items || []).map((i) => ({ name: i.name, qty: String(i.qty), price: String(i.price) })), customerNote: current.customerNote || "", deliveryPlan: planOf(current), paid: String(current.paid), stage: current.stage, driveUrl: current.driveUrl })} />
+                    onEdit={() => setForm({ existing: true, reference: current.reference, customerName: current.customerName, phone: current.phone, email: current.email, eventType: current.eventType, eventDate: current.eventDateRaw, packageName: current.packageName || "", packageDetails: (current.packageDetails || []).join("\n"), packageTotal: String(current.packageTotal ?? current.total), items: (current.items || []).map((i) => ({ name: i.name, qty: String(i.qty), price: String(i.price) })), discount: discountForm(current), customerNote: current.customerNote || "", deliveryPlan: planOf(current), paid: String(current.paid), stage: current.stage, driveUrl: current.driveUrl })} />
                 ) : (
                   <p className="text-mute">Select an order to review payments, update progress or edit details.</p>
                 )}
@@ -413,15 +414,50 @@ const PLAN_KEYS = [
   { key: "video", label: "30% · Video & album layout", ph: "Highlight video and album layout for approval" },
   { key: "album", label: "10% · Album & frame delivery", ph: "Printed album and frame" },
 ] as const;
+const discountForm = (o: AdminOrder): DetailsForm["discount"] => (o.discount && o.discount.amount > 0 ? { label: o.discount.label, type: o.discount.type, value: String(o.discount.value) } : { label: "", type: "percent", value: "" });
 const planOf = (o: AdminOrder): DetailsForm["deliveryPlan"] => ({ booking: o.deliveryPlan?.booking || "", photos: o.deliveryPlan?.photos || "", video: o.deliveryPlan?.video || "", album: o.deliveryPlan?.album || "" });
 
 /** Package, additional items, message to the customer and delivery plan — used when creating an order and when editing details. */
 function PackageFields({ f, setF }: { f: DetailsForm; setF: React.Dispatch<React.SetStateAction<any>> }) { // eslint-disable-line @typescript-eslint/no-explicit-any
   const setItem = (i: number, patch: Partial<DetailsForm["items"][number]>) => setF((p: DetailsForm) => ({ ...p, items: p.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) }));
   const num = (v: string) => { const n = Number(String(v).replace(/[,\s₹]/g, "")); return Number.isFinite(n) ? n : 0; };
-  const grandTotal = num(f.packageTotal) + f.items.reduce((n, it) => n + num(it.qty) * num(it.price), 0);
+  const gross = num(f.packageTotal);
+  const dv = num(f.discount.value);
+  const discountAmt = Math.min(gross, f.discount.type === "percent" ? Math.round(gross * Math.min(dv, 100)) / 100 : dv);
+  const net = gross - discountAmt;
+  const extras = f.items.reduce((n, it) => n + num(it.qty) * num(it.price), 0);
+  const grandTotal = net + extras;
+  const split = [10, 50, 30, 10].map((pct, i, a) => (i === a.length - 1 ? 0 : Math.round(net * pct) / 100));
+  split[3] = Math.round((grandTotal - split[0] - split[1] - split[2]) * 100) / 100;
+  const [pick, setPick] = useState("");
+  const chosen = catalogue.packages.find((p) => p.id === pick);
+  const choose = (id: string) => {
+    setPick(id);
+    const pkg = catalogue.packages.find((p) => p.id === id);
+    if (!pkg) return;
+    const details = (pkg.groups ? pkg.groups.flatMap((g) => g.items) : pkg.included || []).join("\n");
+    setF((p: DetailsForm) => ({ ...p, packageName: pkg.name, packageDetails: details, packageTotal: pkg.startingPrice == null ? p.packageTotal : String(pkg.startingPrice) }));
+  };
+  const addOn = (id: string) => {
+    const sv = serviceById(id);
+    if (sv) setF((p: DetailsForm) => ({ ...p, items: [...p.items, { name: sv.name, qty: "1", price: sv.price == null ? "" : String(sv.price) }] }));
+  };
   return (
     <>
+      <div data-testid="admin-picker">
+        <label htmlFor="of-pick" className="label">Start from one of our website packages</label>
+        <select id="of-pick" className="field-box mt-2" value={pick} onChange={(e) => choose(e.target.value)} data-testid="admin-pick">
+          <option value="">Custom package (type below)</option>
+          {catalogue.packages.map((p) => <option key={p.id} value={p.id}>{p.name}{p.startingPrice != null ? ` — ${inr(p.startingPrice)}` : ""}</option>)}
+        </select>
+        {chosen && chosen.addOns.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-2" aria-label="Suggested add-ons">
+            {chosen.addOns.map((id) => serviceById(id)).filter((sv) => sv && sv.price != null).map((sv) => (
+              <button key={sv!.id} type="button" className="rounded-full border border-line px-3 py-1.5 text-[13px] hover:bg-bone" onClick={() => addOn(sv!.id)} data-testid={`admin-addon-${sv!.id}`}>+ {sv!.name} · {inr(sv!.price as number)}</button>
+            ))}
+          </div>
+        )}
+      </div>
       <div>
         <label htmlFor="of-packageName" className="label">Package name (shown to the customer)</label>
         <input id="of-packageName" className="field-box mt-2" value={f.packageName} onChange={(e) => setF((p: DetailsForm) => ({ ...p, packageName: e.target.value }))} placeholder="Baby Shoot Gold" />
@@ -448,10 +484,23 @@ function PackageFields({ f, setF }: { f: DetailsForm; setF: React.Dispatch<React
         <button type="button" className="btn-ghost w-fit !min-h-[40px] !px-4" onClick={() => setF((p: DetailsForm) => ({ ...p, items: [...p.items, { name: "", qty: "1", price: "" }] }))} data-testid="admin-add-item"><Plus className="mr-1 inline h-4 w-4" />Add item</button>
       </fieldset>
 
-      <div className="flex justify-between border-y border-line py-3 text-[15px]" data-testid="admin-total-calc">
-        <span className="text-mute">Order total (package + additional items)</span>
-        <span>{inr(grandTotal)}</span>
-      </div>
+      <fieldset className="grid gap-3" data-testid="admin-discount">
+        <legend className="label">Discount on the package price (shown to the customer)</legend>
+        <div className="grid grid-cols-[1fr_96px_96px] gap-2">
+          <div><label htmlFor="dc-label" className="sr-only">Discount label</label><input id="dc-label" className="field-box" placeholder="Label, e.g. Website offer" value={f.discount.label} onChange={(e) => setF((p: DetailsForm) => ({ ...p, discount: { ...p.discount, label: e.target.value } }))} /></div>
+          <div><label htmlFor="dc-type" className="sr-only">Discount type</label><select id="dc-type" className="field-box" value={f.discount.type} onChange={(e) => setF((p: DetailsForm) => ({ ...p, discount: { ...p.discount, type: e.target.value as "percent" | "amount" } }))}><option value="percent">%</option><option value="amount">₹</option></select></div>
+          <div><label htmlFor="dc-value" className="sr-only">Discount value</label><input id="dc-value" className="field-box" inputMode="decimal" placeholder="Value" value={f.discount.value} onChange={(e) => setF((p: DetailsForm) => ({ ...p, discount: { ...p.discount, value: e.target.value } }))} /></div>
+        </div>
+        <button type="button" className="link-line w-fit text-[13px]" onClick={() => setF((p: DetailsForm) => ({ ...p, discount: { label: "Website offer", type: "percent", value: "10" } }))} data-testid="admin-discount-offer">Apply the 10% website offer</button>
+      </fieldset>
+
+      <dl className="divide-y divide-line border-y border-line text-[15px]" data-testid="admin-total-calc">
+        <div className="flex justify-between py-2"><dt className="text-mute">Package</dt><dd>{inr(gross)}</dd></div>
+        {discountAmt > 0 && <div className="flex justify-between py-2"><dt className="text-mute">{f.discount.label || "Discount"}</dt><dd>− {inr(discountAmt)}</dd></div>}
+        {extras > 0 && <div className="flex justify-between py-2"><dt className="text-mute">Additional items</dt><dd>{inr(extras)}</dd></div>}
+        <div className="flex justify-between py-2"><dt>Order total</dt><dd>{inr(grandTotal)}</dd></div>
+      </dl>
+      <p className="-mt-3 text-[13px] text-mute" data-testid="admin-split">Payment plan: {inr(split[0])} booking · {inr(split[1])} photos · {inr(split[2])} video &amp; album layout · {inr(split[3])} album &amp; frame{extras > 0 ? " (incl. additional items)" : ""}</p>
 
       <fieldset className="grid gap-3" data-testid="admin-plan">
         <legend className="label">Delivery plan — what the customer receives when each payment stage is paid</legend>
@@ -475,7 +524,7 @@ function PackageFields({ f, setF }: { f: DetailsForm; setF: React.Dispatch<React
 function DetailsEditor({ token, order, openWithItem, onSaved, onCancel }: { token: string; order: AdminOrder; openWithItem: boolean; onSaved: (o: AdminOrder) => void; onCancel: () => void }) {
   const base: DetailsForm = {
     packageName: order.packageName || "", packageDetails: (order.packageDetails || []).join("\n"), packageTotal: String(order.packageTotal ?? order.total),
-    items: (order.items || []).map((i) => ({ name: i.name, qty: String(i.qty), price: String(i.price) })), customerNote: order.customerNote || "", deliveryPlan: planOf(order),
+    items: (order.items || []).map((i) => ({ name: i.name, qty: String(i.qty), price: String(i.price) })), discount: discountForm(order), customerNote: order.customerNote || "", deliveryPlan: planOf(order),
   };
   const [f, setF] = useState<DetailsForm>(openWithItem ? { ...base, items: [...base.items, { name: "", qty: "1", price: "" }] } : base);
   const [busy, setBusy] = useState(false);

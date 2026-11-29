@@ -254,3 +254,14 @@ test("customer sees the studio message and what each payment delivers", async ({
   await expect(page.getByTestId("acct-delivers").nth(1)).toContainText("30 edited photos in a private gallery");
   await page.goto("/account/");
 });
+
+test("customer sees the committed package and the discount applied", async ({ page }) => {
+  await mockApi(page, order({ total: 9000, paid: 900, balance: 8100, packageName: "Baby Shoot Package", packageDetails: ["Candid photography"], packageTotal: 10000, discount: { label: "Website offer", type: "percent", value: 10, amount: 1000 } }));
+  await login(page);
+  await expect(page.getByTestId("acct-saving")).toContainText("Website offer");
+  await expect(page.getByTestId("acct-saving")).toContainText("10%");
+  await expect(page.getByTestId("acct-saving")).toContainText("1,000");
+  await expect(page.getByTestId("acct-discount")).toContainText("1,000");
+  await expect(page.getByTestId("acct-order")).toContainText("10,000");
+  await expect(page.getByTestId("acct-order")).toContainText("9,000");
+});

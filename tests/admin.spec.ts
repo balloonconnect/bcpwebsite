@@ -25,8 +25,9 @@ async function setup(page: Page, orders: O[]) {
     }
     if (b.action === "admin.saveDetails") {
       const extras = (b.items || []).reduce((n: number, i: O) => n + Number(i.qty) * Number(i.price), 0);
-      const total = Number(b.packageTotal) + extras;
-      return reply({ ok: true, data: { order: mk({ packageName: b.packageName, packageDetails: String(b.packageDetails || "").split("\n").filter(Boolean), packageTotal: Number(b.packageTotal), items: (b.items || []).map((i: O) => ({ name: i.name, qty: Number(i.qty), price: Number(i.price), amount: Number(i.qty) * Number(i.price) })), customerNote: b.customerNote, deliveryPlan: b.deliveryPlan, total, balance: total - 5000, milestones: [{ key: "photos", label: "Photo delivery", pct: 50, due: "", amount: 1, paid: 0, status: "due", delivers: (b.deliveryPlan || {}).photos }] }) } });
+      const dsc = b.discount && Number(b.discount.value) > 0 ? (b.discount.type === "percent" ? Math.round(Number(b.packageTotal) * Number(b.discount.value)) / 100 : Number(b.discount.value)) : 0;
+      const total = Number(b.packageTotal) - dsc + extras;
+      return reply({ ok: true, data: { order: mk({ discount: { label: b.discount?.label || "", type: b.discount?.type, value: Number(b.discount?.value || 0), amount: dsc }, packageName: b.packageName, packageDetails: String(b.packageDetails || "").split("\n").filter(Boolean), packageTotal: Number(b.packageTotal), items: (b.items || []).map((i: O) => ({ name: i.name, qty: Number(i.qty), price: Number(i.price), amount: Number(i.qty) * Number(i.price) })), customerNote: b.customerNote, deliveryPlan: b.deliveryPlan, total, balance: total - 5000, milestones: [{ key: "photos", label: "Photo delivery", pct: 50, due: "", amount: 1, paid: 0, status: "due", delivers: (b.deliveryPlan || {}).photos }] }) } });
     }
     if (b.action === "admin.decide") return reply({ ok: true, data: { order: mk({ status: "PARTIALLY_PAID", paid: 7000, balance: 5000 }) } });
     return reply({ ok: false, error: "unknown_action", message: "Unknown request." });
@@ -166,4 +167,28 @@ test("admin edits package details, adds an additional item, a customer message a
   const c = calls.filter((x) => x.action === "admin.saveDetails").pop() as O;
   expect(c.ref).toBe("BCP-2026-0148"); expect(c.packageTotal).toBe("12000");
   expect((c.deliveryPlan as O).photos).toBe("30 edited photos");
+});
+
+test("admin picks a website package, adds its add-on and a discount, and sees the payment plan", async ({ page }) => {
+  const calls = await setup(page, [mk({ packageName: "Old", packageDetails: [], packageTotal: 12000 })]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-row").click();
+  await page.getByTestId("admin-edit-details").click();
+  await page.getByTestId("admin-pick").selectOption({ label: "Baby Shoot Package — ₹5,499" });
+  await expect(page.getByLabel("Package name (shown to the customer)")).toHaveValue("Baby Shoot Package");
+  await expect(page.getByLabel("Package price (₹)")).toHaveValue("5499");
+  await expect(page.getByLabel("Package details — one inclusion per line")).toHaveValue(/Candid photography[\s\S]*Personalized calendar/);
+  await page.getByTestId("admin-addon-calendar").click();
+  await expect(page.getByLabel("Item name")).toHaveValue("Calendar");
+  await page.getByTestId("admin-discount-offer").click();
+  await expect(page.getByTestId("admin-total-calc")).toContainText("549.90");
+  await expect(page.getByTestId("admin-total-calc")).toContainText("Website offer");
+  // 5499 - 549.9 = 4949.1 net; + 500 calendar = 5449.1
+  await expect(page.getByTestId("admin-total-calc")).toContainText("5,449.10");
+  await expect(page.getByTestId("admin-split")).toContainText("494.91");
+  await page.getByTestId("admin-details-save").click();
+  const c = calls.filter((x) => x.action === "admin.saveDetails").pop() as O;
+  expect(c.packageTotal).toBe("5499");
+  expect(c.discount).toEqual({ label: "Website offer", type: "percent", value: "10" });
+  expect(c.items).toEqual([{ name: "Calendar", qty: "1", price: "500" }]);
 });

@@ -27,7 +27,7 @@ var HEADERS = [
   'CustomerEmailStatus', 'WhatsAppStatus', 'PaymentAmount', 'PaymentLog'
 ];
 // Optional columns: added by setupPortal(); the API works without them (older sheets keep working).
-var OPTIONAL_HEADERS = ['Stage', 'AlbumApprovedAt', 'AlbumComment', 'CopyNotice', 'PackageName', 'PackageDetails', 'Items', 'CustomerNote', 'DeliveryPlan'];
+var OPTIONAL_HEADERS = ['Stage', 'AlbumApprovedAt', 'AlbumComment', 'CopyNotice', 'PackageName', 'PackageDetails', 'Items', 'CustomerNote', 'DeliveryPlan', 'Discount'];
 // Project stages, in order. A blank Stage means "Booked".
 var STAGES = ['Booked', 'Shoot done', 'Copy files', 'Culling', 'Editing', 'Instagram prep', 'Album design', 'Customer review', 'Delivered'];
 // Default payment split on every order. Photos unlock once the first two are paid.
@@ -443,6 +443,28 @@ function parseDeliveryPlan_(raw) {
   DELIVERY_KEYS.forEach(function (k) { out[k] = String(obj[k] == null ? '' : obj[k]).trim().slice(0, 160); });
   return out;
 }
+// A discount on the package price (not on extra items): a percentage or a fixed amount, with a label the customer sees.
+function parseDiscount_(raw, gross) {
+  var d = raw;
+  if (typeof raw === 'string') { try { d = JSON.parse(raw || '{}'); } catch (e) { d = {}; } }
+  if (!d || typeof d !== 'object') d = {};
+  var type = d.type === 'percent' ? 'percent' : 'amount';
+  var value = d.value === undefined || d.value === '' || d.value === null ? 0 : parseMoney_(d.value, 'Discount');
+  if (!value) return { label: '', type: type, value: 0, amount: 0 };
+  if (type === 'percent' && value > 100) throw new ApiError('invalid_discount', 'A percentage discount cannot be more than 100%.');
+  var amount = type === 'percent' ? round2_(gross * value / 100) : value;
+  if (amount > gross + 1e-9) throw new ApiError('invalid_discount', 'The discount cannot be more than the package price.');
+  return { label: String(d.label || '').trim().slice(0, 60) || 'Discount', type: type, value: value, amount: amount };
+}
+function discountOf_(o) {
+  var raw = String(o.Discount || '');
+  if (!raw) return { label: '', type: 'amount', value: 0, amount: 0 };
+  try {
+    var d = JSON.parse(raw);
+    return { label: String(d.label || ''), type: d.type === 'percent' ? 'percent' : 'amount', value: num_(d.value), amount: num_(d.amount) };
+  } catch (e) { return { label: '', type: 'amount', value: 0, amount: 0 }; }
+}
+
 function cleanNote_(v) { return String(v == null ? '' : v).trim().slice(0, 600); }
 
 function itemsOf_(o) {
@@ -482,9 +504,9 @@ function actionAdminSaveOrder_(body) {
   var packageName = String(body.packageName || '').trim().slice(0, 120);
   var packageDetails = String(body.packageDetails || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean).slice(0, 60).map(function (l) { return l.slice(0, 160); }).join('\n');
   // The form sends the package price; the order total is that plus any extra items. (Older callers may still send "total".)
-  var total = body.packageTotal !== undefined && body.packageTotal !== ''
-    ? round2_(parseMoney_(body.packageTotal, 'Package price') + extras)
-    : parseMoney_(body.total, 'Total');
+  var gross = body.packageTotal !== undefined && body.packageTotal !== '' ? parseMoney_(body.packageTotal, 'Package price') : null;
+  var discount = gross === null ? parseDiscount_(null, 0) : parseDiscount_(body.discount, gross);
+  var total = gross !== null ? round2_(gross - discount.amount + extras) : parseMoney_(body.total, 'Total');
   var paid = parseMoney_(body.paid === undefined || body.paid === '' ? 0 : body.paid, 'Amount paid');
   if (total <= 0) throw new ApiError('invalid_amount', 'Total must be greater than zero.');
   if (paid > total + 1e-9) throw new ApiError('invalid_amount', 'Amount paid cannot be more than the total.');
@@ -509,7 +531,7 @@ function actionAdminSaveOrder_(body) {
       var patch = {
         CustomerName: name, Email: email, EventType: eventType, EventDate: eventDate,
         Total: total, Paid: paid, Stage: stage, PackageName: packageName, PackageDetails: packageDetails, Items: JSON.stringify(items),
-        CustomerNote: customerNote, DeliveryPlan: JSON.stringify(deliveryPlan)
+        CustomerNote: customerNote, DeliveryPlan: JSON.stringify(deliveryPlan), Discount: JSON.stringify(discount)
       };
       if (stage === 'Delivered' && String(found.order.Stage || '').trim() !== 'Delivered') {
         var bl = deliveryBlockers_(found.order);
@@ -534,7 +556,7 @@ function actionAdminSaveOrder_(body) {
           Reference: ref, CustomerName: name, Phone: phone, Email: email, EventType: eventType, EventDate: eventDate,
           Total: total, Paid: paid, Status: (paid >= total - 1e-9 && driveUrl) ? ST.APPROVED : (paid > 0 ? ST.PARTIALLY_PAID : ST.NOT_SUBMITTED),
           DriveUrl: driveUrl, Stage: stage, PackageName: packageName, PackageDetails: packageDetails, Items: JSON.stringify(items),
-          CustomerNote: customerNote, DeliveryPlan: JSON.stringify(deliveryPlan)
+          CustomerNote: customerNote, DeliveryPlan: JSON.stringify(deliveryPlan), Discount: JSON.stringify(discount)
         }[h];
         return v === undefined ? '' : v;
       });
@@ -560,7 +582,8 @@ function actionAdminSaveDetails_(body) {
   var extras = itemsTotal_(items);
   var pkg = parseMoney_(body.packageTotal, 'Package price');
   if (pkg <= 0) throw new ApiError('invalid_amount', 'Package price must be greater than zero.');
-  var total = round2_(pkg + extras);
+  var discount = parseDiscount_(body.discount, pkg);
+  var total = round2_(pkg - discount.amount + extras);
   var packageName = String(body.packageName || '').trim().slice(0, 120);
   var packageDetails = String(body.packageDetails || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean).slice(0, 60).map(function (l) { return l.slice(0, 160); }).join('\n');
   var lock = LockService.getScriptLock();
@@ -577,7 +600,7 @@ function actionAdminSaveDetails_(body) {
     if (paid > total + 1e-9) throw new ApiError('invalid_amount', 'The new total (' + inr_(total) + ') is less than the ' + inr_(paid) + ' already paid.');
     updateRow_(found, {
       Total: total, Paid: paid, PackageName: packageName, PackageDetails: packageDetails, Items: JSON.stringify(items),
-      CustomerNote: cleanNote_(body.customerNote), DeliveryPlan: JSON.stringify(parseDeliveryPlan_(body.deliveryPlan))
+      CustomerNote: cleanNote_(body.customerNote), DeliveryPlan: JSON.stringify(parseDeliveryPlan_(body.deliveryPlan)), Discount: JSON.stringify(discount)
     });
     if (status !== ST.PENDING && status !== ST.NEEDS_CORRECTION) {
       var next = (paid >= total - 1e-9 && cleanDriveUrl_(found.order.DriveUrl)) ? ST.APPROVED : (paid > 0 ? ST.PARTIALLY_PAID : ST.NOT_SUBMITTED);
@@ -696,6 +719,7 @@ function publicOrder_(o) {
   var pendingAmt = status === ST.PENDING ? num_(o.PaymentAmount) : 0;
   var items = itemsOf_(o);
   var extras = itemsTotal_(items);
+  var discount = discountOf_(o);
   var plan = parseDeliveryPlan_(o.DeliveryPlan);
   var ms = milestones_(total, paid, pendingAmt, extras, plan);
   var photosUnlocked = !lockDelivery_() || paid >= ms[PHOTO_MILESTONE].upTo - 1e-9;
@@ -703,7 +727,8 @@ function publicOrder_(o) {
     reference: String(o.Reference || '').trim(),
     packageName: String(o.PackageName || '').trim(),
     packageDetails: String(o.PackageDetails || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean),
-    packageTotal: round2_(total - extras),
+    packageTotal: round2_(total - extras + discount.amount),
+    discount: discount,
     extrasTotal: extras,
     items: items,
     customerNote: String(o.CustomerNote || '').trim(),

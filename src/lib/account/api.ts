@@ -24,6 +24,8 @@ export type Order = {
   items?: OrderItem[];
   extrasTotal?: number;
   /** A message from the studio to the customer, and what each payment stage delivers. */
+  /** Discount applied to the package price (label shown to the customer). */
+  discount?: { label: string; type: "percent" | "amount"; value: number; amount: number };
   customerNote?: string;
   deliveryPlan?: Record<"booking" | "photos" | "video" | "album", string>;
   customerName: string;
@@ -101,7 +103,7 @@ export const submitProof = (p: ProofInput) => call<{ order: Order }>("submitProo
 export const albumReview = (token: string, decision: "approve" | "comment", comment = "") => call<{ order: Order }>("albumReview", { token, decision, comment });
 export const fetchStatus = (token: string) => call<{ order: Order }>("status", { token });
 
-export const inr = (n: number) => "₹" + Number(n || 0).toLocaleString("en-IN");
+export const inr = (n: number) => { const v = Number(n || 0); return "₹" + v.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 }); };
 
 export function upiLink(order: Pick<Order, "reference" | "balance">, amount = order.balance) {
   const p = new URLSearchParams({ pa: PORTAL.upiId, pn: PORTAL.payee, am: Number(amount).toFixed(2), cu: "INR", tn: order.reference });
