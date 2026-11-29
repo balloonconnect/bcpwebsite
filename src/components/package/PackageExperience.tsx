@@ -47,7 +47,7 @@ function Hero() {
 
 function Inner() {
   return (
-    <div className="bg-bone" data-testid="package-page">
+    <div className="bg-paper" data-testid="package-page">
       <Hero />
       <div className="mx-auto mt-12 max-w-site border-t border-line px-[var(--gutter)] py-12 md:py-16">
         <PackagesSection />
