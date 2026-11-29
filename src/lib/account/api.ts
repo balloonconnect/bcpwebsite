@@ -5,6 +5,8 @@ export const PORTAL = {
   upiId: "7094295334@okbizaxis",
   payee: "Balloon Connect Photography",
   qrImage: "/brand/upi-qr.png",
+  /** The BCP Photo Delivery Portal, where customers upload payment proof. */
+  proofUrl: process.env.NEXT_PUBLIC_PROOF_URL || "https://bcppaymemt.vercel.app/",
 };
 
 export type OrderStatus = "NOT_SUBMITTED" | "PENDING" | "NEEDS_CORRECTION" | "PARTIALLY_PAID" | "APPROVED";
@@ -72,3 +74,5 @@ export function upiLink(order: Pick<Order, "reference" | "balance">, amount = or
   const p = new URLSearchParams({ pa: PORTAL.upiId, pn: PORTAL.payee, am: Number(amount).toFixed(2), cu: "INR", tn: order.reference });
   return "upi://pay?" + p.toString().replace(/\+/g, "%20");
 }
+
+export const proofLink = (reference: string) => `${PORTAL.proofUrl}?ref=${encodeURIComponent(reference)}`;

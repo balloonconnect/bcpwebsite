@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy, ExternalLink, Loader2, Lock } from "lucide-react";
 import { EASE, SplitText } from "../AnimationWrapper";
 import { site, waLink } from "@/data/catalog";
-import { ApiError, PORTAL, fetchStatus, inr, lookupOrder, upiLink, type Order } from "@/lib/account/api";
+import { ApiError, PORTAL, fetchStatus, inr, lookupOrder, proofLink, upiLink, type Order } from "@/lib/account/api";
 import { deriveProgress } from "@/lib/account/progress";
 
 const TOKEN_KEY = "bcp-portal-token";
@@ -337,7 +337,8 @@ function PayCard({ order }: { order: Order }) {
       </div>
       <div className="mt-6 flex flex-col gap-3">
         <a className="btn-primary sm:hidden" href={upiLink(order)}>Open UPI app</a>
-        <a className="btn-ghost" href={waLink(paidMsg)} target="_blank" rel="noreferrer" data-testid="acct-paid">I&apos;ve paid — send proof</a>
+        <a className="btn-primary" href={proofLink(order.reference)} target="_blank" rel="noopener noreferrer" data-testid="acct-proof">Upload payment proof <ExternalLink className="h-4 w-4" aria-hidden /></a>
+        <a className="btn-ghost" href={waLink(paidMsg)} target="_blank" rel="noreferrer" data-testid="acct-paid">Or send proof on WhatsApp</a>
       </div>
       <p className="mt-4 text-[12px] text-mute">We verify every payment before updating your status.</p>
     </section>

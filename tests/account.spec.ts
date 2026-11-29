@@ -62,6 +62,7 @@ test("customer sees status, progress and payment QR; session persists; sign out 
   await expect(page.getByTestId("acct-pay")).toBeVisible();
   await expect(page.getByTestId("acct-qr")).toBeVisible();
   await expect(page.getByTestId("acct-upi")).toHaveText("7094295334@okbizaxis");
+  expect(await page.getByTestId("acct-proof").getAttribute("href")).toBe("https://bcppaymemt.vercel.app/?ref=BCP-2026-0148");
   expect(await page.getByTestId("acct-paid").getAttribute("href")).toContain("BCP-2026-0148");
   expect(calls[0]).toBe("lookup");
   await page.reload();
