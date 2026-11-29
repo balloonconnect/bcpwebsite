@@ -34,13 +34,15 @@ export default function MobileMenu({ open, onClose }: { open: boolean; onClose: 
           aria-modal="true"
           aria-label="Menu"
           className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-accent px-[var(--gutter)] pb-8 pt-[var(--header-h)] text-paper xl:hidden"
-          initial={{ clipPath: "circle(0% at 100% 0%)" }}
-          animate={{ clipPath: "circle(150% at 100% 0%)" }}
-          exit={{ clipPath: "circle(0% at 100% 0%)" }}
-          transition={{ duration: 0.8, ease: EASE }}
+          // Opacity-only reveal: it runs on the GPU. The old circular clip-path repainted the whole page every frame and flickered on tablets.
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.35, ease: EASE }}
+          style={{ willChange: "opacity", transform: "translateZ(0)", backfaceVisibility: "hidden" }}
         >
           {/* concentric line art */}
-          <svg aria-hidden className="pointer-events-none absolute -right-1/3 -top-1/4 h-[130vw] w-[130vw] opacity-[0.12]" viewBox="0 0 200 200">
+          <svg aria-hidden className="pointer-events-none absolute transform-gpu -right-1/3 -top-1/4 h-[130vw] w-[130vw] opacity-[0.12]" viewBox="0 0 200 200">
             {Array.from({ length: 9 }).map((_, i) => (
               <circle key={i} cx="100" cy="100" r={20 + i * 10} fill="none" stroke="#fff" strokeWidth=".4" />
             ))}
