@@ -54,6 +54,8 @@ export type OrderForm = {
   links: { label: string; url: string; unlock?: number }[];
   /** 1–4: which payment level releases the photos link (2 = 10%+50%). */
   driveUnlock: number;
+  /** Percent for each of the four payment stages, as typed (must total 100). */
+  payPlan: string[];
   deliveryPlan: Record<"booking" | "photos" | "video" | "album", string>;
   paid: string;
   stage: string;
@@ -61,7 +63,7 @@ export type OrderForm = {
 };
 export const saveOrder = (idToken: string, f: OrderForm) => call<{ order: AdminOrder }>("admin.saveOrder", { idToken, ...f });
 
-export type DetailsForm = Pick<OrderForm, "packageName" | "packageDetails" | "packageTotal" | "items" | "discount" | "customerNote" | "deliveryPlan" | "links" | "driveUnlock">;
+export type DetailsForm = Pick<OrderForm, "packageName" | "packageDetails" | "packageTotal" | "items" | "discount" | "customerNote" | "deliveryPlan" | "links" | "driveUnlock" | "payPlan">;
 export const saveDetails = (idToken: string, ref: string, f: DetailsForm) => call<{ order: AdminOrder }>("admin.saveDetails", { idToken, ref, ...f });
 
 import type { PackageConcept } from "@/data/pricing";

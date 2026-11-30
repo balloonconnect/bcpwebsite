@@ -30,8 +30,12 @@ const FILTERS = [
   { id: "APPROVED", label: "Paid" },
 ] as const;
 
-const UNLOCK_OPTIONS = [{ v: 1, t: "10% booking advance" }, { v: 2, t: "10% + 50%" }, { v: 3, t: "10% + 50% + 30%" }, { v: 4, t: "100% (full payment)" }];
-const EMPTY: OrderForm = { existing: false, reference: "", customerName: "", phone: "", email: "", eventType: "", eventDate: "", packageName: "", packageDetails: "", packageTotal: "", items: [], discount: { label: "", type: "percent", value: "" }, customerNote: "", links: [], deliveryPlan: { booking: "", photos: "", video: "", album: "" }, paid: "0", stage: "", driveUrl: "", driveUnlock: 2 };
+const STANDARD_PLAN = ["10", "50", "30", "10"];
+const pctText = (v: string | number) => `${Math.round(Number(v) * 100) / 100}%`;
+/** Release levels for the photos / links, worded from the order's own payment split. */
+const unlockOptions = (plan: string[]) => { const p = plan.length === 4 ? plan : STANDARD_PLAN; return [{ v: 1, t: `${pctText(p[0])} booking advance` }, { v: 2, t: `${pctText(p[0])} + ${pctText(p[1])}` }, { v: 3, t: `${pctText(p[0])} + ${pctText(p[1])} + ${pctText(p[2])}` }, { v: 4, t: "100% (full payment)" }]; };
+const planSum = (plan: string[]) => Math.round(plan.reduce((n, x) => n + (Number(x) || 0), 0) * 100) / 100;
+const EMPTY: OrderForm = { existing: false, reference: "", customerName: "", phone: "", email: "", eventType: "", eventDate: "", packageName: "", packageDetails: "", packageTotal: "", items: [], discount: { label: "", type: "percent", value: "" }, customerNote: "", links: [], deliveryPlan: { booking: "", photos: "", video: "", album: "" }, paid: "0", stage: "", driveUrl: "", driveUnlock: 2, payPlan: STANDARD_PLAN };
 
 export default function AdminPanel() {
   const [token, setToken] = useState<string | null>(null);
@@ -171,7 +175,7 @@ export default function AdminPanel() {
                 ) : current ? (
                   <Detail key={current.reference} token={token} order={current} stages={stages} packages={pkgs} prices={prices} onChange={replaceOrder}
                     onDeleted={(ref, to) => { setOrders((l) => l.filter((x) => x.reference !== ref)); setSel(null); setNotice(`Order ${ref} deleted. Backup emailed to ${to}.`); }}
-                    onEdit={() => setForm({ existing: true, reference: current.reference, customerName: current.customerName, phone: current.phone, email: current.email, eventType: current.eventType, eventDate: current.eventDateRaw, packageName: current.packageName || "", packageDetails: (current.packageDetails || []).join("\n"), packageTotal: String(current.packageTotal ?? current.total), items: (current.items || []).map((i) => ({ name: i.name, qty: String(i.qty), price: String(i.price) })), discount: discountForm(current), customerNote: current.customerNote || "", links: (current.links || []).map((l) => ({ ...l })), deliveryPlan: planOf(current), paid: String(current.paid), stage: current.stage, driveUrl: current.driveUrl, driveUnlock: current.driveUnlock || 2 })} />
+                    onEdit={() => setForm({ existing: true, reference: current.reference, customerName: current.customerName, phone: current.phone, email: current.email, eventType: current.eventType, eventDate: current.eventDateRaw, packageName: current.packageName || "", packageDetails: (current.packageDetails || []).join("\n"), packageTotal: String(current.packageTotal ?? current.total), items: (current.items || []).map((i) => ({ name: i.name, qty: String(i.qty), price: String(i.price) })), discount: discountForm(current), customerNote: current.customerNote || "", links: (current.links || []).map((l) => ({ ...l })), deliveryPlan: planOf(current), paid: String(current.paid), stage: current.stage, driveUrl: current.driveUrl, driveUnlock: current.driveUnlock || 2, payPlan: (current.payPlan || [10, 50, 30, 10]).map(String) })} />
                 ) : (
                   <div>
                     {notice && <p role="status" className="mb-4 text-[14px] text-ink" data-testid="admin-notice">{notice}</p>}
@@ -347,7 +351,7 @@ function Review({ token, order, onChange }: { token: string; order: AdminOrder; 
           <input id="rv-amount" className="field-box mt-2" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
         </div>
         <div>
-          <label htmlFor="rv-drive" className="label">Photos Google Drive link (needed when this pays the 50% Photo delivery milestone)</label>
+          <label htmlFor="rv-drive" className="label">Photos Google Drive link (needed when this pays the Photo delivery stage)</label>
           <input id="rv-drive" className="field-box mt-2" placeholder="https://drive.google.com/…" value={drive} onChange={(e) => setDrive(e.target.value)} />
         </div>
         <div>
@@ -407,7 +411,7 @@ function OrderEditor({ token, stages, nextRef, initial, packages, prices, onSave
       <div>
         <label htmlFor="of-drive-unlock" className="label">Customer sees the photos link after paying</label>
         <select id="of-drive-unlock" data-testid="admin-drive-unlock" className="field-box mt-2" value={f.driveUnlock} onChange={(e) => setF((p: OrderForm) => ({ ...p, driveUnlock: Number(e.target.value) }))}>
-          {UNLOCK_OPTIONS.map((o) => <option key={o.v} value={o.v}>{o.t}</option>)}
+          {unlockOptions(f.payPlan).map((o) => <option key={o.v} value={o.v}>{o.t}</option>)}
         </select>
       </div>
       {err && <p role="alert" className="text-[14px] text-flame-strong" data-testid="admin-form-error">{err}</p>}
@@ -514,11 +518,41 @@ function PackageAndDocs({ token, order, packages, prices, onChange }: { token: s
   );
 }
 
+/** Payment stages: the standard 10 / 50 / 30 / 10 split, or four custom percentages that must total 100. */
+function PayPlanField({ f, setF }: { f: DetailsForm; setF: React.Dispatch<React.SetStateAction<any>> }) { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const standard = f.payPlan.join(",") === STANDARD_PLAN.join(",");
+  const [custom, setCustom] = useState(!standard);
+  const sum = planSum(f.payPlan);
+  const names = ["Booking advance", "Photo delivery", "Video & album layout", "Album & frame"];
+  return (
+    <fieldset className="grid gap-3" data-testid="admin-payplan">
+      <legend className="label">Payment stages (% of the package price)</legend>
+      <select aria-label="Payment split" className="field-box" data-testid="admin-payplan-mode" value={custom ? "custom" : "standard"}
+        onChange={(e) => { if (e.target.value === "standard") { setCustom(false); setF((p: DetailsForm) => ({ ...p, payPlan: STANDARD_PLAN })); } else setCustom(true); }}>
+        <option value="standard">Standard · 10% / 50% / 30% / 10%</option>
+        <option value="custom">Custom percentages…</option>
+      </select>
+      {custom && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {names.map((n, i) => (
+            <div key={n}>
+              <label htmlFor={`pp-${i}`} className="text-[13px] text-mute">{n} %</label>
+              <input id={`pp-${i}`} className="field-box mt-1" inputMode="decimal" data-testid={`admin-payplan-${i}`} value={f.payPlan[i]}
+                onChange={(e) => { const v = e.target.value; setF((p: DetailsForm) => ({ ...p, payPlan: p.payPlan.map((x, j) => (j === i ? v : x)) })); }} />
+            </div>
+          ))}
+        </div>
+      )}
+      {custom && <p className={`text-[13px] ${Math.abs(sum - 100) < 0.01 ? "text-mute" : "text-flame-strong"}`} role="status" data-testid="admin-payplan-total">Total {sum}% {Math.abs(sum - 100) < 0.01 ? "✓" : "— must be exactly 100%"}</p>}
+    </fieldset>
+  );
+}
+
 const PLAN_KEYS = [
-  { key: "booking", label: "10% · Booking advance", ph: "Your date is reserved" },
-  { key: "photos", label: "50% · Photo delivery", ph: "30 edited photos in a private gallery" },
-  { key: "video", label: "30% · Video & album layout", ph: "Highlight video and album layout for approval" },
-  { key: "album", label: "10% · Album & frame delivery", ph: "Printed album and frame" },
+  { key: "booking", label: "Booking advance", ph: "Your date is reserved" },
+  { key: "photos", label: "Photo delivery", ph: "30 edited photos in a private gallery" },
+  { key: "video", label: "Video & album layout", ph: "Highlight video and album layout for approval" },
+  { key: "album", label: "Album & frame delivery", ph: "Printed album and frame" },
 ] as const;
 const discountForm = (o: AdminOrder): DetailsForm["discount"] => (o.discount && o.discount.amount > 0 ? { label: o.discount.label, type: o.discount.type, value: String(o.discount.value) } : { label: "", type: "percent", value: "" });
 const planOf = (o: AdminOrder): DetailsForm["deliveryPlan"] => ({ booking: o.deliveryPlan?.booking || "", photos: o.deliveryPlan?.photos || "", video: o.deliveryPlan?.video || "", album: o.deliveryPlan?.album || "" });
@@ -533,7 +567,8 @@ function PackageFields({ f, setF, packages, prices }: { f: DetailsForm; setF: Re
   const net = gross - discountAmt;
   const extras = f.items.reduce((n, it) => n + num(it.qty) * num(it.price), 0);
   const grandTotal = net + extras;
-  const split = [10, 50, 30, 10].map((pct, i, a) => (i === a.length - 1 ? 0 : Math.round(net * pct) / 100));
+  const pl = f.payPlan.map((x) => Number(x) || 0);
+  const split = pl.map((pct, i, a) => (i === a.length - 1 ? 0 : Math.round(net * pct) / 100));
   split[3] = Math.round((grandTotal - split[0] - split[1] - split[2]) * 100) / 100;
   const [pick, setPick] = useState("");
     const choose = (id: string) => {
@@ -584,7 +619,7 @@ function PackageFields({ f, setF, packages, prices }: { f: DetailsForm; setF: Re
       </div>
 
       <fieldset className="grid gap-3" data-testid="admin-items">
-        <legend className="label">Additional items (extra album sheets, frames…) — added to the final 10%</legend>
+        <legend className="label">Additional items (extra album sheets, frames…) — added to the final stage</legend>
         <div>
           <label htmlFor="of-price-pick" className="sr-only">Add item from price list</label>
           <select id="of-price-pick" className="field-box" value="" onChange={(e) => addFromList(e.target.value)} data-testid="admin-price-pick">
@@ -635,13 +670,14 @@ function PackageFields({ f, setF, packages, prices }: { f: DetailsForm; setF: Re
         {extras > 0 && <div className="flex justify-between py-2"><dt className="text-mute">Additional items</dt><dd>{inr(extras)}</dd></div>}
         <div className="flex justify-between py-2"><dt>Order total</dt><dd>{inr(grandTotal)}</dd></div>
       </dl>
+      <PayPlanField f={f} setF={setF} />
       <p className="-mt-3 text-[13px] text-mute" data-testid="admin-split">Payment plan: {inr(split[0])} booking · {inr(split[1])} photos · {inr(split[2])} video &amp; album layout · {inr(split[3])} album &amp; frame{extras > 0 ? " (incl. additional items)" : ""}</p>
 
       <fieldset className="grid gap-3" data-testid="admin-plan">
         <legend className="label">Delivery plan — what the customer receives when each payment stage is paid</legend>
-        {PLAN_KEYS.map(({ key, label, ph }) => (
+        {PLAN_KEYS.map(({ key, label, ph }, ki) => (
           <div key={key}>
-            <label htmlFor={`plan-${key}`} className="text-[13px] text-mute">{label}</label>
+            <label htmlFor={`plan-${key}`} className="text-[13px] text-mute">{pctText(f.payPlan[ki])} · {label}</label>
             <input id={`plan-${key}`} className="field-box mt-1" maxLength={160} placeholder={ph} value={f.deliveryPlan[key]} onChange={(e) => setF((p: DetailsForm) => ({ ...p, deliveryPlan: { ...p.deliveryPlan, [key]: e.target.value } }))} />
             {inclusions.length > 0 && (
               <select aria-label={`Pick an inclusion for the ${key} stage`} className="field-box mt-1" value="" data-testid={`plan-pick-${key}`}
@@ -664,7 +700,7 @@ function PackageFields({ f, setF, packages, prices }: { f: DetailsForm; setF: Re
             <button type="button" className="link-line pb-3 text-[13px]" onClick={() => setF((p: DetailsForm) => ({ ...p, links: p.links.filter((_, j) => j !== i) }))} aria-label={`Remove link ${i + 1}`}>Remove</button>
             <div className="col-span-3"><label htmlFor={`ln-unlock-${i}`} className="sr-only">Release rule for this link</label>
               <select id={`ln-unlock-${i}`} className="field-box" value={l.unlock || 2} onChange={(e) => setF((p: DetailsForm) => ({ ...p, links: p.links.map((x, j) => (j === i ? { ...x, unlock: Number(e.target.value) } : x)) }))}>
-                {UNLOCK_OPTIONS.map((o) => <option key={o.v} value={o.v}>Visible after {o.t}</option>)}
+                {unlockOptions(f.payPlan).map((o) => <option key={o.v} value={o.v}>Visible after {o.t}</option>)}
               </select></div>
           </div>
         ))}
@@ -686,7 +722,7 @@ function PackageFields({ f, setF, packages, prices }: { f: DetailsForm; setF: Re
 function DetailsEditor({ token, order, openWithItem, packages, prices, onSaved, onCancel }: { token: string; order: AdminOrder; openWithItem: boolean; packages: PackageConcept[]; prices: ItemPrice[]; onSaved: (o: AdminOrder) => void; onCancel: () => void }) {
   const base: DetailsForm = {
     packageName: order.packageName || "", packageDetails: (order.packageDetails || []).join("\n"), packageTotal: String(order.packageTotal ?? order.total),
-    items: (order.items || []).map((i) => ({ name: i.name, qty: String(i.qty), price: String(i.price) })), discount: discountForm(order), customerNote: order.customerNote || "", links: (order.links || []).map((l) => ({ ...l })), driveUnlock: order.driveUnlock || 2, deliveryPlan: planOf(order),
+    items: (order.items || []).map((i) => ({ name: i.name, qty: String(i.qty), price: String(i.price) })), discount: discountForm(order), customerNote: order.customerNote || "", links: (order.links || []).map((l) => ({ ...l })), driveUnlock: order.driveUnlock || 2, payPlan: (order.payPlan || [10, 50, 30, 10]).map(String), deliveryPlan: planOf(order),
   };
   const [f, setF] = useState<DetailsForm>(openWithItem ? { ...base, items: [...base.items, { name: "", qty: "1", price: "" }] } : base);
   const [busy, setBusy] = useState(false);

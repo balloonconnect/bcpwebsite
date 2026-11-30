@@ -743,4 +743,31 @@ t('admin only, and unknown orders are rejected', () => {
   assert.ok(g.ctx.findOrder_('BCP-2026-0150'));
 });
 
+console.log('Custom payment stages');
+t('admin sets custom stage percentages per order; amounts, unlock wording and validation follow', () => {
+  const g = fresh(); // total 12000, paid 5000
+  let o = g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0148', packageTotal: 12000 }).data.order;
+  assert.deepEqual(o.payPlan, [10, 50, 30, 10]);
+  assert.deepEqual(o.milestones.map((m) => m.amount), [1200, 6000, 3600, 1200]);
+  o = g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0148', packageTotal: 12000, payPlan: [30, 40, 20, 10], driveUnlock: 2 }).data.order;
+  assert.deepEqual(o.payPlan, [30, 40, 20, 10]);
+  assert.deepEqual(o.milestones.map((m) => m.amount), [3600, 4800, 2400, 1200]);
+  assert.deepEqual(o.milestones.map((m) => m.pct), [30, 40, 20, 10]);
+  assert.ok(/30% \+ 40% \(photo delivery\)/.test(o.driveUnlockText), o.driveUnlockText);
+  const c = login(g).data.order;
+  assert.deepEqual(c.payPlan, [30, 40, 20, 10]); // customer sees the same split
+  for (const bad of [[10, 10, 10, 10], [50, 50, 50, 0], [-10, 60, 30, 20], [25, 25, 50], 'x']) {
+    assert.equal(g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0148', packageTotal: 12000, payPlan: bad }).error, 'invalid_plan', JSON.stringify(bad));
+  }
+  assert.deepEqual(g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0148', packageTotal: 12000 }).data.order.payPlan, [30, 40, 20, 10]); // omitted keeps it
+});
+t('a new order can be created with its own split; photo link needs the Drive link at the custom photo line', () => {
+  const g = fresh();
+  const r = g.call({ action: 'admin.saveOrder', idToken: 'GOOD', customerName: 'Split Test', phone: '9876500001', eventType: 'Wedding', eventDate: '2026-12-20', packageTotal: 10000, paid: 0, payPlan: [20, 30, 40, 10] });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(r.data.order.milestones.map((m) => m.amount), [2000, 3000, 4000, 1000]);
+  const bad = g.call({ action: 'admin.saveOrder', idToken: 'GOOD', customerName: 'Split Test', phone: '9876500002', eventType: 'Wedding', eventDate: '2026-12-20', packageTotal: 10000, paid: 0, payPlan: [20, 20, 20, 20] });
+  assert.equal(bad.error, 'invalid_plan');
+});
+
 console.log(`\n${passed} backend checks passed`);

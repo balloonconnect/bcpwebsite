@@ -21,7 +21,36 @@
 
 var SHEET_ORDERS = 'Orders';
 var MSME_NO = 'UDYAM-TN-03-0160318';
-var UNLOCK_TEXT = ['10% booking advance', '10% + 50% (photo delivery)', '10% + 50% + 30%', '100% (full payment)'];
+var DEFAULT_PCTS = [10, 50, 30, 10]; // the standard payment split; the admin can set another one per order
+// Wording for each release level (1-4), built from the order's own split, e.g. "10% + 50% (photo delivery)".
+function unlockText_(pcts, level) {
+  var p = pcts && pcts.length === 4 ? pcts : DEFAULT_PCTS;
+  var f = function (n) { return String(Math.round(n * 100) / 100) + '%'; };
+  if (level === 1) return f(p[0]) + ' booking advance';
+  if (level === 2) return f(p[0]) + ' + ' + f(p[1]) + ' (photo delivery)';
+  if (level === 3) return f(p[0]) + ' + ' + f(p[1]) + ' + ' + f(p[2]);
+  return '100% (full payment)';
+}
+// Percent split saved on the order (four stages, always totalling 100). Falls back to 10/50/30/10.
+function payPlanOf_(o) {
+  var raw = o && o.PayPlan;
+  if (raw === undefined || raw === null || raw === '') return DEFAULT_PCTS.slice();
+  var arr = raw;
+  if (typeof raw === 'string') { try { arr = JSON.parse(raw); } catch (e) { arr = null; } }
+  if (!Array.isArray(arr) || arr.length !== 4) return DEFAULT_PCTS.slice();
+  var nums = arr.map(function (x) { return Number(x); });
+  var sum = nums.reduce(function (a, b) { return a + b; }, 0);
+  if (nums.some(function (n) { return !isFinite(n) || n < 0; }) || Math.abs(sum - 100) > 0.01) return DEFAULT_PCTS.slice();
+  return nums;
+}
+function cleanPayPlan_(raw) {
+  if (!Array.isArray(raw) || raw.length !== 4) throw new ApiError('invalid_plan', 'Enter a percentage for each of the four payment stages.');
+  var nums = raw.map(function (x) { return Math.round(Number(String(x).replace(/[^0-9.\-]/g, '')) * 100) / 100; });
+  if (nums.some(function (n) { return !isFinite(n) || n < 0 || n > 100; })) throw new ApiError('invalid_plan', 'Each stage must be between 0% and 100%.');
+  var sum = Math.round(nums.reduce(function (a, b) { return a + b; }, 0) * 100) / 100;
+  if (Math.abs(sum - 100) > 0.01) throw new ApiError('invalid_plan', 'The four stages add up to ' + sum + '%, they must total exactly 100%.');
+  return nums;
+}
 var SHEET_CATALOG = 'Catalog';
 var SHEET_EXPENSES = 'Expenses';
 var EXPENSE_HEADERS = ['Id', 'Date', 'Category', 'Amount', 'Vendor', 'Mode', 'Note', 'By', 'CreatedAt', 'Deleted'];
@@ -33,7 +62,7 @@ var HEADERS = [
   'CustomerEmailStatus', 'WhatsAppStatus', 'PaymentAmount', 'PaymentLog'
 ];
 // Optional columns: added by setupPortal(); the API works without them (older sheets keep working).
-var OPTIONAL_HEADERS = ['Stage', 'AlbumApprovedAt', 'AlbumComment', 'CopyNotice', 'PackageName', 'PackageDetails', 'Items', 'CustomerNote', 'DeliveryPlan', 'Discount', 'Links', 'DriveUnlock', 'Allocation'];
+var OPTIONAL_HEADERS = ['Stage', 'AlbumApprovedAt', 'AlbumComment', 'CopyNotice', 'PackageName', 'PackageDetails', 'Items', 'CustomerNote', 'DeliveryPlan', 'Discount', 'Links', 'DriveUnlock', 'Allocation', 'PayPlan'];
 // Project stages, in order. A blank Stage means "Booked".
 var STAGES = ['Booked', 'Shoot done', 'Copy files', 'Culling', 'Editing', 'Instagram prep', 'Album design', 'Customer review', 'Delivered'];
 // Default payment split on every order. Photos unlock once the first two are paid.
@@ -338,7 +367,7 @@ function actionAdminDecide_(body) {
       var total = num_(found.order.Total);
       var newPaid = round2_(num_(found.order.Paid) + received);
       var complete = newPaid >= total - 1e-9;
-      var photoLine = milestones_(total, 0, 0, itemsTotal_(itemsOf_(found.order)))[PHOTO_MILESTONE].upTo;
+      var photoLine = milestones_(total, 0, 0, itemsTotal_(itemsOf_(found.order)), null, payPlanOf_(found.order))[PHOTO_MILESTONE].upTo;
       if (newPaid >= photoLine - 1e-9 && lockDelivery_()) {
         driveUrl = driveUrl || cleanDriveUrl_(found.order.DriveUrl);
         if (!driveUrl) throw new ApiError('invalid_drive_url', 'This approval pays the photo-delivery milestone — add the Google Drive link for the photos (https://drive.google.com/…).');
@@ -542,6 +571,7 @@ function actionAdminSaveOrder_(body) {
   var extras = itemsTotal_(items);
   var customerNote = cleanNote_(body.customerNote);
   var deliveryPlan = parseDeliveryPlan_(body.deliveryPlan);
+  var payPlan = body.payPlan === undefined ? null : cleanPayPlan_(body.payPlan);
   var packageName = String(body.packageName || '').trim().slice(0, 120);
   var packageDetails = String(body.packageDetails || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean).slice(0, 60).map(function (l) { return l.slice(0, 160); }).join('\n');
   // The form sends the package price; the order total is that plus any extra items. (Older callers may still send "total".)
@@ -576,6 +606,7 @@ function actionAdminSaveOrder_(body) {
         Total: total, Paid: paid, Stage: stage, PackageName: packageName, PackageDetails: packageDetails, Items: JSON.stringify(items),
         CustomerNote: customerNote, DeliveryPlan: JSON.stringify(deliveryPlan), Discount: JSON.stringify(discount), Links: JSON.stringify(links), DriveUnlock: driveUnlock
       };
+      if (payPlan) patch.PayPlan = JSON.stringify(payPlan);
       if (stage === 'Delivered' && String(found.order.Stage || '').trim() !== 'Delivered') {
         var bl = deliveryBlockers_(found.order);
         if (bl.length) throw new ApiError('delivery_blocked', 'Cannot mark as Delivered yet: ' + bl.join('; ') + '.');
@@ -599,7 +630,7 @@ function actionAdminSaveOrder_(body) {
           Reference: ref, CustomerName: name, Phone: phone, Email: email, EventType: eventType, EventDate: eventDate,
           Total: total, Paid: paid, Status: (paid >= total - 1e-9 && driveUrl) ? ST.APPROVED : (paid > 0 ? ST.PARTIALLY_PAID : ST.NOT_SUBMITTED),
           DriveUrl: driveUrl, Stage: stage, PackageName: packageName, PackageDetails: packageDetails, Items: JSON.stringify(items),
-          CustomerNote: customerNote, DeliveryPlan: JSON.stringify(deliveryPlan), Discount: JSON.stringify(discount), Links: JSON.stringify(links), DriveUnlock: driveUnlock
+          CustomerNote: customerNote, DeliveryPlan: JSON.stringify(deliveryPlan), Discount: JSON.stringify(discount), Links: JSON.stringify(links), DriveUnlock: driveUnlock, PayPlan: payPlan ? JSON.stringify(payPlan) : ''
         }[h];
         return v === undefined ? '' : v;
       });
@@ -633,6 +664,7 @@ function actionAdminSaveDetails_(body) {
     if (String(body.driveUrl || '').trim() && !newDrive) throw new ApiError('invalid_drive_url', 'Enter a valid Google Drive folder or file link (https://drive.google.com/…).');
   }
   var newUnlock = body.driveUnlock === undefined ? null : unlockOf_(body.driveUnlock, 2);
+  var newPlan = body.payPlan === undefined ? null : cleanPayPlan_(body.payPlan);
   var total = round2_(pkg - discount.amount + extras);
   var packageName = String(body.packageName || '').trim().slice(0, 120);
   var packageDetails = String(body.packageDetails || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean).slice(0, 60).map(function (l) { return l.slice(0, 160); }).join('\n');
@@ -651,6 +683,7 @@ function actionAdminSaveDetails_(body) {
     if (links) updateRow_(found, { Links: JSON.stringify(links) });
     if (newDrive !== undefined) updateRow_(found, { DriveUrl: newDrive });
     if (newUnlock) updateRow_(found, { DriveUnlock: newUnlock });
+    if (newPlan) updateRow_(found, { PayPlan: JSON.stringify(newPlan) });
     updateRow_(found, {
       Total: total, Paid: paid, PackageName: packageName, PackageDetails: packageDetails, Items: JSON.stringify(items),
       CustomerNote: cleanNote_(body.customerNote), DeliveryPlan: JSON.stringify(parseDeliveryPlan_(body.deliveryPlan)), Discount: JSON.stringify(discount)
@@ -1161,7 +1194,8 @@ function publicOrder_(o) {
   var extras = itemsTotal_(items);
   var discount = discountOf_(o);
   var plan = parseDeliveryPlan_(o.DeliveryPlan);
-  var ms = milestones_(total, paid, pendingAmt, extras, plan);
+  var pcts = payPlanOf_(o);
+  var ms = milestones_(total, paid, pendingAmt, extras, plan, pcts);
   var photosUnlocked = !lockDelivery_() || paid >= ms[driveUnlockOf_(o) - 1].upTo - 1e-9;
   return {
     reference: String(o.Reference || '').trim(),
@@ -1175,7 +1209,7 @@ function publicOrder_(o) {
     deliveryPlan: plan,
     links: linksOf_(o).map(function (l) {
       var open = !lockDelivery_() || paid >= ms[l.unlock - 1].upTo - 1e-9;
-      return { label: l.label, url: open ? l.url : '', locked: !open, unlockText: UNLOCK_TEXT[l.unlock - 1] };
+      return { label: l.label, url: open ? l.url : '', locked: !open, unlockText: unlockText_(pcts, l.unlock) };
     }),
     customerName: String(o.CustomerName || '').trim(),
     eventType: String(o.EventType || '').trim(),
@@ -1197,7 +1231,8 @@ function publicOrder_(o) {
     albumApprovedAt: iso_(o.AlbumApprovedAt),
     albumComment: String(o.AlbumComment || '').split('\n').pop(),
     // The gallery link is held back until the photo-delivery milestone is paid (when Lock delivery is on).
-    driveUnlockText: UNLOCK_TEXT[driveUnlockOf_(o) - 1],
+    driveUnlockText: unlockText_(pcts, driveUnlockOf_(o)),
+    payPlan: pcts,
     driveUrl: photosUnlocked && paid > 0 ? cleanDriveUrl_(o.DriveUrl) : ''
   };
 }
@@ -1207,18 +1242,19 @@ function lockDelivery_() {
 }
 
 // Milestones are paid in order against the running total. status: paid | proof_pending | due | upcoming.
-function milestones_(total, paid, pending, extras, plan) {
-  // The 10/50/30/10 split applies to the package price; any extra items added later fall into the final milestone.
+function milestones_(total, paid, pending, extras, plan, pcts) {
+  pcts = pcts && pcts.length === 4 ? pcts : DEFAULT_PCTS;
+  // The order's split (10/50/30/10 by default) applies to the package price; any extra items added later fall into the final milestone.
   var base = round2_(total - (extras || 0));
   var out = [];
   var cum = 0;
   var used = 0;
   MILESTONES.forEach(function (m, i) {
-    var amount = i === MILESTONES.length - 1 ? round2_(total - used) : round2_(base * m.pct / 100);
+    var amount = i === MILESTONES.length - 1 ? round2_(total - used) : round2_(base * pcts[i] / 100);
     used = round2_(used + amount);
     var start = cum;
     cum = round2_(cum + amount);
-    out.push({ key: m.key, label: m.label, pct: m.pct, due: m.due, delivers: (plan && plan[m.key]) || DEFAULT_DELIVERS[m.key], amount: amount, upTo: cum, start: start, status: '' });
+    out.push({ key: m.key, label: m.label, pct: pcts[i], due: m.due, delivers: (plan && plan[m.key]) || DEFAULT_DELIVERS[m.key], amount: amount, upTo: cum, start: start, status: '' });
   });
   var dueSet = false;
   out.forEach(function (m) {

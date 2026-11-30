@@ -341,7 +341,7 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
                   ))}
                 </ul>
                 {order.lockDelivery && !order.photosUnlocked && (
-                  <p className="mt-3 flex items-start gap-2 text-[13px] text-mute"><Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /> {tr("Your photo gallery unlocks once the 50% Photo delivery payment is verified.")}</p>
+                  <p className="mt-3 flex items-start gap-2 text-[13px] text-mute"><Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /> {tr((order.milestones?.[1]?.pct ?? 50) === 50 ? "Your photo gallery unlocks once the 50% Photo delivery payment is verified." : "Your photo gallery unlocks once the Photo delivery payment is verified.")}</p>
                 )}
               </div>
             )}

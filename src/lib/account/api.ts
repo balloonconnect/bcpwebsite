@@ -49,6 +49,8 @@ export type Order = {
   driveUrl: string;
   /** 10 / 50 / 30 / 10 payment split, paid in order against the running total. */
   milestones?: Milestone[];
+  /** Percent split of the four payment stages (totals 100; the standard split is 10/50/30/10). */
+  payPlan?: number[];
   /** True once the photo-delivery milestone is paid (or Lock delivery is off). */
   photosUnlocked?: boolean;
   lockDelivery?: boolean;

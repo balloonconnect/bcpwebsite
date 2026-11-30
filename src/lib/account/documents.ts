@@ -206,8 +206,9 @@ export async function buildOrderPdf(o: Order, kind: DocKind, contact?: { phone?:
   }
 
   // ── Terms + thank-you ─────────────────────────────────────
+  const pc = (i: number) => `${o.milestones?.[i]?.pct ?? [10, 50, 30, 10][i]}%`;
   const terms = [
-    "Payments are made in four stages (10% booking, 50% photos, 30% video and album layout, 10% album and frame delivery) and each delivery is released once its stage is paid.",
+    `Payments are made in four stages (${pc(0)} booking, ${pc(1)} photos, ${pc(2)} video and album layout, ${pc(3)} album and frame delivery) and each delivery is released once its stage is paid.`,
     "Additional items added after booking are collected with the final stage.",
     "Dates are confirmed once availability is checked. Edited photos are delivered through a private online gallery.",
   ];
@@ -260,7 +261,7 @@ export function whatsappMessage(o: Order, kind: DocKind | "reminder"): string {
   const head = `🌟 *${site.artist}*\n\nHi ${name}, thank you for choosing us!${o.customerNote ? `\n\n${o.customerNote}` : ""}`;
   const disc = discount ? `${discount.label}: -${rs(discount.amount)}\n` : "";
   if (kind === "quotation") {
-    return `${head}\n\n*Quotation ${docNumber("quotation", o.reference)}*\n${itemsTxt}\n\n${disc}*Total: ${rs(o.total)}*\nBooking advance (10%): ${rs(o.milestones?.[0]?.amount ?? 0)}\n\nSee your package, payment schedule and download the quotation PDF:\n${link}${SIGN()}`;
+    return `${head}\n\n*Quotation ${docNumber("quotation", o.reference)}*\n${itemsTxt}\n\n${disc}*Total: ${rs(o.total)}*\nBooking advance (${o.milestones?.[0]?.pct ?? 10}%): ${rs(o.milestones?.[0]?.amount ?? 0)}\n\nSee your package, payment schedule and download the quotation PDF:\n${link}${SIGN()}`;
   }
   if (kind === "invoice") {
     const pays = paymentLines(o);

@@ -443,3 +443,28 @@ test("admin deletes an order after typing its reference; backup is emailed", asy
   await expect(page.getByTestId("admin-row")).toHaveCount(1);
   expect(calls.some((c) => c.action === "admin.deleteOrder" && c.ref === "BCP-2026-0148")).toBe(true);
 });
+
+test("admin sets custom payment stages (must total 100%); unlock options and split follow", async ({ page }) => {
+  const calls = await setup(page, [mk({ packageName: "Baby Gold", packageDetails: ["2 hr shoot"], packageTotal: 10000, total: 10000 })]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
+  await page.getByTestId("admin-row").click();
+  await page.getByTestId("admin-edit-details").click();
+  await expect(page.getByTestId("admin-payplan-mode")).toHaveValue("standard");
+  await expect(page.getByTestId("admin-split")).toContainText("1,000");
+  await page.getByTestId("admin-payplan-mode").selectOption("custom");
+  await page.getByTestId("admin-payplan-0").fill("20");
+  await page.getByTestId("admin-payplan-1").fill("30");
+  await page.getByTestId("admin-payplan-2").fill("40");
+  await page.getByTestId("admin-payplan-3").fill("20");
+  await expect(page.getByTestId("admin-payplan-total")).toContainText("must be exactly 100%");
+  await page.getByTestId("admin-payplan-3").fill("10");
+  await expect(page.getByTestId("admin-payplan-total")).toContainText("Total 100%");
+  await expect(page.getByTestId("admin-split")).toContainText("2,000");
+  await expect(page.getByTestId("admin-split")).toContainText("4,000");
+  await expect(page.getByLabel("20% · Booking advance")).toBeVisible();
+  await expect(page.locator("#ln-unlock-0, [data-testid=admin-links] select").first()).toBeAttached();
+  await page.getByTestId("admin-details-save").click();
+  const c = calls.filter((x) => x.action === "admin.saveDetails").pop() as O;
+  expect(c.payPlan).toEqual(["20", "30", "40", "10"]);
+});

@@ -96,6 +96,7 @@ export const TA: Record<string, string> = {
   "Event": "நிகழ்வு",
   "Event date": "நிகழ்வு தேதி",
   "Payment plan": "கட்டணத் திட்டம்",
+  "Your photo gallery unlocks once the Photo delivery payment is verified.": "புகைப்பட ஒப்படைப்புக் கட்டணம் சரிபார்க்கப்பட்டதும் உங்கள் புகைப்பட கேலரி திறக்கும்.",
   "Your photo gallery unlocks once the 50% Photo delivery payment is verified.": "50% புகைப்பட ஒப்படைப்புக் கட்டணம் சரிபார்க்கப்பட்டதும் உங்கள் புகைப்பட கேலரி திறக்கும்.",
   "Booking advance": "முன்பதிவு முன்பணம்",
   "Photo delivery": "புகைப்பட ஒப்படைப்பு",
