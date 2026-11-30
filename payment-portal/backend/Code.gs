@@ -1287,6 +1287,8 @@ function adminOrder_(o, utrRefs) {
   base.driveUrl = cleanDriveUrl_(o.DriveUrl);
   base.driveUnlock = driveUnlockOf_(o);
   base.links = linksOf_(o);
+  base.stage = String(o.Stage || '').trim();
+  base.eventDateRaw = sheetDateIso_(o.EventDate);
   base.allocation = allocationOf_(o);
   base.reviewedAt = iso_(o.ReviewedAt);
   base.verifiedAmount = o.VerifiedAmount === '' ? null : num_(o.VerifiedAmount);

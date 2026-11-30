@@ -770,4 +770,11 @@ t('a new order can be created with its own split; photo link needs the Drive lin
   assert.equal(bad.error, 'invalid_plan');
 });
 
+t('every order the admin API returns carries the event date for the edit form', () => {
+  const g = fresh();
+  const iso = (r) => r.data.order.eventDateRaw;
+  assert.equal(iso(g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0148', packageTotal: 12000 })), '2026-10-12');
+  assert.equal(iso(g.call({ action: 'admin.recordCash', idToken: 'GOOD', ref: 'BCP-2026-0148', amount: 100 })), '2026-10-12');
+});
+
 console.log(`\n${passed} backend checks passed`);
