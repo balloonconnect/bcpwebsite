@@ -49,7 +49,7 @@ export default function AdminPanel() {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["id"]>("all");
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<string | null>(null);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<{ text: string; url: string } | null>(null);
   const [form, setForm] = useState<OrderForm | null>(null);
   const [tab, setTab] = useState<"shoots" | "orders" | "finance" | "packages" | "prices">("shoots");
   const [pkgs, setPkgs] = useState<PackageConcept[]>(() => catalogue.packages.slice());
@@ -174,11 +174,11 @@ export default function AdminPanel() {
                     onSaved={(o) => { replaceOrder(o); setForm(null); setSel(o.reference); setNextRef((n) => (n && o.reference === n ? n.replace(/(\d+)$/, (d) => String(Number(d) + 1).padStart(d.length, "0")) : n)); }} />
                 ) : current ? (
                   <Detail key={current.reference} token={token} order={current} stages={stages} packages={pkgs} prices={prices} onChange={replaceOrder}
-                    onDeleted={(ref, to) => { setOrders((l) => l.filter((x) => x.reference !== ref)); setSel(null); setNotice(`Order ${ref} deleted. Backup emailed to ${to}.`); }}
+                    onDeleted={(ref, r) => { setOrders((l) => l.filter((x) => x.reference !== ref)); setSel(null); setNotice({ text: `Order ${ref} deleted. ${r.emailed ? `Backup emailed to ${r.backupTo.join(", ")} and saved in Drive.` : "Backup saved in Drive (the email could not be sent)."}`, url: r.driveUrl }); }}
                     onEdit={() => setForm({ existing: true, reference: current.reference, customerName: current.customerName, phone: current.phone, email: current.email, eventType: current.eventType, eventDate: current.eventDateRaw, packageName: current.packageName || "", packageDetails: (current.packageDetails || []).join("\n"), packageTotal: String(current.packageTotal ?? current.total), items: (current.items || []).map((i) => ({ name: i.name, qty: String(i.qty), price: String(i.price) })), discount: discountForm(current), customerNote: current.customerNote || "", links: (current.links || []).map((l) => ({ ...l })), deliveryPlan: planOf(current), paid: String(current.paid), stage: current.stage, driveUrl: current.driveUrl, driveUnlock: current.driveUnlock || 2, payPlan: (current.payPlan || [10, 50, 30, 10]).map(String) })} />
                 ) : (
                   <div>
-                    {notice && <p role="status" className="mb-4 text-[14px] text-ink" data-testid="admin-notice">{notice}</p>}
+                    {notice && <p role="status" className="mb-4 text-[14px] text-ink" data-testid="admin-notice">{notice.text} {notice.url && <a className="underline underline-offset-2" href={notice.url} target="_blank" rel="noopener noreferrer">Open backup</a>}</p>}
                     <p className="text-mute">Select an order to review payments, update progress or edit details.</p>
                   </div>
                 )}
@@ -222,7 +222,7 @@ function SignIn({ onCredential, error }: { onCredential: (t: string) => void; er
 
 /* ───────────────────────────── order detail ───────────────────────────── */
 
-function Detail({ token, order, stages, packages, prices, onChange, onEdit, onDeleted }: { token: string; order: AdminOrder; stages: string[]; packages: PackageConcept[]; prices: ItemPrice[]; onChange: (o: AdminOrder) => void; onEdit: () => void; onDeleted: (ref: string, to: string) => void }) {
+function Detail({ token, order, stages, packages, prices, onChange, onEdit, onDeleted }: { token: string; order: AdminOrder; stages: string[]; packages: PackageConcept[]; prices: ItemPrice[]; onChange: (o: AdminOrder) => void; onEdit: () => void; onDeleted: (ref: string, r: { emailed: boolean; backupTo: string[]; driveUrl: string }) => void }) {
   const [stageBusy, setStageBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [delOpen, setDelOpen] = useState(false);
@@ -231,7 +231,7 @@ function Detail({ token, order, stages, packages, prices, onChange, onEdit, onDe
   const [delErr, setDelErr] = useState("");
   const doDelete = async () => {
     setDelBusy(true); setDelErr("");
-    try { const r = await deleteOrder(token, order.reference, delText.trim()); onDeleted(order.reference, r.backupTo.join(", ")); }
+    try { const r = await deleteOrder(token, order.reference, delText.trim()); onDeleted(order.reference, r); }
     catch (e) { setDelErr((e as Error).message); setDelBusy(false); }
   };
   const changeStage = async (stage: string) => {
@@ -258,7 +258,7 @@ function Detail({ token, order, stages, packages, prices, onChange, onEdit, onDe
       {delOpen && (
         <div className="mt-5 rounded-[4px] border border-flame-strong p-4 text-[14px]" role="alertdialog" aria-label="Delete order" data-testid="admin-delete-box">
           <p className="font-semibold">Delete {order.reference} permanently?</p>
-          <p className="mt-1 text-mute">The order, its payment history and the payment screenshots will be removed. A full backup is emailed to the admin first; if that email fails, nothing is deleted.</p>
+          <p className="mt-1 text-mute">The order, its payment history and the payment screenshots will be removed. A full backup is saved to a private Drive folder and emailed to the admin first; if the backup cannot be saved, nothing is deleted.</p>
           <label htmlFor="del-confirm" className="label mt-4 block">Type {order.reference} to confirm</label>
           <input id="del-confirm" className="field-box mt-2" value={delText} onChange={(e) => setDelText(e.target.value)} autoComplete="off" data-testid="admin-delete-confirm" />
           {delErr && <p role="alert" className="mt-2 text-flame-strong">{delErr}</p>}

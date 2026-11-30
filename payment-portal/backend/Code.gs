@@ -740,8 +740,9 @@ function actionAdminSaveAllocation_(body) {
   return { savedBy: admin, allocation: alloc };
 }
 
-// Permanently removes an order and everything tied to it. A full backup (all fields, payment history
-// and the payment screenshots) is emailed to the owners first; if that email fails, nothing is deleted.
+// Permanently removes an order and everything tied to it. A full backup (all fields, payment history and the
+// payment screenshots) is saved to a private Drive folder and emailed to the owners first; if the Drive backup
+// cannot be saved, nothing is deleted. The email is best effort (it needs email to be set up).
 function actionAdminDeleteOrder_(body) {
   var admin = requireAdmin_(body);
   var ref = normRef_(body.ref);
@@ -792,8 +793,27 @@ function actionAdminDeleteOrder_(body) {
   }).join('');
   var html = emailShell_('Order deleted — backup', '<p style="margin:0 0 12px">Order <b>' + esc_(ref) + '</b> (' + esc_(String(o.CustomerName || '')) + ') was deleted by ' + esc_(admin) + '. Attached: the full record, the payment history and ' + shots + ' payment screenshot(s)' + (skipped ? ' (' + skipped + ' file(s) could not be attached)' : '') + '.</p><table style="font-size:13px;border-collapse:collapse">' + rows + '</table>');
   var text = 'Order ' + ref + ' (' + String(o.CustomerName || '') + ') was deleted by ' + admin + '. Backup attached.';
-  var sent = sendEmail_(to, 'Backup before deletion — ' + ref + ' · ' + String(o.CustomerName || ''), html, text, attachments);
-  if (String(sent).indexOf('sent') !== 0) throw new ApiError('backup_failed', 'The backup email could not be sent, so nothing was deleted. ' + sent);
+  // 1) A copy in a private Drive folder (always required), 2) the same by email (best effort).
+  var driveUrl = '';
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var root = null;
+    var rid = props.getProperty('DELETED_FOLDER_ID');
+    if (rid) { try { root = DriveApp.getFolderById(rid); } catch (e) { root = null; } }
+    if (!root) { root = DriveApp.createFolder('BCP Deleted Orders (backup, private)'); props.setProperty('DELETED_FOLDER_ID', root.getId()); }
+    var box = DriveApp.createFolder(ref + ' · ' + String(o.CustomerName || '').slice(0, 40) + ' · ' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH.mm'));
+    try { root.addFolder(box); DriveApp.getRootFolder().removeFolder(box); } catch (e) { /* keep it where it was created */ }
+    attachments.forEach(function (a) {
+      var ext = String(a.filename || '').split('.').pop().toLowerCase();
+      var mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : ext === 'pdf' ? 'application/pdf' : ext === 'json' ? 'application/json' : ext === 'csv' ? 'text/csv' : 'image/jpeg';
+      box.createFile(Utilities.newBlob(Utilities.base64Decode(a.content), mime, a.filename));
+    });
+    driveUrl = 'https://drive.google.com/drive/folders/' + box.getId();
+  } catch (err) {
+    throw new ApiError('backup_failed', 'The backup could not be saved to Drive, so nothing was deleted. ' + String(err && err.message ? err.message : err).slice(0, 160));
+  }
+  var sent = sendEmail_(to, 'Backup before deletion — ' + ref + ' · ' + String(o.CustomerName || ''), html.replace('Attached:', 'Also saved in Drive: ' + driveUrl + ' — attached:'), text + ' Drive: ' + driveUrl, attachments);
+  var emailed = String(sent).indexOf('sent') === 0;
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -805,7 +825,7 @@ function actionAdminDeleteOrder_(body) {
   } finally { lock.releaseLock(); }
   var trashed = 0;
   files.forEach(function (id) { try { DriveApp.getFileById(id).setTrashed(true); trashed++; } catch (e) { /* ignore */ } });
-  return { deleted: ref, backupTo: to, files: trashed, deletedBy: admin };
+  return { deleted: ref, backupTo: to, emailed: emailed, emailStatus: emailed ? '' : String(sent), driveUrl: driveUrl, files: trashed, deletedBy: admin };
 }
 
 function parseTeam_(raw) {

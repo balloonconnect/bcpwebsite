@@ -19,7 +19,7 @@ function fresh(extra = {}) {
   const g = createGas({
     props: Object.assign({ GOOGLE_CLIENT_ID: CLIENT_ID, ADMIN_EMAILS: 'Owner@Example.com', SITE_URL: 'https://portal.test', RESEND_API_KEY: 're_test', MAIL_FROM: 'BCP <photos@bcp.test>', OWNER_EMAIL: 'owner@example.com' }, extra.props),
     adminTokens: { GOOD: goodAdmin, OTHER: otherUser, WRONGAUD: wrongAud },
-    driveSharing: extra.driveSharing, resendFail: extra.resendFail, gmailFail: extra.gmailFail,
+    driveSharing: extra.driveSharing, resendFail: extra.resendFail, gmailFail: extra.gmailFail, driveFail: extra.driveFail,
   });
   g.setup();
   g.addOrder({ Reference: 'BCP-2026-0148', CustomerName: 'Priya <b>Raman</b>', Phone: '98765 43210', Email: 'priya@example.com', EventType: 'Baby Shoot', EventDate: new Date('2026-10-12T00:00:00+05:30'), Total: 12000, Paid: 5000, Status: '', DriveUrl: DRIVE });
@@ -712,7 +712,7 @@ t('emails a backup with attachments, then deletes the order and trashes its proo
   const before = g.outbox.length;
   const r = g.call({ action: 'admin.deleteOrder', idToken: 'GOOD', ref: 'BCP-2026-0150', confirm: 'bcp-2026-0150' });
   assert.equal(r.ok, true, JSON.stringify(r));
-  assert.equal(r.data.deleted, 'BCP-2026-0150'); assert.ok(r.data.backupTo.length >= 1);
+  assert.equal(r.data.deleted, 'BCP-2026-0150'); assert.ok(r.data.backupTo.length >= 1); assert.equal(r.data.emailed, true); assert.ok(r.data.driveUrl);
   assert.equal(g.outbox.length, before + 1);
   const mail = g.outbox[g.outbox.length - 1].payload;
   const names = mail.attachments.map((a) => a.filename);
@@ -729,11 +729,17 @@ t('needs the exact reference typed to confirm', () => {
   assert.equal(g.call({ action: 'admin.deleteOrder', idToken: 'GOOD', ref: 'BCP-2026-0150', confirm: 'BCP-2026-0149' }).error, 'confirm_required');
   assert.ok(g.ctx.findOrder_('BCP-2026-0150'));
 });
-t('keeps the order if the backup email fails', () => {
+t('a failed backup email does not block deleting: the Drive backup is the safety net, and the result says so', () => {
   const g = fresh({ resendFail: 500 });
   const r = g.call({ action: 'admin.deleteOrder', idToken: 'GOOD', ref: 'BCP-2026-0150', confirm: 'BCP-2026-0150' });
-  assert.equal(r.error, 'backup_failed');
-  assert.ok(g.ctx.findOrder_('BCP-2026-0150'));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.data.emailed, false); assert.ok(/^https:\/\/drive\.google\.com\/drive\/folders\//.test(r.data.driveUrl));
+  assert.equal(g.ctx.findOrder_('BCP-2026-0150'), null);
+});
+t('keeps the order if the Drive backup cannot be saved', () => {
+  const g = fresh(); g.failDrive(true);
+  const r = g.call({ action: 'admin.deleteOrder', idToken: 'GOOD', ref: 'BCP-2026-0150', confirm: 'BCP-2026-0150' });
+  assert.equal(r.error, 'backup_failed'); assert.ok(g.ctx.findOrder_('BCP-2026-0150'));
 });
 t('admin only, and unknown orders are rejected', () => {
   const g = fresh();
@@ -751,13 +757,6 @@ t('without a Resend key the backup goes through Gmail, with attachments, before 
   const m = g.outbox[g.outbox.length - 1];
   assert.equal(m.via, 'gmail'); assert.ok(m.payload.attachments.some((a) => /backup\.json$/.test(a.filename)));
   assert.equal(g.ctx.findOrder_('BCP-2026-0150'), null);
-});
-t('if Gmail refuses too, nothing is deleted and the reason is shown', () => {
-  const g = fresh({ gmailFail: true });
-  delete g.props.RESEND_API_KEY; delete g.props.MAIL_FROM;
-  const r = g.call({ action: 'admin.deleteOrder', idToken: 'GOOD', ref: 'BCP-2026-0150', confirm: 'BCP-2026-0150' });
-  assert.equal(r.error, 'backup_failed'); assert.ok(/too many/.test(r.message));
-  assert.ok(g.ctx.findOrder_('BCP-2026-0150'));
 });
 
 console.log('Custom payment stages');

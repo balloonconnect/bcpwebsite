@@ -100,9 +100,11 @@ function createGas(opts = {}) {
     },
     DriveApp: {
       Access, Permission: { VIEW: 'VIEW' },
+      getRootFolder: () => ({ removeFolder() {} }),
       createFolder: (name) => {
+        if (opts.driveFail) throw new Error('Drive quota exceeded');
         const id = 'FOLDER' + String(idCounter++).padStart(6, '0') + 'abcdef';
-        folders[id] = { getId: () => id, createFile: (blob) => makeFile(blob), getFiles: () => { const l = Object.values(driveFiles).filter((x) => !x.trashed); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; }, setSharing: (a) => { sharing[id] = a; }, getSharingAccess: () => sharing[id] || Access.PRIVATE };
+        folders[id] = { getId: () => id, addFolder() {}, createFile: (blob) => makeFile(blob), getFiles: () => { const l = Object.values(driveFiles).filter((x) => !x.trashed); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; }, setSharing: (a) => { sharing[id] = a; }, getSharingAccess: () => sharing[id] || Access.PRIVATE };
         return folders[id];
       },
       getFolderById: (id) => { if (!folders[id]) throw new Error('Not found'); return folders[id]; },
@@ -162,7 +164,7 @@ function createGas(opts = {}) {
     const row = sheets.Orders.cells.find((r, i) => i > 0 && r && r[h.indexOf('Reference')] === ref);
     const o = {}; h.forEach((n, j) => { o[n] = row[j]; }); return o;
   };
-  return { ctx: context, call, setup, addOrder, readOrder, props, outbox, fetchLog, driveFiles, folders, sharing, adminTokens };
+  return { failDrive: (v) => { opts.driveFail = v; }, ctx: context, call, setup, addOrder, readOrder, props, outbox, fetchLog, driveFiles, folders, sharing, adminTokens };
 }
 
 module.exports = { createGas };

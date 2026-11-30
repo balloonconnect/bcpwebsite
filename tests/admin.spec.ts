@@ -25,7 +25,7 @@ async function setup(page: Page, orders: O[]) {
     if (b.action === "admin.deleteOrder") {
       if (String(b.confirm).toUpperCase() !== String(b.ref).toUpperCase()) return reply({ ok: false, error: "confirm_required", message: "Type the order reference to confirm deletion." });
       const i = list.findIndex((x) => x.reference === b.ref); if (i >= 0) list.splice(i, 1);
-      return reply({ ok: true, data: { deleted: b.ref, backupTo: ["owner@example.com"], files: 1 } });
+      return reply({ ok: true, data: { deleted: b.ref, backupTo: ["owner@example.com"], emailed: true, emailStatus: "", driveUrl: "https://drive.google.com/drive/folders/BACKUP1", files: 1 } });
     }
     if (b.action === "admin.team") return reply({ ok: true, data: { team: store.team } });
     if (b.action === "admin.saveTeam") { store.team = b.team; return reply({ ok: true, data: { team: b.team } }); }
