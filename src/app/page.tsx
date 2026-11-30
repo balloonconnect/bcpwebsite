@@ -1,5 +1,6 @@
 import Artwall from "@/components/Artwall";
 import Wordmark from "@/components/Wordmark";
+import CameraSound from "@/components/CameraSound";
 import { FooterContent } from "@/components/Footer";
 import { site } from "@/data/catalog";
 import { T } from "@/lib/i18n";
@@ -26,6 +27,7 @@ export default function Home() {
             <span className="hidden sm:inline"> </span>
             <T>{site.tagline.match(/Vignesh Kannan$/)?.[0] ?? ""}</T>
           </p>
+          <CameraSound />
         </div>
       </div>
 
