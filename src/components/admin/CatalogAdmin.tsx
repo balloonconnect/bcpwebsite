@@ -178,7 +178,6 @@ export function PricesTab({ token, prices, onSaved }: { token: string; prices: I
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <input aria-label="Search items" className="field-box !h-11 w-full max-w-[280px]" placeholder="Search items" value={q} onChange={(e) => setQ(e.target.value)} />
         <button type="button" className="btn-primary" onClick={save} disabled={busy || !dirty} data-testid="admin-prices-save">{busy ? "Saving…" : "Save prices"}</button>
-        <button type="button" className="btn-ghost" onClick={() => { setRows(DEFAULT_ITEM_PRICES.map((p) => ({ ...p, priceText: String(p.price) }))); setDirty(true); }}>Reset to 2026 list</button>
         {msg && <p role="status" className="text-[14px] text-mute" data-testid="admin-prices-msg">{msg}</p>}
         {err && <p role="alert" className="text-[14px] text-flame-strong">{err}</p>}
       </div>
