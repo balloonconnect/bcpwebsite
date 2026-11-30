@@ -83,3 +83,13 @@ test("on home the 5% pill sits above the announcement text, not over it", async 
   const text = await page.getByTestId("announcement").boundingBox();
   expect(pill && text && pill.y + pill.height <= text.y).toBe(true);
 });
+
+test("offer: on a short phone screen the popup scrolls to the Claim button", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 560 });
+  const d = page.getByTestId("offer-popup");
+  await expect(d).toBeVisible();
+  const scrollable = await d.evaluate((e) => e.scrollHeight > e.clientHeight);
+  expect(scrollable).toBe(true);
+  await d.evaluate((e) => e.scrollTo(0, e.scrollHeight));
+  await expect(page.getByTestId("offer-submit")).toBeInViewport();
+});

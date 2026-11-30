@@ -158,7 +158,7 @@ export default function OfferPopup() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="offer-title"
-            className="relative grid max-h-[calc(100dvh-2rem)] w-full max-w-[860px] overflow-hidden rounded-[6px] bg-paper shadow-[0_40px_100px_-30px_rgba(0,0,0,0.6)] md:grid-cols-[0.9fr_1.1fr]"
+            className="relative grid max-h-[calc(100dvh-2rem)] w-full max-w-[860px] touch-pan-y overflow-y-auto overscroll-contain rounded-[6px] md:overflow-hidden bg-paper shadow-[0_40px_100px_-30px_rgba(0,0,0,0.6)] md:grid-cols-[0.9fr_1.1fr]"
             initial={{ opacity: 0, y: 28, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20 }}
@@ -173,7 +173,7 @@ export default function OfferPopup() {
               </p>
             </div>
 
-            <div className="relative overflow-y-auto p-6 sm:p-9 md:py-12">
+            <div className="relative p-6 sm:p-9 md:overflow-y-auto md:py-12">
               <button type="button" onClick={close} aria-label={t("Close offer")} className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-full text-mute transition-colors hover:bg-bone hover:text-ink" data-testid="offer-close">
                 <X className="h-5 w-5" />
               </button>
