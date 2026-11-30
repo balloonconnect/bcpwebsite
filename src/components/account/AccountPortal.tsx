@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy, ExternalLink, Loader2, Lock } from "lucide-react";
 import { EASE, SplitText } from "../AnimationWrapper";
 import { site, waLink } from "@/data/catalog";
-import { ApiError, PORTAL, albumReview, fetchStatus, fmtDateTime, inr, lookupOrder, submitProof, upiLink, type Order } from "@/lib/account/api";
+import { ApiError, PORTAL, albumReview, fetchStatus, fmtDateTime, inr, lookupOrder, submitProof, upiAppLink, upiLink, type Order } from "@/lib/account/api";
 import UpiQr from "./UpiQr";
 import { buildOrderPdf, docFileName, downloadBlob, type DocKind } from "@/lib/account/documents";
 import { prepareImage } from "@/lib/account/image";
@@ -514,17 +514,24 @@ function PayCard({ order, token, onDone }: { order: Order; token: string; onDone
       <p className="mt-4 text-center text-[13px] text-mute">
         {amount !== null ? <>{tr("Scan with any UPI app —")} <strong className="font-normal text-ink">{inr(amount)}</strong> {tr("is filled in for you.")}</> : tr("The QR code appears once you enter an amount.")}
       </p>
+      {amount !== null && (
+        <div className="mt-5 lg:hidden" data-testid="acct-upi-apps">
+          <a className="btn-primary w-full justify-center" href={upiLink(order, amount)} data-testid="acct-open-upi">{tr("Open UPI app")} · {inr(amount)}</a>
+          <p className="mt-4 text-center text-[12px] uppercase tracking-label text-mute">{tr("Or pick your app")}</p>
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            {([["gpay", "Google Pay"], ["phonepe", "PhonePe"], ["paytm", "Paytm"]] as const).map(([k, name]) => (
+              <a key={k} className="btn-ghost !min-h-[44px] justify-center !px-2 text-center text-[13px]" href={upiAppLink(order, amount, k)} data-testid={`acct-open-${k}`}>{name}</a>
+            ))}
+          </div>
+          <p className="mt-4 text-center text-[13px] text-mute">{tr("After paying, come back to this page and")} <a className="link-line" href="#acct-proof-form" data-testid="acct-after-pay">{tr("add your payment proof")}</a>.</p>
+        </div>
+      )}
       <div className="mt-5 flex items-center justify-between gap-3 border-y border-line py-3 text-[15px]">
         <span className="min-w-0 break-all" data-testid="acct-upi">{PORTAL.upiId}</span>
         <button type="button" onClick={copy} className="link-line flex shrink-0 items-center gap-1.5" aria-label={tr("Copy UPI ID")}>
           {copied ? <Check className="h-3.5 w-3.5" aria-hidden /> : <Copy className="h-3.5 w-3.5" aria-hidden />} {copied ? tr("Copied") : tr("Copy")}
         </button>
       </div>
-      {amount !== null && (
-        <div className="mt-6 flex flex-col gap-3">
-          <a className="btn-primary sm:hidden" href={upiLink(order, amount)}>{tr("Open UPI app")}</a>
-        </div>
-      )}
       <ProofForm token={token} onDone={onDone} amount={amount} sendAmount={mode !== "full"} />
       <a className="link-line mt-5 inline-block" href={waLink(paidMsg)} target="_blank" rel="noreferrer" data-testid="acct-paid">{tr("Or send proof on WhatsApp")}</a>
       <p className="mt-4 text-[12px] text-mute">{tr("We verify every payment before updating your status.")}</p>
@@ -564,7 +571,7 @@ function ProofForm({ token, onDone, amount, sendAmount }: { token: string; onDon
   };
 
   return (
-    <form onSubmit={submit} noValidate className="mt-8 border-t border-line pt-6" data-testid="acct-proof-form">
+    <form onSubmit={submit} noValidate id="acct-proof-form" className="mt-8 scroll-mt-6 border-t border-line pt-6" data-testid="acct-proof-form">
       <p className="label">{tr("Already paid? Submit your proof")}</p>
       <p className="mt-3 text-[14px] text-mute">{tr("Amount:")} <strong className="font-normal text-ink" data-testid="acct-proof-amount">{amount !== null ? inr(amount) : "—"}</strong></p>
       {errors.amount && <p className="mt-2 text-[13px] text-flame-strong">{errors.amount}</p>}

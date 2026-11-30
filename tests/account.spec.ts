@@ -275,3 +275,27 @@ test("customer sees cash payments and the studio's extra links", async ({ page }
   await expect(page.getByTestId("acct-links").getByRole("link", { name: /Video/ })).toHaveAttribute("href", "https://youtu.be/abc");
   await expect(page.getByTestId("acct-links").getByRole("link", { name: /Album review/ })).toBeVisible();
 });
+
+test("phones get one-tap UPI app buttons right under the QR and amount, with a link back to the proof form", async ({ page }, info) => {
+  await mockApi(page, order());
+  await login(page);
+  const apps = page.getByTestId("acct-upi-apps");
+  if (info.project.name.startsWith("desktop") || info.project.name === "tablet-1024") { await expect(apps).toBeHidden(); return; }
+  await expect(apps).toBeVisible();
+  const amt = (await page.getByTestId("acct-pay-amount").innerText()).replace("Pay ", "");
+  await expect(page.getByTestId("acct-open-upi")).toContainText(amt);
+  const generic = await page.getByTestId("acct-open-upi").getAttribute("href");
+  expect(generic).toMatch(/^upi:\/\/pay\?pa=.+&am=\d+\.\d\d&cu=INR/);
+  const q = generic!.replace("upi://pay?", "");
+  await expect(page.getByTestId("acct-open-gpay")).toHaveAttribute("href", `gpay://upi/pay?${q}`);
+  await expect(page.getByTestId("acct-open-phonepe")).toHaveAttribute("href", `phonepe://pay?${q}`);
+  await expect(page.getByTestId("acct-open-paytm")).toHaveAttribute("href", `paytmmp://pay?${q}`);
+  // sits between the QR and the UPI id
+  const qrBox = await page.locator("[data-testid=acct-pay] svg, [data-testid=acct-pay] img").first().boundingBox();
+  const appsBox = await apps.boundingBox();
+  const idBox = await page.getByTestId("acct-upi").boundingBox();
+  expect(appsBox!.y).toBeGreaterThan(qrBox!.y);
+  expect(appsBox!.y).toBeLessThan(idBox!.y);
+  await page.getByTestId("acct-after-pay").click();
+  await expect(page.getByTestId("acct-proof-form")).toBeInViewport();
+});

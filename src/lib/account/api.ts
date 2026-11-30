@@ -118,4 +118,10 @@ export function upiLink(order: Pick<Order, "reference" | "balance">, amount = or
   return "upi://pay?" + p.toString().replace(/\+/g, "%20");
 }
 
+/** Deep links that open one specific UPI app straight on the payment screen (the generic upi:// link is unreliable on iPhones). */
+export function upiAppLink(order: Pick<Order, "reference" | "balance">, amount: number, app: "gpay" | "phonepe" | "paytm") {
+  const q = upiLink(order, amount).replace("upi://pay?", "");
+  return app === "gpay" ? `gpay://upi/pay?${q}` : app === "phonepe" ? `phonepe://pay?${q}` : `paytmmp://pay?${q}`;
+}
+
 export const proofLink = (reference: string) => `${PORTAL.proofUrl}?ref=${encodeURIComponent(reference)}`;
