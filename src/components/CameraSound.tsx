@@ -2,45 +2,8 @@
 
 import { useEffect } from "react";
 
-const RATE = 22050;
-
-/** Builds a DSLR-style "ka-chunk" (low mirror thump + two shutter ticks) as a 16-bit WAV, entirely in the browser. */
-function shutterWavUrl(): string {
-  const n = Math.floor(RATE * 0.26);
-  const pcm = new Int16Array(n);
-  let seed = 12345;
-  const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296) * 2 - 1;
-  let prev = 0;
-  for (let i = 0; i < n; i++) {
-    const t = i / RATE;
-    let v = 0;
-    // mirror slap: sine sweeping 170 → 55 Hz, fast decay
-    if (t < 0.13) {
-      const f = 170 * Math.pow(55 / 170, Math.min(1, t / 0.09));
-      v += Math.sin(2 * Math.PI * f * t) * Math.exp(-t * 38) * 0.9;
-    }
-    // shutter ticks: high-passed noise bursts at 12 ms and 85 ms
-    const burst = (at: number, len: number, gain: number) => {
-      const d = t - at;
-      if (d < 0 || d > len) return 0;
-      const x = rnd();
-      const hp = x - prev * 0.6; // crude high-pass
-      prev = x;
-      return hp * Math.pow(1 - d / len, 2.2) * gain;
-    };
-    v += burst(0.012, 0.03, 0.55) + burst(0.085, 0.045, 0.4);
-    pcm[i] = Math.max(-1, Math.min(1, v)) * 32767;
-  }
-  const buf = new ArrayBuffer(44 + n * 2);
-  const dv = new DataView(buf);
-  const str = (o: number, s: string) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
-  str(0, "RIFF"); dv.setUint32(4, 36 + n * 2, true); str(8, "WAVE"); str(12, "fmt ");
-  dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
-  dv.setUint32(24, RATE, true); dv.setUint32(28, RATE * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
-  str(36, "data"); dv.setUint32(40, n * 2, true);
-  for (let i = 0; i < n; i++) dv.setInt16(44 + i * 2, pcm[i], true);
-  return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
-}
+/** The studio's photo-click sound (about 1 second, 12 KB). */
+const SOUND = "/sounds/photo-click.mp3";
 
 /**
  * Plays a camera-shutter sound each time the home title's flash fires.
@@ -50,7 +13,7 @@ function shutterWavUrl(): string {
 export default function CameraSound() {
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const url = shutterWavUrl();
+    const url = SOUND;
     const audio = new Audio(url);
     audio.preload = "auto";
     audio.volume = 1;
@@ -100,7 +63,7 @@ export default function CameraSound() {
     const flash = document.querySelector(".snap-flash");
     const fire = () => {
       if (!unlocked || document.hidden) return;
-      window.setTimeout(play, 40);
+      play();
     };
     flash?.addEventListener("animationstart", fire);
     flash?.addEventListener("animationiteration", fire);
@@ -110,7 +73,6 @@ export default function CameraSound() {
       flash?.removeEventListener("animationiteration", fire);
       audio.pause();
       void ctx?.close?.();
-      URL.revokeObjectURL(url);
     };
   }, []);
 
