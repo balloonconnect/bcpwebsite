@@ -1534,7 +1534,9 @@ function sendEmail_(to, subject, html, text, attachments) {
   var p = PropertiesService.getScriptProperties();
   var key = p.getProperty('RESEND_API_KEY');
   var from = p.getProperty('MAIL_FROM');
-  if (!key || !from || !to) return 'not_configured';
+  if (!to) return 'not_configured';
+  // No Resend account set up: send through the studio's own Gmail instead (needs the one-time Gmail permission).
+  if (!key || !from) return sendViaGmail_(to, subject, html, text, attachments);
   try {
     var res = UrlFetchApp.fetch('https://api.resend.com/emails', {
       method: 'post',
@@ -1551,6 +1553,32 @@ function sendEmail_(to, subject, html, text, attachments) {
   } catch (err) {
     return ('failed: ' + (err && err.message ? err.message : err)).slice(0, 220);
   }
+}
+
+// Fallback sender: the Gmail account that owns this script. Plain Resend-style attachments are converted to blobs.
+function sendViaGmail_(to, subject, html, text, attachments) {
+  try {
+    var opts = { htmlBody: html, name: 'Balloon Connect Photography' };
+    if (attachments && attachments.length) {
+      opts.attachments = attachments.map(function (a) {
+        var ext = String(a.filename || '').split('.').pop().toLowerCase();
+        var mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : ext === 'pdf' ? 'application/pdf' : ext === 'json' ? 'application/json' : ext === 'csv' ? 'text/csv' : 'image/jpeg';
+        return Utilities.newBlob(Utilities.base64Decode(a.content), mime, a.filename);
+      });
+    }
+    MailApp.sendEmail(Array.isArray(to) ? to.join(',') : to, subject, text || '', opts);
+    return 'sent · ' + stamp_();
+  } catch (err) {
+    return ('failed: ' + (err && err.message ? err.message : err)).slice(0, 220);
+  }
+}
+
+// Run this once from the Apps Script editor (Run button) to give the script permission to send email from this Gmail account.
+function authorizeEmail() {
+  var to = ownerRecipients_();
+  var r = to.length ? sendViaGmail_(to, 'BCP portal: email is working', '<p>This test confirms the portal can send email from this Gmail account.</p>', 'This test confirms the portal can send email from this Gmail account.') : 'no owner email set';
+  Logger.log(r);
+  return r;
 }
 
 function siteUrl_() {

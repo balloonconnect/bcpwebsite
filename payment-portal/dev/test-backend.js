@@ -19,7 +19,7 @@ function fresh(extra = {}) {
   const g = createGas({
     props: Object.assign({ GOOGLE_CLIENT_ID: CLIENT_ID, ADMIN_EMAILS: 'Owner@Example.com', SITE_URL: 'https://portal.test', RESEND_API_KEY: 're_test', MAIL_FROM: 'BCP <photos@bcp.test>', OWNER_EMAIL: 'owner@example.com' }, extra.props),
     adminTokens: { GOOD: goodAdmin, OTHER: otherUser, WRONGAUD: wrongAud },
-    driveSharing: extra.driveSharing, resendFail: extra.resendFail,
+    driveSharing: extra.driveSharing, resendFail: extra.resendFail, gmailFail: extra.gmailFail,
   });
   g.setup();
   g.addOrder({ Reference: 'BCP-2026-0148', CustomerName: 'Priya <b>Raman</b>', Phone: '98765 43210', Email: 'priya@example.com', EventType: 'Baby Shoot', EventDate: new Date('2026-10-12T00:00:00+05:30'), Total: 12000, Paid: 5000, Status: '', DriveUrl: DRIVE });
@@ -116,10 +116,10 @@ t('reports email failure honestly instead of faking success', () => {
   g.call({ action: 'submitProof', token, utr: '01234', image: IMG });
   assert.ok(g.readOrder('BCP-2026-0148').OwnerEmailStatus.startsWith('failed: HTTP 422'));
 });
-t('reports "not_configured" when Resend is not set up', () => {
+t('falls back to the studio Gmail when Resend is not set up', () => {
   const g = fresh({ props: { RESEND_API_KEY: '' } }); const { token } = login(g).data;
   const r = g.call({ action: 'submitProof', token, utr: '01234', image: IMG });
-  assert.equal(r.ok, true); assert.equal(g.readOrder('BCP-2026-0148').OwnerEmailStatus, 'not_configured');
+  assert.equal(r.ok, true); assert.ok(g.readOrder('BCP-2026-0148').OwnerEmailStatus.startsWith('sent')); assert.equal(g.outbox[g.outbox.length - 1].via, 'gmail');
 });
 t('refuses proof when nothing is due', () => {
   const g = fresh(); const { token } = login(g, 'BCP-2026-0149', '9000000001').data;
@@ -740,6 +740,23 @@ t('admin only, and unknown orders are rejected', () => {
   assert.equal(g.call({ action: 'admin.deleteOrder', idToken: 'OTHER', ref: 'BCP-2026-0150', confirm: 'BCP-2026-0150' }).error, 'forbidden');
   assert.equal(g.call({ action: 'admin.deleteOrder', ref: 'BCP-2026-0150', confirm: 'BCP-2026-0150' }).error, 'unauthorized');
   assert.equal(g.call({ action: 'admin.deleteOrder', idToken: 'GOOD', ref: 'BCP-9999', confirm: 'BCP-9999' }).error, 'not_found');
+  assert.ok(g.ctx.findOrder_('BCP-2026-0150'));
+});
+
+t('without a Resend key the backup goes through Gmail, with attachments, before anything is deleted', () => {
+  const g = fresh();
+  delete g.props.RESEND_API_KEY; delete g.props.MAIL_FROM;
+  const r = g.call({ action: 'admin.deleteOrder', idToken: 'GOOD', ref: 'BCP-2026-0150', confirm: 'BCP-2026-0150' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const m = g.outbox[g.outbox.length - 1];
+  assert.equal(m.via, 'gmail'); assert.ok(m.payload.attachments.some((a) => /backup\.json$/.test(a.filename)));
+  assert.equal(g.ctx.findOrder_('BCP-2026-0150'), null);
+});
+t('if Gmail refuses too, nothing is deleted and the reason is shown', () => {
+  const g = fresh({ gmailFail: true });
+  delete g.props.RESEND_API_KEY; delete g.props.MAIL_FROM;
+  const r = g.call({ action: 'admin.deleteOrder', idToken: 'GOOD', ref: 'BCP-2026-0150', confirm: 'BCP-2026-0150' });
+  assert.equal(r.error, 'backup_failed'); assert.ok(/too many/.test(r.message));
   assert.ok(g.ctx.findOrder_('BCP-2026-0150'));
 });
 

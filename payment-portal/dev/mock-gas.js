@@ -108,6 +108,7 @@ function createGas(opts = {}) {
       getFolderById: (id) => { if (!folders[id]) throw new Error('Not found'); return folders[id]; },
       getFileById: (id) => { if (!driveFiles[id]) throw new Error('Not found'); const f = driveFiles[id]; f.getSharingAccess = () => sharing[id] || Access.PRIVATE; return f; },
     },
+    MailApp: { sendEmail: (to, subject, body, o = {}) => { if (opts.gmailFail) throw new Error('Service invoked too many times'); outbox.push({ via: 'gmail', payload: { to: String(to).split(','), subject, text: body, html: o.htmlBody, attachments: (o.attachments || []).map((b) => ({ filename: b.getName(), content: b.getBytes() })) } }); } },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = v; } }) },
     CacheService: { getScriptCache: () => cacheApi },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
