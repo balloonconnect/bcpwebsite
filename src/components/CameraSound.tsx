@@ -53,22 +53,54 @@ export default function CameraSound() {
     const url = shutterWavUrl();
     const audio = new Audio(url);
     audio.preload = "auto";
+    audio.volume = 1;
     let unlocked = false;
 
+    // Fallback path: Web Audio (used if the audio element is refused).
+    let ctx: AudioContext | null = null;
+    let decoded: AudioBuffer | null = null;
+    const prepareWebAudio = () => {
+      try {
+        const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!AC || ctx) return;
+        ctx = new AC();
+        void ctx.resume?.();
+        fetch(url).then((r) => r.arrayBuffer()).then((b) => new Promise<AudioBuffer>((res, rej) => ctx!.decodeAudioData(b, res, rej))).then((buf) => { decoded = buf; }).catch(() => {});
+      } catch {}
+    };
+    const playWebAudio = () => {
+      try {
+        if (!ctx || !decoded) return;
+        if (ctx.state === "suspended") void ctx.resume?.();
+        const src = ctx.createBufferSource();
+        src.buffer = decoded;
+        src.connect(ctx.destination);
+        src.start();
+      } catch {}
+    };
+    const play = () => {
+      try {
+        audio.currentTime = 0;
+        const p = audio.play();
+        if (p && typeof p.catch === "function") p.catch(playWebAudio);
+      } catch { playWebAudio(); }
+    };
+
+    // The first real tap plays one audible click: that both unlocks sound and confirms it works.
     const unlock = () => {
       if (unlocked) return;
       unlocked = true;
-      // Prime the element inside the user's gesture (muted), so later timer-driven play() calls are allowed.
-      audio.muted = true;
-      audio.play().then(() => { audio.pause(); audio.currentTime = 0; audio.muted = false; }).catch(() => { audio.muted = false; unlocked = false; });
+      prepareWebAudio();
+      audio.currentTime = 0;
+      audio.play().catch(() => { unlocked = false; });
     };
-    const events = ["pointerdown", "touchend", "click", "keydown", "scroll"] as const;
+    const events = ["touchend", "click", "pointerup", "keydown"] as const;
     events.forEach((e) => window.addEventListener(e, unlock, { passive: true }));
 
     const flash = document.querySelector(".snap-flash");
     const fire = () => {
       if (!unlocked || document.hidden) return;
-      window.setTimeout(() => { try { audio.currentTime = 0; void audio.play().catch(() => {}); } catch {} }, 40);
+      window.setTimeout(play, 40);
     };
     flash?.addEventListener("animationstart", fire);
     flash?.addEventListener("animationiteration", fire);
@@ -77,6 +109,7 @@ export default function CameraSound() {
       flash?.removeEventListener("animationstart", fire);
       flash?.removeEventListener("animationiteration", fire);
       audio.pause();
+      void ctx?.close?.();
       URL.revokeObjectURL(url);
     };
   }, []);

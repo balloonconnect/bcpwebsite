@@ -286,11 +286,11 @@ test("home: the shutter sound plays on each flash after the first tap", async ({
     (window as unknown as { __plays: number }).__plays = 0;
     const orig = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function () {
-      if (!this.muted) (window as unknown as { __plays: number }).__plays++;
+      (window as unknown as { __plays: number }).__plays++;
       return orig.call(this).catch(() => undefined) as Promise<void>;
     };
   });
   await page.goto("/");
   await page.mouse.click(10, 10); // first tap unlocks sound
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __plays: number }).__plays), { timeout: 12000 }).toBeGreaterThanOrEqual(1);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __plays: number }).__plays), { timeout: 12000 }).toBeGreaterThanOrEqual(2); // the unlock click, then the flash
 });
