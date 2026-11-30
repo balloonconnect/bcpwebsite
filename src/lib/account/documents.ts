@@ -272,6 +272,27 @@ export function whatsappMessage(o: Order, kind: DocKind | "reminder"): string {
   return `${head}\n\nA friendly reminder for booking ${o.reference}: ${next ? `${next.label} of ${rs(Math.max(0, next.amount - next.paid))} is due.` : `balance ${rs(o.balance)} is due.`}${pays ? `\n\n*Payments received so far*\n${pays}` : ""}\n\nPay by UPI and share the proof here:\n${link}${SIGN()}`;
 }
 
+/** Where a delivery (the photos folder, an album review link, a reel…) stands against what the customer has paid. */
+export function deliveryState(o: Order, level: number) {
+  const ms = o.milestones || [];
+  const lv = Math.min(4, Math.max(1, Math.round(level) || 2));
+  const needAmount = ms.slice(0, lv).reduce((n, m) => n + m.amount, 0);
+  const needPct = o.total > 0 ? Math.round((needAmount / o.total) * 1000) / 10 : 0;
+  const unlocked = o.paid >= needAmount - 1e-9;
+  return { unlocked, needAmount, needPct, short: Math.max(0, Math.round((needAmount - o.paid) * 100) / 100) };
+}
+
+/** WhatsApp text for one delivery: the link itself when the customer has paid enough, otherwise what is still needed to unlock it. */
+export function deliveryMessage(o: Order, item: { label: string; url: string; level: number }): string {
+  const name = (o.customerName || "").split(" ")[0] || "there";
+  const link = `${site.url}/account/?ref=${encodeURIComponent(o.reference)}`;
+  const st = deliveryState(o, item.level);
+  if (st.unlocked) {
+    return `🌟 *${site.artist}*\n\nHi ${name}, your *${item.label}* for booking ${o.reference} is ready! 🎉\n\n👉 ${item.url}\n\nYou can also see everything anytime in your portal:\n${link}\n\nThank you for choosing us!${SIGN()}`;
+  }
+  return `🌟 *${site.artist}*\n\nHi ${name}, your *${item.label}* for booking ${o.reference} is almost ready.\n\nIt unlocks once ${st.needPct}% of the package (${rs(st.needAmount)}) is paid. Received so far: ${rs(o.paid)} — ${rs(st.short)} more to go.\n\nPay by UPI and share the proof here:\n${link}\n\nWe will send the ${item.label} as soon as the payment is verified.${SIGN()}`;
+}
+
 /** wa.me link to the customer's own number (10-digit Indian mobile). */
 export function whatsappLink(phone: string, text: string) {
   const digits = phone.replace(/\D/g, "").slice(-10);

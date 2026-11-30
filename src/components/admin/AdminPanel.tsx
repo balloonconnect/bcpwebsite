@@ -8,7 +8,7 @@ import { DEFAULT_ITEM_PRICES, itemLabel, type ItemPrice } from "@/data/itemPrice
 import { PackagesTab, PricesTab } from "./CatalogAdmin";
 import { ShootsTab, FinanceTab } from "./OpsAdmin";
 import { fmtDateTime, inr } from "@/lib/account/api";
-import { buildOrderPdf, docFileName, downloadBlob, whatsappLink, whatsappMessage, type DocKind } from "@/lib/account/documents";
+import { buildOrderPdf, deliveryMessage, deliveryState, docFileName, downloadBlob, whatsappLink, whatsappMessage, type DocKind } from "@/lib/account/documents";
 import { GOOGLE_CLIENT_ID, STATUS_TEXT, decide, deleteOrder, markNotesSeen, getCatalog, getProof, listOrders, recordCash, saveDetails, saveOrder, setStage, type AdminOrder, type DetailsForm, type OrderForm } from "@/lib/admin/api";
 
 const KEY = "bcp-admin-idtoken";
@@ -531,6 +531,33 @@ function PackageAndDocs({ token, order, packages, prices, onChange }: { token: s
         <a className="btn-ghost !min-h-[40px] !px-4" href={wa("invoice")} target="_blank" rel="noreferrer" data-testid="admin-wa-invoice">Invoice</a>
         {order.balance > 0 && <a className="btn-ghost !min-h-[40px] !px-4" href={wa("reminder")} target="_blank" rel="noreferrer" data-testid="admin-wa-reminder">Payment reminder</a>}
       </div>
+      {(() => {
+        const deliveries = [
+          ...(order.driveUrl ? [{ label: "Photos", url: order.driveUrl, level: order.driveUnlock || 2 }] : []),
+          ...(order.links || []).filter((l) => l.url).map((l) => ({ label: l.label || "Link", url: l.url, level: l.unlock || 2 })),
+        ];
+        if (!deliveries.length) return null;
+        return (
+          <div className="mt-6" data-testid="admin-deliveries">
+            <p className="text-[12px] uppercase tracking-label text-mute">Send a delivery link on WhatsApp</p>
+            <ul className="mt-2 divide-y divide-line border-y border-line text-[14px]">
+              {deliveries.map((d, i) => {
+                const st = deliveryState(order, d.level);
+                return (
+                  <li key={`${d.label}-${i}`} className="flex items-center justify-between gap-3 py-3" data-testid="admin-delivery-row">
+                    <span className="min-w-0">
+                      <span className="block truncate">{d.label}</span>
+                      <span className={`block text-[12px] ${st.unlocked ? "text-mute" : "text-flame-strong"}`}>{st.unlocked ? `Unlocked · ${st.needPct}% paid` : `Needs ${st.needPct}% (${inr(st.needAmount)}) · ${inr(st.short)} to go`}</span>
+                    </span>
+                    <a className="btn-ghost !min-h-[40px] shrink-0 !px-4" href={whatsappLink(order.phone, deliveryMessage(order, d))} target="_blank" rel="noreferrer" data-testid="admin-wa-delivery">{st.unlocked ? "Send link" : "Send reminder"}</a>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="mt-2 text-[12px] text-mute">Sends the link itself once the customer has paid enough; otherwise a message saying how much more unlocks it.</p>
+          </div>
+        );
+      })()}
       {err && <p role="alert" className="mt-3 text-[13px] text-flame-strong">{err}</p>}
       {editing && <DetailsEditor key={editing} token={token} order={order} openWithItem={editing === "item"} packages={packages} prices={prices} onSaved={(o) => { onChange({ ...order, ...o }); setEditing(""); }} onCancel={() => setEditing("")} />}
     </div>
