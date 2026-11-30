@@ -56,7 +56,7 @@ export default function Header() {
               {t("Contact me")}
             </Link>
             <button
-              className="relative -mr-1 h-8 w-8 xl:hidden"
+              className={`relative -mr-2 flex h-11 items-center gap-2.5 rounded-full border border-current px-3.5 xl:hidden ${menu ? "" : "bg-paper/90 shadow-[0_1px_8px_rgba(0,0,0,0.12)]"}`}
               onClick={() => setMenu((m) => !m)}
               aria-expanded={menu}
               aria-controls="mobile-menu"
@@ -64,25 +64,28 @@ export default function Header() {
               data-testid="menu-toggle"
             >
               {hint && !menu && !reduce && <span aria-hidden className="menu-hint-ring" data-testid="menu-hint" />}
-              {[-5, 0, 5].map((y, i) => (
-                <motion.span
-                  key={i}
-                  className="absolute left-1.5 h-px w-5 bg-current"
-                  style={{ top: 16 + y, originX: i === 1 ? 1 : 0 }}
-                  animate={
-                    menu
-                      ? i === 1 ? { opacity: 0 } : { rotate: i === 0 ? 45 : -45, y: i === 0 ? 5 : -5, scaleX: 1 }
-                      : hint && !reduce
-                        ? { rotate: 0, y: 0, opacity: 1, scaleX: [1, 0.55, 1] }
-                        : { rotate: 0, y: 0, opacity: 1, scaleX: 1 }
-                  }
-                  transition={
-                    !menu && hint && !reduce
-                      ? { duration: 0.9, ease: EASE, delay: i * 0.12, repeat: Infinity, repeatDelay: 2.2 }
-                      : { duration: 0.4, ease: EASE }
-                  }
-                />
-              ))}
+              {!menu && <span className="text-[12px] font-medium uppercase tracking-[0.14em]" data-testid="menu-label">{t("Menu")}</span>}
+              <span aria-hidden className="relative block h-4 w-5 shrink-0">
+                {[0, 7, 14].map((y, i) => (
+                  <motion.span
+                    key={i}
+                    className="absolute left-0 h-[2px] w-5 rounded-full bg-current"
+                    style={{ top: y, originX: i === 1 ? 1 : 0 }}
+                    animate={
+                      menu
+                        ? i === 1 ? { opacity: 0 } : { rotate: i === 0 ? 45 : -45, y: i === 0 ? 7 : -7, scaleX: 1 }
+                        : hint && !reduce
+                          ? { rotate: 0, y: 0, opacity: 1, scaleX: [1, 0.55, 1] }
+                          : { rotate: 0, y: 0, opacity: 1, scaleX: 1 }
+                    }
+                    transition={
+                      !menu && hint && !reduce
+                        ? { duration: 0.9, ease: EASE, delay: i * 0.12, repeat: Infinity, repeatDelay: 2.2 }
+                        : { duration: 0.4, ease: EASE }
+                    }
+                  />
+                ))}
+              </span>
             </button>
           </div>
         </div>
