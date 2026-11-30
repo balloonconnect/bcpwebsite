@@ -509,7 +509,7 @@ test("admin deletes an income payment after confirming; income and the order's l
   expect(calls.find((c) => c.action === "admin.deletePayment")).toMatchObject({ ref: "BCP-2026-0148", amount: expect.any(Number), utr: expect.any(String) });
 });
 
-test("admin sends delivery links on WhatsApp: the link when paid enough, a reminder with the shortfall when not", async ({ page }) => {
+test("admin sends delivery guides on WhatsApp: how to open it when paid enough, a reminder with the shortfall when not", async ({ page }) => {
   const ms = [1200, 6000, 3600, 1200].map((amount, i) => ({ key: `m${i}`, label: `Stage ${i + 1}`, pct: [10, 50, 30, 10][i], due: "", amount, paid: 0, status: "due" }));
   await setup(page, [mk({ milestones: ms, driveUrl: "https://drive.google.com/drive/folders/PHOTOS1", driveUnlock: 2, links: [{ label: "Album review", url: "https://example.com/album", unlock: 1 }, { label: "Reel", url: "https://example.com/reel", unlock: 4 }] })]);
   await page.goto("/admin/");
@@ -519,15 +519,18 @@ test("admin sends delivery links on WhatsApp: the link when paid enough, a remin
   const hrefs = await page.getByTestId("admin-wa-delivery").evaluateAll((els) => els.map((e) => decodeURIComponent((e as HTMLAnchorElement).href)));
   // Photos (needs 60% = ₹7,200, paid ₹5,000): reminder only, no link leaked
   expect(hrefs[0]).toContain("wa.me/919999999999");
-  expect(hrefs[0]).toContain("unlocks once 60%");
+  expect(hrefs[0]).toContain("opens in your portal once 60%");
   expect(hrefs[0]).toContain("Rs. 2,200 more");
   expect(hrefs[0]).not.toContain("PHOTOS1");
   // Album review (needs 10% = ₹1,200): the link itself
-  expect(hrefs[1]).toContain("https://example.com/album");
+  expect(hrefs[1]).not.toContain("example.com/album"); // the raw link is never pasted
   expect(hrefs[1]).toContain("is ready");
+  expect(hrefs[1]).toContain("How to open it");
+  expect(hrefs[1]).toContain("/account/?ref=BCP-2026-0148");
+  expect(hrefs[1]).toContain('Album review* under "Your links"');
   // Reel (needs 100%): reminder
-  expect(hrefs[2]).toContain("unlocks once 100%");
+  expect(hrefs[2]).toContain("opens in your portal once 100%");
   expect(hrefs[2]).not.toContain("example.com/reel");
-  await expect(page.getByTestId("admin-wa-delivery").nth(1)).toHaveText("Send link");
+  await expect(page.getByTestId("admin-wa-delivery").nth(1)).toHaveText("Send guide");
   await expect(page.getByTestId("admin-wa-delivery").first()).toHaveText("Send reminder");
 });

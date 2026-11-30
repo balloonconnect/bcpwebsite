@@ -283,14 +283,15 @@ export function deliveryState(o: Order, level: number) {
 }
 
 /** WhatsApp text for one delivery: the link itself when the customer has paid enough, otherwise what is still needed to unlock it. */
-export function deliveryMessage(o: Order, item: { label: string; url: string; level: number }): string {
+export function deliveryMessage(o: Order, item: { label: string; url: string; level: number; kind?: "photos" | "link" }): string {
   const name = (o.customerName || "").split(" ")[0] || "there";
   const link = `${site.url}/account/?ref=${encodeURIComponent(o.reference)}`;
   const st = deliveryState(o, item.level);
   if (st.unlocked) {
-    return `🌟 *${site.artist}*\n\nHi ${name}, your *${item.label}* for booking ${o.reference} is ready! 🎉\n\n👉 ${item.url}\n\nYou can also see everything anytime in your portal:\n${link}\n\nThank you for choosing us!${SIGN()}`;
+    const tap = item.kind === "photos" ? "*View & download photos*" : `*${item.label}* under "Your links"`;
+    return `🌟 *${site.artist}*\n\nHi ${name}, your *${item.label}* for booking ${o.reference} is ready! 🎉\n\n*How to open it*\n1️⃣ Tap this link to open your portal:\n${link}\n2️⃣ Sign in with your booking reference *${o.reference}* (or the mobile number you booked with).\n3️⃣ On your status page, tap ${tap}.\n${item.kind === "photos" ? "4️⃣ Open the folder to view and download all your photos (tap ⋮ › Download for the whole folder).\n" : ""}\nNeed help? Just reply here and we will guide you.\n\nThank you for choosing us!${SIGN()}`;
   }
-  return `🌟 *${site.artist}*\n\nHi ${name}, your *${item.label}* for booking ${o.reference} is almost ready.\n\nIt unlocks once ${st.needPct}% of the package (${rs(st.needAmount)}) is paid. Received so far: ${rs(o.paid)} — ${rs(st.short)} more to go.\n\nPay by UPI and share the proof here:\n${link}\n\nWe will send the ${item.label} as soon as the payment is verified.${SIGN()}`;
+  return `🌟 *${site.artist}*\n\nHi ${name}, your *${item.label}* for booking ${o.reference} is almost ready.\n\nIt opens in your portal once ${st.needPct}% of the package (${rs(st.needAmount)}) is paid. Received so far: ${rs(o.paid)} — ${rs(st.short)} more to go.\n\nPay by UPI and share the proof here:\n${link}\n\nWe will send the ${item.label} as soon as the payment is verified.${SIGN()}`;
 }
 
 /** wa.me link to the customer's own number (10-digit Indian mobile). */

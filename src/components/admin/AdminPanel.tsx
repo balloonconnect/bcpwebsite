@@ -533,13 +533,13 @@ function PackageAndDocs({ token, order, packages, prices, onChange }: { token: s
       </div>
       {(() => {
         const deliveries = [
-          ...(order.driveUrl ? [{ label: "Photos", url: order.driveUrl, level: order.driveUnlock || 2 }] : []),
-          ...(order.links || []).filter((l) => l.url).map((l) => ({ label: l.label || "Link", url: l.url, level: l.unlock || 2 })),
+          ...(order.driveUrl ? [{ label: "Photos", url: order.driveUrl, level: order.driveUnlock || 2, kind: "photos" as const }] : []),
+          ...(order.links || []).filter((l) => l.url).map((l) => ({ label: l.label || "Link", url: l.url, level: l.unlock || 2, kind: "link" as const })),
         ];
         if (!deliveries.length) return null;
         return (
           <div className="mt-6" data-testid="admin-deliveries">
-            <p className="text-[12px] uppercase tracking-label text-mute">Send a delivery link on WhatsApp</p>
+            <p className="text-[12px] uppercase tracking-label text-mute">Send delivery access on WhatsApp</p>
             <ul className="mt-2 divide-y divide-line border-y border-line text-[14px]">
               {deliveries.map((d, i) => {
                 const st = deliveryState(order, d.level);
@@ -549,12 +549,12 @@ function PackageAndDocs({ token, order, packages, prices, onChange }: { token: s
                       <span className="block truncate">{d.label}</span>
                       <span className={`block text-[12px] ${st.unlocked ? "text-mute" : "text-flame-strong"}`}>{st.unlocked ? `Unlocked · ${st.needPct}% paid` : `Needs ${st.needPct}% (${inr(st.needAmount)}) · ${inr(st.short)} to go`}</span>
                     </span>
-                    <a className="btn-ghost !min-h-[40px] shrink-0 !px-4" href={whatsappLink(order.phone, deliveryMessage(order, d))} target="_blank" rel="noreferrer" data-testid="admin-wa-delivery">{st.unlocked ? "Send link" : "Send reminder"}</a>
+                    <a className="btn-ghost !min-h-[40px] shrink-0 !px-4" href={whatsappLink(order.phone, deliveryMessage(order, d))} target="_blank" rel="noreferrer" data-testid="admin-wa-delivery">{st.unlocked ? "Send guide" : "Send reminder"}</a>
                   </li>
                 );
               })}
             </ul>
-            <p className="mt-2 text-[12px] text-mute">Sends the link itself once the customer has paid enough; otherwise a message saying how much more unlocks it.</p>
+            <p className="mt-2 text-[12px] text-mute">Once the customer has paid enough, the message is a step-by-step guide to open it in their portal (the Drive link is never pasted); otherwise it says how much more unlocks it.</p>
           </div>
         );
       })()}
