@@ -66,6 +66,7 @@ function createGas(opts = {}) {
       getRange: range,
       getLastRow: lastRow, getLastColumn: lastCol, getMaxRows: () => Math.max(lastRow(), 1) + 100,
       setFrozenRows: () => {},
+      deleteRow: (n) => { cells.splice(n - 1, 1); },
       appendRow: (row) => { const r = lastRow(); row.forEach((v, j) => set(r, j, v)); },
     };
   }
@@ -77,7 +78,7 @@ function createGas(opts = {}) {
 
   const makeFile = (blob) => {
     const id = 'FILE' + String(idCounter++).padStart(8, '0') + 'abcdef';
-    const f = { getId: () => id, getBlob: () => blob, setSharing: (a) => { sharing[id] = a; } };
+    const f = { trashed: false, getName: () => (blob && blob.getName ? blob.getName() : ''), setTrashed: (v) => { f.trashed = v; }, getId: () => id, getBlob: () => blob, setSharing: (a) => { sharing[id] = a; } };
     driveFiles[id] = f;
     return f;
   };
@@ -101,7 +102,7 @@ function createGas(opts = {}) {
       Access, Permission: { VIEW: 'VIEW' },
       createFolder: (name) => {
         const id = 'FOLDER' + String(idCounter++).padStart(6, '0') + 'abcdef';
-        folders[id] = { getId: () => id, createFile: (blob) => makeFile(blob), setSharing: (a) => { sharing[id] = a; }, getSharingAccess: () => sharing[id] || Access.PRIVATE };
+        folders[id] = { getId: () => id, createFile: (blob) => makeFile(blob), getFiles: () => { const l = Object.values(driveFiles).filter((x) => !x.trashed); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; }, setSharing: (a) => { sharing[id] = a; }, getSharingAccess: () => sharing[id] || Access.PRIVATE };
         return folders[id];
       },
       getFolderById: (id) => { if (!folders[id]) throw new Error('Not found'); return folders[id]; },

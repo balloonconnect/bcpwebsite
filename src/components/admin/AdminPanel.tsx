@@ -9,7 +9,7 @@ import { PackagesTab, PricesTab } from "./CatalogAdmin";
 import { ShootsTab, FinanceTab } from "./OpsAdmin";
 import { fmtDateTime, inr } from "@/lib/account/api";
 import { buildOrderPdf, docFileName, downloadBlob, whatsappLink, whatsappMessage, type DocKind } from "@/lib/account/documents";
-import { GOOGLE_CLIENT_ID, STATUS_TEXT, decide, getCatalog, getProof, listOrders, recordCash, saveDetails, saveOrder, setStage, type AdminOrder, type DetailsForm, type OrderForm } from "@/lib/admin/api";
+import { GOOGLE_CLIENT_ID, STATUS_TEXT, decide, deleteOrder, getCatalog, getProof, listOrders, recordCash, saveDetails, saveOrder, setStage, type AdminOrder, type DetailsForm, type OrderForm } from "@/lib/admin/api";
 
 const KEY = "bcp-admin-idtoken";
 const store = {
@@ -45,6 +45,7 @@ export default function AdminPanel() {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["id"]>("all");
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
   const [form, setForm] = useState<OrderForm | null>(null);
   const [tab, setTab] = useState<"shoots" | "orders" | "finance" | "packages" | "prices">("shoots");
   const [pkgs, setPkgs] = useState<PackageConcept[]>(() => catalogue.packages.slice());
@@ -169,9 +170,13 @@ export default function AdminPanel() {
                     onSaved={(o) => { replaceOrder(o); setForm(null); setSel(o.reference); setNextRef((n) => (n && o.reference === n ? n.replace(/(\d+)$/, (d) => String(Number(d) + 1).padStart(d.length, "0")) : n)); }} />
                 ) : current ? (
                   <Detail key={current.reference} token={token} order={current} stages={stages} packages={pkgs} prices={prices} onChange={replaceOrder}
+                    onDeleted={(ref, to) => { setOrders((l) => l.filter((x) => x.reference !== ref)); setSel(null); setNotice(`Order ${ref} deleted. Backup emailed to ${to}.`); }}
                     onEdit={() => setForm({ existing: true, reference: current.reference, customerName: current.customerName, phone: current.phone, email: current.email, eventType: current.eventType, eventDate: current.eventDateRaw, packageName: current.packageName || "", packageDetails: (current.packageDetails || []).join("\n"), packageTotal: String(current.packageTotal ?? current.total), items: (current.items || []).map((i) => ({ name: i.name, qty: String(i.qty), price: String(i.price) })), discount: discountForm(current), customerNote: current.customerNote || "", links: (current.links || []).map((l) => ({ ...l })), deliveryPlan: planOf(current), paid: String(current.paid), stage: current.stage, driveUrl: current.driveUrl, driveUnlock: current.driveUnlock || 2 })} />
                 ) : (
-                  <p className="text-mute">Select an order to review payments, update progress or edit details.</p>
+                  <div>
+                    {notice && <p role="status" className="mb-4 text-[14px] text-ink" data-testid="admin-notice">{notice}</p>}
+                    <p className="text-mute">Select an order to review payments, update progress or edit details.</p>
+                  </div>
                 )}
               </div>
             </div>
@@ -213,9 +218,18 @@ function SignIn({ onCredential, error }: { onCredential: (t: string) => void; er
 
 /* ───────────────────────────── order detail ───────────────────────────── */
 
-function Detail({ token, order, stages, packages, prices, onChange, onEdit }: { token: string; order: AdminOrder; stages: string[]; packages: PackageConcept[]; prices: ItemPrice[]; onChange: (o: AdminOrder) => void; onEdit: () => void }) {
+function Detail({ token, order, stages, packages, prices, onChange, onEdit, onDeleted }: { token: string; order: AdminOrder; stages: string[]; packages: PackageConcept[]; prices: ItemPrice[]; onChange: (o: AdminOrder) => void; onEdit: () => void; onDeleted: (ref: string, to: string) => void }) {
   const [stageBusy, setStageBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const [delOpen, setDelOpen] = useState(false);
+  const [delText, setDelText] = useState("");
+  const [delBusy, setDelBusy] = useState(false);
+  const [delErr, setDelErr] = useState("");
+  const doDelete = async () => {
+    setDelBusy(true); setDelErr("");
+    try { const r = await deleteOrder(token, order.reference, delText.trim()); onDeleted(order.reference, r.backupTo.join(", ")); }
+    catch (e) { setDelErr((e as Error).message); setDelBusy(false); }
+  };
   const changeStage = async (stage: string) => {
     setStageBusy(true);
     setMsg("");
@@ -232,8 +246,24 @@ function Detail({ token, order, stages, packages, prices, onChange, onEdit }: { 
           <h2 className="font-display text-[1.75rem] leading-tight">{order.customerName}</h2>
           <p className="mt-1 text-[13px] text-mute"><button type="button" className="underline decoration-line underline-offset-2" title="Copy reference" onClick={() => { try { void navigator.clipboard.writeText(order.reference); } catch { /* ignore */ } }} data-testid="admin-copy-ref">{order.reference}</button> · {order.phone}{order.email ? ` · ${order.email}` : ""}</p>
         </div>
-        <button type="button" className="link-line shrink-0" onClick={onEdit} data-testid="admin-edit">Edit</button>
+        <div className="flex shrink-0 items-center gap-5">
+          <button type="button" className="link-line" onClick={onEdit} data-testid="admin-edit">Edit</button>
+          <button type="button" className="link-line text-flame-strong" onClick={() => { setDelOpen((v) => !v); setDelText(""); setDelErr(""); }} data-testid="admin-delete">Delete</button>
+        </div>
       </div>
+      {delOpen && (
+        <div className="mt-5 rounded-[4px] border border-flame-strong p-4 text-[14px]" role="alertdialog" aria-label="Delete order" data-testid="admin-delete-box">
+          <p className="font-semibold">Delete {order.reference} permanently?</p>
+          <p className="mt-1 text-mute">The order, its payment history and the payment screenshots will be removed. A full backup is emailed to the admin first; if that email fails, nothing is deleted.</p>
+          <label htmlFor="del-confirm" className="label mt-4 block">Type {order.reference} to confirm</label>
+          <input id="del-confirm" className="field-box mt-2" value={delText} onChange={(e) => setDelText(e.target.value)} autoComplete="off" data-testid="admin-delete-confirm" />
+          {delErr && <p role="alert" className="mt-2 text-flame-strong">{delErr}</p>}
+          <div className="mt-4 flex gap-3">
+            <button type="button" className="btn-primary" disabled={delBusy || delText.trim().toUpperCase() !== order.reference.toUpperCase()} onClick={doDelete} data-testid="admin-delete-go">{delBusy ? "Sending backup & deleting…" : "Delete & email backup"}</button>
+            <button type="button" className="link-line" onClick={() => setDelOpen(false)}>Cancel</button>
+          </div>
+        </div>
+      )}
       <dl className="mt-6 divide-y divide-line border-y border-line text-[15px]">
         {[["Event", `${order.eventType}${order.eventDate ? ` · ${order.eventDate}` : ""}`], ["Total", inr(order.total)], ["Paid", inr(order.paid)], ["Balance", inr(order.balance)], ["Status", STATUS_TEXT[order.status]]].map(([k, v]) => (
           <div key={k} className="flex justify-between gap-6 py-3"><dt className="text-mute">{k}</dt><dd>{v}</dd></div>

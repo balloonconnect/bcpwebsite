@@ -22,6 +22,11 @@ async function setup(page: Page, orders: O[]) {
       if (amt > 7000) return reply({ ok: false, error: "amount_too_high", message: "The cash amount cannot be more than the balance due (₹7,000)." });
       return reply({ ok: true, data: { order: mk({ paid: 5000 + amt, balance: 7000 - amt, status: "PARTIALLY_PAID", ledger: [{ at: "2026-11-20T06:30:00.000Z", amount: amt, utr: "CASH", by: "owner@example.com", note: b.note }] }) } });
     }
+    if (b.action === "admin.deleteOrder") {
+      if (String(b.confirm).toUpperCase() !== String(b.ref).toUpperCase()) return reply({ ok: false, error: "confirm_required", message: "Type the order reference to confirm deletion." });
+      const i = list.findIndex((x) => x.reference === b.ref); if (i >= 0) list.splice(i, 1);
+      return reply({ ok: true, data: { deleted: b.ref, backupTo: ["owner@example.com"], files: 1 } });
+    }
     if (b.action === "admin.team") return reply({ ok: true, data: { team: store.team } });
     if (b.action === "admin.saveTeam") { store.team = b.team; return reply({ ok: true, data: { team: b.team } }); }
     if (b.action === "admin.saveAllocation") return reply({ ok: true, data: { allocation: b.allocation } });
@@ -420,4 +425,21 @@ test("Shoots: stage Editing counts in 'In editing' and each shoot has a Google C
   expect(href).toContain("action=TEMPLATE");
   expect(href).toContain(`dates=${soon.replace(/-/g, "")}T073000`);
   await expect(page.getByTestId("shoots-ics")).toBeVisible();
+});
+
+test("admin deletes an order after typing its reference; backup is emailed", async ({ page }) => {
+  const calls = await setup(page, [mk(), mk({ reference: "BCP-2026-0149", customerName: "Arun Kumar" })]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
+  await page.getByTestId("admin-row").first().click();
+  await page.getByTestId("admin-delete").click();
+  await expect(page.getByTestId("admin-delete-go")).toBeDisabled();
+  await page.getByTestId("admin-delete-confirm").fill("BCP-2026-0149");
+  await expect(page.getByTestId("admin-delete-go")).toBeDisabled();
+  await page.getByTestId("admin-delete-confirm").fill("bcp-2026-0148");
+  await page.getByTestId("admin-delete-go").click();
+  await expect(page.getByTestId("admin-notice")).toContainText("BCP-2026-0148 deleted");
+  await expect(page.getByTestId("admin-notice")).toContainText("owner@example.com");
+  await expect(page.getByTestId("admin-row")).toHaveCount(1);
+  expect(calls.some((c) => c.action === "admin.deleteOrder" && c.ref === "BCP-2026-0148")).toBe(true);
 });

@@ -89,3 +89,5 @@ export const saveAllocation = (idToken: string, ref: string, allocation: Allocat
 export const getExpenses = (idToken: string) => call<{ expenses: Expense[] }>("admin.expenses", { idToken });
 export const saveExpense = (idToken: string, e: Partial<Omit<Expense, "amount">> & { date: string; amount: string | number }) => call<{ id: string }>("admin.saveExpense", { idToken, ...e });
 export const deleteExpense = (idToken: string, id: string) => call<{ id: string }>("admin.deleteExpense", { idToken, id });
+
+export const deleteOrder = (idToken: string, ref: string, confirm: string) => call<{ deleted: string; backupTo: string[]; files: number }>("admin.deleteOrder", { idToken, ref, confirm });

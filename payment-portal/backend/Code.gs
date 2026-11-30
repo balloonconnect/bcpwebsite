@@ -103,6 +103,7 @@ var ROUTES = {
   'admin.expenses': actionAdminExpenses_,
   'admin.saveExpense': actionAdminSaveExpense_,
   'admin.deleteExpense': actionAdminDeleteExpense_,
+  'admin.deleteOrder': actionAdminDeleteOrder_,
   albumReview: actionAlbumReview_
 };
 
@@ -704,6 +705,74 @@ function actionAdminSaveAllocation_(body) {
   var alloc = cleanAllocation_(body.allocation);
   updateRow_(found, { Allocation: JSON.stringify(alloc) });
   return { savedBy: admin, allocation: alloc };
+}
+
+// Permanently removes an order and everything tied to it. A full backup (all fields, payment history
+// and the payment screenshots) is emailed to the owners first; if that email fails, nothing is deleted.
+function actionAdminDeleteOrder_(body) {
+  var admin = requireAdmin_(body);
+  var ref = normRef_(body.ref);
+  var found = findOrder_(ref);
+  if (!found) throw new ApiError('not_found', 'Order not found.');
+  if (normRef_(body.confirm) !== ref) throw new ApiError('confirm_required', 'Type the order reference to confirm deletion.');
+  var to = ownerRecipients_();
+  if (!to.length) throw new ApiError('no_backup_recipient', 'No owner email is set, so a backup cannot be sent. Nothing was deleted.');
+
+  var o = found.order;
+  var files = [];
+  var ids = {};
+  var addId = function (id) { id = String(id || '').trim(); if (id && !ids[id]) { ids[id] = true; files.push(id); } };
+  addId(o.ProofFileId);
+  try {
+    var it = proofFolder_().getFiles();
+    while (it.hasNext()) {
+      var f = it.next();
+      if (String(f.getName()).indexOf(ref + '_') === 0) addId(f.getId());
+    }
+  } catch (e) { /* folder unavailable: only the main proof is handled */ }
+
+  var attachments = [];
+  var bytes = 0;
+  var skipped = 0;
+  files.forEach(function (id, i) {
+    try {
+      var blob = DriveApp.getFileById(id).getBlob();
+      var data = blob.getBytes();
+      if (bytes + data.length > 15 * 1024 * 1024) { skipped++; return; }
+      bytes += data.length;
+      var ct = blob.getContentType();
+      attachments.push({ filename: ref + '-proof-' + (i + 1) + '.' + (ct === 'image/png' ? 'png' : ct === 'image/webp' ? 'webp' : ct === 'application/pdf' ? 'pdf' : 'jpg'), content: Utilities.base64Encode(data) });
+    } catch (e) { skipped++; }
+  });
+  var shots = attachments.length;
+
+  var json = {};
+  found.headers.forEach(function (h) { var v = o[h]; json[h] = (v instanceof Date) ? v.toISOString() : v; });
+  attachments.push({ filename: ref + '-backup.json', content: Utilities.base64Encode(Utilities.newBlob(JSON.stringify(json, null, 2), 'application/json', ref + '-backup.json').getBytes()) });
+  var csvRows = String(o.PaymentLog || '').split('\n').filter(function (l) { return l.trim(); }).map(function (l) {
+    return l.split('|').slice(0, 5).map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(',');
+  });
+  attachments.push({ filename: ref + '-payments.csv', content: Utilities.base64Encode(Utilities.newBlob('Date,Amount,UTR,By,Note\n' + csvRows.join('\n'), 'text/csv', ref + '-payments.csv').getBytes()) });
+
+  var rows = Object.keys(json).filter(function (k) { return json[k] !== '' && json[k] != null; }).map(function (k) {
+    return '<tr><td style="padding:3px 12px 3px 0;color:#8a8d96;vertical-align:top">' + esc_(k) + '</td><td style="padding:3px 0;white-space:pre-wrap">' + esc_(String(json[k])) + '</td></tr>';
+  }).join('');
+  var html = emailShell_('Order deleted — backup', '<p style="margin:0 0 12px">Order <b>' + esc_(ref) + '</b> (' + esc_(String(o.CustomerName || '')) + ') was deleted by ' + esc_(admin) + '. Attached: the full record, the payment history and ' + shots + ' payment screenshot(s)' + (skipped ? ' (' + skipped + ' file(s) could not be attached)' : '') + '.</p><table style="font-size:13px;border-collapse:collapse">' + rows + '</table>');
+  var text = 'Order ' + ref + ' (' + String(o.CustomerName || '') + ') was deleted by ' + admin + '. Backup attached.';
+  var sent = sendEmail_(to, 'Backup before deletion — ' + ref + ' · ' + String(o.CustomerName || ''), html, text, attachments);
+  if (String(sent).indexOf('sent') !== 0) throw new ApiError('backup_failed', 'The backup email could not be sent, so nothing was deleted. ' + sent);
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var again = findOrder_(ref);
+    if (!again) throw new ApiError('not_found', 'Order not found.');
+    again.sheet.deleteRow(again.rowIndex);
+    SpreadsheetApp.flush();
+  } finally { lock.releaseLock(); }
+  var trashed = 0;
+  files.forEach(function (id) { try { DriveApp.getFileById(id).setTrashed(true); trashed++; } catch (e) { /* ignore */ } });
+  return { deleted: ref, backupTo: to, files: trashed, deletedBy: admin };
 }
 
 function parseTeam_(raw) {

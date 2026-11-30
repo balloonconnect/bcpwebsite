@@ -704,4 +704,43 @@ t('expenses: add, edit, list newest first, soft delete, validation, admin only',
   assert.equal(g.call({ action: 'admin.deleteExpense', idToken: 'OTHER', id: a.data.id }).error, 'forbidden');
 });
 
+console.log('Delete order');
+t('emails a backup with attachments, then deletes the order and trashes its proof', () => {
+  const g = fresh();
+  const f = g.ctx.proofFolder_().createFile(g.ctx.Utilities.newBlob([1, 2, 3], 'image/png', 'BCP-2026-0150_20261101-100000.png'));
+  g.ctx.findOrder_('BCP-2026-0150').sheet.getRange(4, g.ctx.findOrder_('BCP-2026-0150').headers.indexOf('ProofFileId') + 1).setValue(f.getId());
+  const before = g.outbox.length;
+  const r = g.call({ action: 'admin.deleteOrder', idToken: 'GOOD', ref: 'BCP-2026-0150', confirm: 'bcp-2026-0150' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.data.deleted, 'BCP-2026-0150'); assert.ok(r.data.backupTo.length >= 1);
+  assert.equal(g.outbox.length, before + 1);
+  const mail = g.outbox[g.outbox.length - 1].payload;
+  const names = mail.attachments.map((a) => a.filename);
+  assert.ok(names.some((n) => /proof-1\.png$/.test(n)), names.join());
+  assert.ok(names.includes('BCP-2026-0150-backup.json')); assert.ok(names.includes('BCP-2026-0150-payments.csv'));
+  assert.ok(/Backup before deletion/.test(mail.subject));
+  assert.equal(g.ctx.findOrder_('BCP-2026-0150'), null);
+  assert.ok(g.ctx.findOrder_('BCP-2026-0149') && g.ctx.findOrder_('BCP-2026-0148'));
+  assert.equal(f.trashed, true);
+});
+t('needs the exact reference typed to confirm', () => {
+  const g = fresh();
+  assert.equal(g.call({ action: 'admin.deleteOrder', idToken: 'GOOD', ref: 'BCP-2026-0150' }).error, 'confirm_required');
+  assert.equal(g.call({ action: 'admin.deleteOrder', idToken: 'GOOD', ref: 'BCP-2026-0150', confirm: 'BCP-2026-0149' }).error, 'confirm_required');
+  assert.ok(g.ctx.findOrder_('BCP-2026-0150'));
+});
+t('keeps the order if the backup email fails', () => {
+  const g = fresh({ resendFail: 500 });
+  const r = g.call({ action: 'admin.deleteOrder', idToken: 'GOOD', ref: 'BCP-2026-0150', confirm: 'BCP-2026-0150' });
+  assert.equal(r.error, 'backup_failed');
+  assert.ok(g.ctx.findOrder_('BCP-2026-0150'));
+});
+t('admin only, and unknown orders are rejected', () => {
+  const g = fresh();
+  assert.equal(g.call({ action: 'admin.deleteOrder', idToken: 'OTHER', ref: 'BCP-2026-0150', confirm: 'BCP-2026-0150' }).error, 'forbidden');
+  assert.equal(g.call({ action: 'admin.deleteOrder', ref: 'BCP-2026-0150', confirm: 'BCP-2026-0150' }).error, 'unauthorized');
+  assert.equal(g.call({ action: 'admin.deleteOrder', idToken: 'GOOD', ref: 'BCP-9999', confirm: 'BCP-9999' }).error, 'not_found');
+  assert.ok(g.ctx.findOrder_('BCP-2026-0150'));
+});
+
 console.log(`\n${passed} backend checks passed`);
