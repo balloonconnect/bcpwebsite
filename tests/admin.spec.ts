@@ -211,15 +211,15 @@ test("admin picks a website package, adds its add-on and a discount, and sees th
   await page.getByTestId("admin-price-pick").selectOption({ label: "A3 Calendar – 3 Sheets — ₹500" });
   await expect(page.getByLabel("Item name")).toHaveValue("A3 Calendar – 3 Sheets");
   await page.getByTestId("admin-discount-offer").click();
-  await expect(page.getByTestId("admin-total-calc")).toContainText("549.90");
+  await expect(page.getByTestId("admin-total-calc")).toContainText("274.95");
   await expect(page.getByTestId("admin-total-calc")).toContainText("Website offer");
-  // 5499 - 549.9 = 4949.1 net; + 500 calendar = 5449.1
-  await expect(page.getByTestId("admin-total-calc")).toContainText("5,449.10");
-  await expect(page.getByTestId("admin-split")).toContainText("494.91");
+  // 5499 - 274.95 = 5224.05 net; + 500 calendar = 5724.05
+  await expect(page.getByTestId("admin-total-calc")).toContainText("5,724.05");
+  await expect(page.getByTestId("admin-split")).toContainText("522.41");
   await page.getByTestId("admin-details-save").click();
   const c = calls.filter((x) => x.action === "admin.saveDetails").pop() as O;
   expect(c.packageTotal).toBe("5499");
-  expect(c.discount).toEqual({ label: "Website offer", type: "percent", value: "10" });
+  expect(c.discount).toEqual({ label: "Website offer", type: "percent", value: "5" });
   expect(c.items).toEqual([{ name: "A3 Calendar – 3 Sheets", qty: "1", price: "500" }]);
 });
 

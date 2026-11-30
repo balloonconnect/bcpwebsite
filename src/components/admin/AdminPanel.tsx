@@ -596,7 +596,7 @@ function PackageFields({ f, setF, packages, prices }: { f: DetailsForm; setF: Re
           <div><label htmlFor="dc-type" className="sr-only">Discount type</label><select id="dc-type" className="field-box" value={f.discount.type} onChange={(e) => setF((p: DetailsForm) => ({ ...p, discount: { ...p.discount, type: e.target.value as "percent" | "amount" } }))}><option value="percent">%</option><option value="amount">₹</option></select></div>
           <div><label htmlFor="dc-value" className="sr-only">Discount value</label><input id="dc-value" className="field-box" inputMode="decimal" placeholder="Value" value={f.discount.value} onChange={(e) => setF((p: DetailsForm) => ({ ...p, discount: { ...p.discount, value: e.target.value } }))} /></div>
         </div>
-        <button type="button" className="link-line w-fit text-[13px]" onClick={() => setF((p: DetailsForm) => ({ ...p, discount: { label: "Website offer", type: "percent", value: "10" } }))} data-testid="admin-discount-offer">Apply the 10% website offer</button>
+        <button type="button" className="link-line w-fit text-[13px]" onClick={() => setF((p: DetailsForm) => ({ ...p, discount: { label: "Website offer", type: "percent", value: "5" } }))} data-testid="admin-discount-offer">Apply the 5% website offer</button>
       </fieldset>
 
       <dl className="divide-y divide-line border-y border-line text-[15px]" data-testid="admin-total-calc">

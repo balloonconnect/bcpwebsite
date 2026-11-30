@@ -15,7 +15,7 @@ export default function Privacy() {
       <p><T>This page explains what happens to your details when you use the Balloon Connect Photography website. It is written to match how the site works today.</T></p>
       <h2><T>What you share with us</T></h2>
       <p>
-        <T v={{ a: site.artist, p: site.phone }}>{"When you use the contact form, the 10% offer, the package builder or the chat, the details you enter (name, email, WhatsApp number, event details and message) are put into a WhatsApp message to {a} ({p}) that you send yourself. Nothing is saved on this website's servers. WhatsApp (Meta) handles the message under its own terms and privacy policy."}</T>
+        <T v={{ a: site.artist, p: site.phone }}>{"When you use the contact form, the 5% offer, the package builder or the chat, the details you enter (name, email, WhatsApp number, event details and message) are put into a WhatsApp message to {a} ({p}) that you send yourself. Nothing is saved on this website's servers. WhatsApp (Meta) handles the message under its own terms and privacy policy."}</T>
       </p>
       <h2><T>How we use it</T></h2>
       <p><T>We use your details only to reply to your enquiry, prepare a quotation, confirm availability and manage your booking. We do not sell your details.</T></p>

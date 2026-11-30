@@ -12,10 +12,10 @@ test.beforeEach(async ({ page }) => {
   }).toPass({ timeout: 10000 });
 });
 
-test("offer: 10% off, WhatsApp number field, fits the viewport", async ({ page }) => {
+test("offer: 5% off, WhatsApp number field, fits the viewport", async ({ page }) => {
   const d = page.getByTestId("offer-popup");
-  await expect(d).toContainText("Get 10% Off");
-  await expect(d.getByTestId("offer-input")).toBeFocused();
+  await expect(d).toContainText("Get 5% Off");
+  await expect(d.getByTestId("offer-name")).toBeFocused();
   const box = await d.boundingBox();
   const vp = page.viewportSize()!;
   expect(box!.x).toBeGreaterThanOrEqual(0);
@@ -26,6 +26,7 @@ test("offer: 10% off, WhatsApp number field, fits the viewport", async ({ page }
 });
 
 test("offer: invalid number shows an error, nothing is opened", async ({ page }) => {
+  await page.getByTestId("offer-name").fill("Priya");
   await page.getByTestId("offer-input").fill("12345");
   await page.getByTestId("offer-submit").click();
   await expect(page.getByTestId("offer-error")).toContainText("10-digit");
@@ -33,6 +34,7 @@ test("offer: invalid number shows an error, nothing is opened", async ({ page })
 });
 
 test("offer: valid number opens WhatsApp to BCP with that number; shows confirmation", async ({ page }) => {
+  await page.getByTestId("offer-name").fill("Priya Raman");
   await page.getByTestId("offer-input").fill("+91 98765 43210");
   await page.getByTestId("offer-updates").check();
   await page.getByTestId("offer-submit").click();
@@ -41,8 +43,9 @@ test("offer: valid number opens WhatsApp to BCP with that number; shows confirma
   expect(opened).toHaveLength(1);
   expect(opened[0]).toContain("https://wa.me/917094295334?text=");
   const text = decodeURIComponent(opened[0].split("text=")[1]);
-  expect(text).toContain("10% offer");
+  expect(text).toContain("5% offer");
   expect(text).toContain("+91 98765 43210");
+  expect(text).toContain("Priya Raman");
   expect(text).toContain("updates and offers");
 });
 
@@ -54,7 +57,7 @@ test("offer: Escape closes it and it stays away after being dismissed", async ({
   expect(stored).not.toBeNull();
 });
 
-test("offer: the 10% button shows on every public page, but not in the studio admin", async ({ page }) => {
+test("offer: the 5% button shows on every public page, but not in the studio admin", async ({ page }) => {
   for (const path of ["/", "/collections/", "/collections/wedding/", "/about/", "/contact/", "/build-your-package/", "/account/", "/privacy/", "/terms/"]) {
     await page.goto(path);
     await expect(page.getByTestId("offer-pill"), path).toBeVisible();
@@ -66,14 +69,14 @@ test("offer: the 10% button shows on every public page, but not in the studio ad
   await expect(page.getByTestId("offer-pill")).toHaveCount(0);
 });
 
-test("offer: a 10% off button reopens it after closing", async ({ page }) => {
+test("offer: a 5% off button reopens it after closing", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("offer-popup")).toHaveCount(0);
   await page.getByTestId("offer-pill").click();
   await expect(page.getByTestId("offer-popup")).toBeVisible();
 });
 
-test("on home the 10% pill sits above the announcement text, not over it", async ({ page }) => {
+test("on home the 5% pill sits above the announcement text, not over it", async ({ page }) => {
   await page.goto("/");
   await page.waitForTimeout(1200);
   const pill = await page.getByTestId("offer-pill").boundingBox();

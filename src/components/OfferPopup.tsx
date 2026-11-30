@@ -24,7 +24,7 @@ export function cleanMobile(raw: string): string | null {
   return /^[6-9]\d{9}$/.test(d) ? d : null;
 }
 
-/** First-visit offer: 10% off a photography booking. The customer's WhatsApp number goes to BCP inside the WhatsApp message — nothing is stored on this site. */
+/** First-visit offer: 5% off a photography booking. The customer's WhatsApp number goes to BCP inside the WhatsApp message — nothing is stored on this site. */
 export default function OfferPopup() {
   const { t } = useLang();
   const path = usePathname();
@@ -43,10 +43,14 @@ export default function OfferPopup() {
     return () => { window.removeEventListener("resize", place); clearTimeout(t); };
   }, [path]);
   const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
   const [number, setNumber] = useState("");
   const [updates, setUpdates] = useState(false);
   const [error, setError] = useState("");
+  const [nameError, setNameError] = useState("");
+  const nameInput = useRef<HTMLInputElement>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [doneName, setDoneName] = useState("");
   const [claimed, setClaimed] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -85,7 +89,7 @@ export default function OfferPopup() {
     if (!open) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const t = setTimeout(() => input.current?.focus(), 350);
+    const t = setTimeout(() => nameInput.current?.focus(), 350);
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     window.addEventListener("keydown", onKey);
     return () => {
@@ -98,6 +102,13 @@ export default function OfferPopup() {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    const who = name.replace(/\s+/g, " ").trim();
+    if (who.length < 2) {
+      setNameError("Enter your name.");
+      nameInput.current?.focus();
+      return;
+    }
+    setNameError("");
     const n = cleanMobile(number);
     if (!n) {
       setError("Enter a 10-digit WhatsApp number, e.g. 98765 43210.");
@@ -106,8 +117,9 @@ export default function OfferPopup() {
     }
     setError("");
     const pretty = `+91 ${n.slice(0, 5)} ${n.slice(5)}`;
-    const msg = `Hi Balloon Connect Photography, I'd like to claim the 10% offer on my photography booking.\nMy WhatsApp number: ${pretty}${updates ? "\nPlease send me updates and offers on WhatsApp." : ""}`;
+    const msg = `Hi Balloon Connect Photography, I'd like to claim the 5% offer on my photography booking.\nMy name: ${who}\nMy mobile number (WhatsApp): ${pretty}${updates ? "\nPlease send me updates and offers on WhatsApp." : ""}`;
     setDone(pretty);
+    setDoneName(who);
     setClaimed(true);
     try {
       localStorage.setItem(KEY, String(Date.now() + 365 * 864e5));
@@ -128,7 +140,7 @@ export default function OfferPopup() {
           className="fixed bottom-4 left-4 z-[35] flex h-11 items-center gap-2 rounded-full bg-flame px-4 text-[12px] font-medium uppercase tracking-label text-white shadow-[0_12px_28px_-12px_rgba(196,32,0,0.7)] transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
           data-testid="offer-pill"
         >
-          {t("10% off")}
+          {t("5% off")}
         </button>
       )}
     <AnimatePresence>
@@ -171,25 +183,41 @@ export default function OfferPopup() {
                   <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-flame text-white"><Check className="h-7 w-7" /></span>
                   <h2 id="offer-title" className="mt-5 font-display text-3xl"><T>Almost there!</T></h2>
                   <p className="mt-3 text-[15px] leading-relaxed text-mute">
-                    {t("WhatsApp is opening with your request for")} <strong className="text-ink">{done}</strong>. {t("Press send there and BCP will confirm your 10% offer.")}
+                    {t("WhatsApp is opening with your request for")} <strong className="text-ink">{done}</strong>. {t("Press send there and BCP will confirm your 5% offer.")}
                   </p>
                   <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
-                    <a href={waLink(`Hi Balloon Connect Photography, I'd like to claim the 10% offer. My WhatsApp number: ${done}`)} target="_blank" rel="noreferrer" className="btn-primary">{t("Open WhatsApp again")}</a>
+                    <a href={waLink(`Hi Balloon Connect Photography, I'd like to claim the 5% offer. My name: ${doneName}. My mobile number (WhatsApp): ${done}`)} target="_blank" rel="noreferrer" className="btn-primary">{t("Open WhatsApp again")}</a>
                     <button type="button" onClick={() => setOpen(false)} className="btn-ghost"><T>Continue browsing</T></button>
                   </div>
                 </div>
               ) : (
                 <form onSubmit={submit} noValidate>
                   <span className="inline-block rounded-[3px] bg-flame/15 px-2.5 py-1 text-[11px] font-medium uppercase tracking-label text-flame-strong">{t("Limited time offer")}</span>
-                  <h2 id="offer-title" className="mt-4 font-display text-[clamp(2.4rem,2rem+2vw,3.4rem)] leading-none">{t("Get 10% Off")}</h2>
+                  <h2 id="offer-title" className="mt-4 font-display text-[clamp(2.4rem,2rem+2vw,3.4rem)] leading-none">{t("Get 5% Off")}</h2>
                   <p className="mt-3 max-w-[34ch] text-[15px] leading-relaxed text-mute">
-                    {t("on your photography booking — weddings, maternity, baby shoots and celebrations. Share your WhatsApp number and we'll send you the offer.")}
+                    {t("on your photography booking — weddings, maternity, baby shoots and celebrations. Share your name and mobile number and we'll send you the offer.")}
                   </p>
                   <p className="mt-5 inline-block rounded-[3px] border border-dashed border-ink/35 px-3 py-2 text-[13px] uppercase tracking-label">
-                    {t("Offer:")} <strong>{t("10% off")}</strong> {t("your booking")}
+                    {t("Offer:")} <strong>{t("5% off")}</strong> {t("your booking")}
                   </p>
 
-                  <label htmlFor="offer-wa" className="label mt-7 block">{t("Your WhatsApp number")}</label>
+                  <label htmlFor="offer-name" className="label mt-7 block">{t("Your name")}</label>
+                  <input
+                    ref={nameInput}
+                    id="offer-name"
+                    type="text"
+                    autoComplete="name"
+                    placeholder={t("Your name")}
+                    value={name}
+                    onChange={(e) => { setName(e.target.value); if (nameError) setNameError(""); }}
+                    aria-invalid={!!nameError}
+                    aria-describedby={nameError ? "offer-name-err" : undefined}
+                    className="mt-2 h-14 w-full rounded-[4px] border border-line bg-paper px-4 text-[16px] outline-none placeholder:text-mute focus:border-ink"
+                    data-testid="offer-name"
+                  />
+                  {nameError && <p id="offer-name-err" role="alert" className="mt-2 text-[13px] text-flame-strong" data-testid="offer-name-error">{t(nameError)}</p>}
+
+                  <label htmlFor="offer-wa" className="label mt-5 block">{t("Your mobile number (WhatsApp)")}</label>
                   <div className="mt-2 flex flex-col gap-2 sm:flex-row">
                     <div className="flex min-w-0 flex-1 items-center rounded-[4px] border border-line bg-paper focus-within:border-ink aria-[invalid=true]:border-flame-strong" aria-invalid={!!error}>
                       <span className="select-none pl-4 pr-1 text-[16px] text-mute">+91</span>

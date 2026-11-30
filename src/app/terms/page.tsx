@@ -21,7 +21,7 @@ export default function Terms() {
       <h2><T>Payment schedule</T></h2>
       <p><T>The estimate shows the payment split — a booking advance (10%), photo delivery (50%), video and album layout (30%) and album and frame delivery (10%) — so you can plan ahead. The exact amounts and dates are confirmed in your quotation.</T></p>
       <h2><T>Offers</T></h2>
-      <p><T v={v}>{"Website offers, such as the 10% offer, are confirmed by {a} on WhatsApp and may apply only to new bookings. {a} will tell you if any conditions apply."}</T></p>
+      <p><T v={v}>{"Website offers, such as the 5% offer, are confirmed by {a} on WhatsApp and may apply only to new bookings. {a} will tell you if any conditions apply."}</T></p>
       <h2><T>Cancellation, rescheduling and image use</T></h2>
       <p><T v={v}>{"Cancellation and rescheduling terms, and how photographs and films may be used and shared, are agreed with {a} when you confirm your booking."}</T></p>
       <h2><T>Contact</T></h2>
