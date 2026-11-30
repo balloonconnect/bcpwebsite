@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy, ExternalLink, Loader2, Lock } from "lucide-react";
 import { EASE, SplitText } from "../AnimationWrapper";
 import { site, waLink } from "@/data/catalog";
-import { ApiError, PORTAL, albumReview, fetchStatus, fmtDateTime, inr, lookupOrder, submitProof, upiAppLink, upiLink, type Order } from "@/lib/account/api";
+import { ApiError, PORTAL, albumReview, fetchStatus, fmtDateTime, inr, lookupOrder, submitProof, upiLink, type Order } from "@/lib/account/api";
 import UpiQr from "./UpiQr";
 import { buildOrderPdf, docFileName, downloadBlob, type DocKind } from "@/lib/account/documents";
 import { prepareImage } from "@/lib/account/image";
@@ -459,11 +459,19 @@ function PayCard({ order, token, onDone }: { order: Order; token: string; onDone
   const { t: tr } = useLang();
   const fill = (en: string, v: Record<string, string>) => Object.entries(v).reduce((a, [k, x]) => a.replace(`{${k}}`, x), tr(en));
   const [copied, setCopied] = useState(false);
+  const [copiedAmt, setCopiedAmt] = useState(false);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(PORTAL.upiId);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
+    } catch { /* clipboard blocked */ }
+  };
+  const copyAmount = async (amt: number) => {
+    try {
+      await navigator.clipboard.writeText(Number(amt).toFixed(2));
+      setCopiedAmt(true);
+      setTimeout(() => setCopiedAmt(false), 2000);
     } catch { /* clipboard blocked */ }
   };
 
@@ -516,12 +524,13 @@ function PayCard({ order, token, onDone }: { order: Order; token: string; onDone
       </p>
       {amount !== null && (
         <div className="mt-5 lg:hidden" data-testid="acct-upi-apps">
-          <a className="btn-primary w-full justify-center" href={upiLink(order, amount)} data-testid="acct-open-upi">{tr("Open UPI app")} · {inr(amount)}</a>
-          <p className="mt-4 text-center text-[12px] uppercase tracking-label text-mute">{tr("Or pick your app")}</p>
-          <div className="mt-2 grid grid-cols-3 gap-2">
-            {([["gpay", "Google Pay"], ["phonepe", "PhonePe"], ["paytm", "Paytm"]] as const).map(([k, name]) => (
-              <a key={k} className="btn-ghost !min-h-[44px] justify-center !px-2 text-center text-[13px]" href={upiAppLink(order, amount, k)} data-testid={`acct-open-${k}`}>{name}</a>
-            ))}
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={copy} className="btn-ghost !min-h-[44px] justify-center !px-2 text-center text-[13px]" data-testid="acct-copy-upi">
+              {copied ? <Check className="h-3.5 w-3.5" aria-hidden /> : <Copy className="h-3.5 w-3.5" aria-hidden />} {copied ? tr("Copied") : tr("Copy UPI ID")}
+            </button>
+            <button type="button" onClick={() => copyAmount(amount)} className="btn-ghost !min-h-[44px] justify-center !px-2 text-center text-[13px]" data-testid="acct-copy-amount">
+              {copiedAmt ? <Check className="h-3.5 w-3.5" aria-hidden /> : <Copy className="h-3.5 w-3.5" aria-hidden />} {copiedAmt ? tr("Copied") : <>{tr("Copy amount")} · {inr(amount)}</>}
+            </button>
           </div>
           <p className="mt-4 text-center text-[13px] text-mute">{tr("After paying, come back to this page and")} <a className="link-line" href="#acct-proof-form" data-testid="acct-after-pay">{tr("add your payment proof")}</a>.</p>
         </div>
