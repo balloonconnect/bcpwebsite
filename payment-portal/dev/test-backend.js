@@ -759,6 +759,32 @@ t('without a Resend key the backup goes through Gmail, with attachments, before 
   assert.equal(g.ctx.findOrder_('BCP-2026-0150'), null);
 });
 
+console.log('Customer comments');
+t('a customer comment or approval emails the owners and shows as unread to admin until marked read', () => {
+  const g = fresh(); const { token } = login(g).data;
+  g.call({ action: 'admin.setStage', idToken: 'GOOD', ref: 'BCP-2026-0148', stage: 'Customer review' });
+  const before = g.outbox.length;
+  assert.equal(g.call({ action: 'albumReview', token, decision: 'comment', comment: 'Please swap page 3 | photo\nthanks' }).ok, true);
+  assert.equal(g.outbox.length, before + 1);
+  const m = g.outbox[g.outbox.length - 1].payload;
+  assert.ok(/Changes requested/.test(m.subject) && /swap page 3/.test(m.html) && m.to.length >= 1);
+  let o = g.call({ action: 'admin.orders', idToken: 'GOOD' }).data.orders.find((x) => x.reference === 'BCP-2026-0148');
+  assert.equal(o.unreadNotes, 1); assert.equal(o.customerNotes[0].kind, 'changes'); assert.ok(/swap page 3/.test(o.customerNotes[0].text));
+  g.call({ action: 'albumReview', token, decision: 'approve', comment: 'Looks great' });
+  assert.ok(/Album approved/.test(g.outbox[g.outbox.length - 1].payload.subject));
+  o = g.call({ action: 'admin.orders', idToken: 'GOOD' }).data.orders.find((x) => x.reference === 'BCP-2026-0148');
+  assert.equal(o.unreadNotes, 2);
+  assert.equal(g.call({ action: 'admin.markNotesSeen', idToken: 'OTHER', ref: 'BCP-2026-0148' }).error, 'forbidden');
+  assert.equal(g.call({ action: 'admin.markNotesSeen', idToken: 'GOOD', ref: 'BCP-2026-0148' }).ok, true);
+  o = g.call({ action: 'admin.orders', idToken: 'GOOD' }).data.orders.find((x) => x.reference === 'BCP-2026-0148');
+  assert.equal(o.unreadNotes, 0); assert.equal(o.customerNotes.length, 2);
+});
+t('the customer request still succeeds when the owner email fails', () => {
+  const g = fresh({ resendFail: 500 }); const { token } = login(g).data;
+  g.call({ action: 'admin.setStage', idToken: 'GOOD', ref: 'BCP-2026-0148', stage: 'Customer review' });
+  assert.equal(g.call({ action: 'albumReview', token, decision: 'comment', comment: 'Please fix the cover' }).ok, true);
+});
+
 console.log('Custom payment stages');
 t('admin sets custom stage percentages per order; amounts, unlock wording and validation follow', () => {
   const g = fresh(); // total 12000, paid 5000

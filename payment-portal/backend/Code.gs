@@ -62,7 +62,7 @@ var HEADERS = [
   'CustomerEmailStatus', 'WhatsAppStatus', 'PaymentAmount', 'PaymentLog'
 ];
 // Optional columns: added by setupPortal(); the API works without them (older sheets keep working).
-var OPTIONAL_HEADERS = ['Stage', 'AlbumApprovedAt', 'AlbumComment', 'CopyNotice', 'PackageName', 'PackageDetails', 'Items', 'CustomerNote', 'DeliveryPlan', 'Discount', 'Links', 'DriveUnlock', 'Allocation', 'PayPlan'];
+var OPTIONAL_HEADERS = ['Stage', 'AlbumApprovedAt', 'AlbumComment', 'CopyNotice', 'PackageName', 'PackageDetails', 'Items', 'CustomerNote', 'DeliveryPlan', 'Discount', 'Links', 'DriveUnlock', 'Allocation', 'PayPlan', 'NoteLog', 'NoteSeen'];
 // Project stages, in order. A blank Stage means "Booked".
 var STAGES = ['Booked', 'Shoot done', 'Copy files', 'Culling', 'Editing', 'Instagram prep', 'Album design', 'Customer review', 'Delivered'];
 // Default payment split on every order. Photos unlock once the first two are paid.
@@ -133,6 +133,7 @@ var ROUTES = {
   'admin.saveExpense': actionAdminSaveExpense_,
   'admin.deleteExpense': actionAdminDeleteExpense_,
   'admin.deleteOrder': actionAdminDeleteOrder_,
+  'admin.markNotesSeen': actionAdminMarkNotesSeen_,
   albumReview: actionAlbumReview_
 };
 
@@ -1132,7 +1133,10 @@ function actionAlbumReview_(body) {
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   var order;
+  var noteKind = '';
+  var noteText = '';
   try {
+    ensureOptionalColumns_();
     var found = findOrder_(ref);
     if (!found) throw new ApiError('not_found', 'We could not find this order.');
     if (String(found.order.Stage || '').trim() !== 'Customer review') {
@@ -1140,17 +1144,60 @@ function actionAlbumReview_(body) {
     }
     if (decision === 'approve') {
       updateRow_(found, { AlbumApprovedAt: new Date(), AlbumComment: comment ? stamp_() + ': ' + comment : String(found.order.AlbumComment || '') });
+      noteKind = 'approve'; noteText = comment;
     } else if (decision === 'comment') {
       if (comment.length < 3) throw new ApiError('comment_required', 'Write what you would like changed.');
       updateRow_(found, { AlbumApprovedAt: '', AlbumComment: stamp_() + ': ' + comment });
+      noteKind = 'changes'; noteText = comment;
     } else {
       throw new ApiError('invalid_decision', 'Unknown decision.');
     }
+    updateRow_(found, { NoteLog: (String(found.order.NoteLog || '') ? String(found.order.NoteLog) + '\n' : '') + new Date().toISOString() + '|' + noteKind + '|' + noteText.replace(/[\r\n|]+/g, ' ') });
     order = findOrder_(ref).order;
   } finally {
     lock.releaseLock();
   }
+  try { notifyOwnerComment_(order, noteKind, noteText); } catch (e) { /* the customer's request has already succeeded */ }
   return { order: publicOrder_(order) };
+}
+
+// Everything the customer has written to the studio, oldest first: { at, kind: 'approve' | 'changes', text }.
+function notesOf_(o) {
+  var out = [];
+  String(o.NoteLog || '').split('\n').forEach(function (line) {
+    var i = line.indexOf('|'); var j = line.indexOf('|', i + 1);
+    if (i < 1 || j < 0) return;
+    var at = line.slice(0, i);
+    if (isNaN(new Date(at))) return;
+    out.push({ at: at, kind: line.slice(i + 1, j), text: line.slice(j + 1) });
+  });
+  return out;
+}
+
+function actionAdminMarkNotesSeen_(body) {
+  requireAdmin_(body);
+  var ref = normRef_(body.ref);
+  ensureOptionalColumns_();
+  var found = findOrder_(ref);
+  if (!found) throw new ApiError('not_found', 'Order not found.');
+  updateRow_(found, { NoteSeen: 'seen:' + new Date().toISOString() }); // prefixed so Sheets keeps it as text
+  return { ref: ref };
+}
+
+// Tells the owners straight away when a customer approves the album or asks for changes.
+function notifyOwnerComment_(o, kind, text) {
+  var to = ownerRecipients_();
+  if (!to.length) return 'not_configured';
+  var pub = publicOrder_(o);
+  var adminLink = siteUrl_() ? siteUrl_() + '/admin/' : '';
+  var what = kind === 'approve' ? 'approved the album' : 'asked for changes to the album';
+  var html = emailShell_(
+    kind === 'approve' ? 'Customer approved the album' : 'Customer comment — changes requested',
+    '<p style="margin:0 0 12px"><b>' + esc_(pub.customerName) + '</b> (' + esc_(pub.reference) + ') ' + what + '.</p>' +
+    (text ? '<p style="margin:0 0 12px;padding:12px 14px;background:#f6f4f0;border-radius:8px;white-space:pre-wrap">' + esc_(text) + '</p>' : '<p style="margin:0 0 12px;color:#5c5f68">No comment was written.</p>') +
+    '<p style="margin:0;color:#5c5f68">' + esc_(String(o.Phone || '')) + (o.Email ? ' · ' + esc_(String(o.Email)) : '') + ' · ' + esc_(stamp_()) + '</p>',
+    'Open admin', adminLink);
+  return sendEmail_(to, (kind === 'approve' ? 'Album approved — ' : 'Changes requested — ') + pub.reference + ' · ' + pub.customerName, html, pub.customerName + ' (' + pub.reference + ') ' + what + (text ? ': ' + text : '.') + (adminLink ? ' ' + adminLink : ''));
 }
 
 function notifyFilesCopied_(o) {
@@ -1307,6 +1354,10 @@ function adminOrder_(o, utrRefs) {
   base.driveUrl = cleanDriveUrl_(o.DriveUrl);
   base.driveUnlock = driveUnlockOf_(o);
   base.links = linksOf_(o);
+  var notes = notesOf_(o);
+  var seen = String(o.NoteSeen || '').replace(/^seen:/, '').trim();
+  base.customerNotes = notes;
+  base.unreadNotes = notes.filter(function (n) { return !seen || new Date(n.at) > new Date(seen); }).length;
   base.stage = String(o.Stage || '').trim();
   base.eventDateRaw = sheetDateIso_(o.EventDate);
   base.allocation = allocationOf_(o);

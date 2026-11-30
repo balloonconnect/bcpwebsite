@@ -18,6 +18,9 @@ export type AdminOrder = Order & {
   duplicateUtrRefs: string[];
   driveUnlock?: number;
   allocation?: Allocation;
+  /** What the customer wrote (album approval / change requests), oldest first, and how many the admin hasn't read. */
+  customerNotes?: { at: string; kind: "approve" | "changes"; text: string }[];
+  unreadNotes?: number;
   ledger: { at: string; amount: number; utr: string; by: string; note?: string; mode?: string; pct?: number }[];
   deliveryBlockers?: string[];
   albumApprovedAt?: string;
@@ -93,3 +96,5 @@ export const saveExpense = (idToken: string, e: Partial<Omit<Expense, "amount">>
 export const deleteExpense = (idToken: string, id: string) => call<{ id: string }>("admin.deleteExpense", { idToken, id });
 
 export const deleteOrder = (idToken: string, ref: string, confirm: string) => call<{ deleted: string; backupTo: string[]; emailed: boolean; emailStatus: string; driveUrl: string; files: number }>("admin.deleteOrder", { idToken, ref, confirm });
+
+export const markNotesSeen = (idToken: string, ref: string) => call<{ ref: string }>("admin.markNotesSeen", { idToken, ref });

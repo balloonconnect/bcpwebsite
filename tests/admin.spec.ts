@@ -27,6 +27,7 @@ async function setup(page: Page, orders: O[]) {
       const i = list.findIndex((x) => x.reference === b.ref); if (i >= 0) list.splice(i, 1);
       return reply({ ok: true, data: { deleted: b.ref, backupTo: ["owner@example.com"], emailed: true, emailStatus: "", driveUrl: "https://drive.google.com/drive/folders/BACKUP1", files: 1 } });
     }
+    if (b.action === "admin.markNotesSeen") return reply({ ok: true, data: { ref: b.ref } });
     if (b.action === "admin.team") return reply({ ok: true, data: { team: store.team } });
     if (b.action === "admin.saveTeam") { store.team = b.team; return reply({ ok: true, data: { team: b.team } }); }
     if (b.action === "admin.saveAllocation") return reply({ ok: true, data: { allocation: b.allocation } });
@@ -467,4 +468,20 @@ test("admin sets custom payment stages (must total 100%); unlock options and spl
   await page.getByTestId("admin-details-save").click();
   const c = calls.filter((x) => x.action === "admin.saveDetails").pop() as O;
   expect(c.payPlan).toEqual(["20", "30", "40", "10"]);
+});
+
+test("admin sees new customer comments on the list, the Orders tab and the order, and can mark them read", async ({ page }) => {
+  const calls = await setup(page, [mk({ customerNotes: [{ at: "2026-11-30T14:04:00.000Z", kind: "changes", text: "Please swap page 3 photo" }], unreadNotes: 1 }), mk({ reference: "BCP-2026-0149", customerName: "Arun Kumar" })]);
+  await page.goto("/admin/");
+  await expect(page.getByTestId("admin-unread-total")).toHaveText("1");
+  await page.getByTestId("admin-tab-orders").click();
+  await expect(page.getByTestId("admin-row-comment")).toHaveCount(1);
+  await page.getByTestId("admin-row").first().click();
+  await expect(page.getByTestId("admin-comments")).toContainText("Please swap page 3 photo");
+  await expect(page.getByTestId("admin-comments")).toContainText("Asked for changes");
+  await page.getByTestId("admin-comments-read").click();
+  await expect(page.getByTestId("admin-row-comment")).toHaveCount(0);
+  await expect(page.getByTestId("admin-unread-total")).toHaveCount(0);
+  await expect(page.getByTestId("admin-comments")).toContainText("Please swap page 3 photo");
+  expect(calls.some((c) => c.action === "admin.markNotesSeen" && c.ref === "BCP-2026-0148")).toBe(true);
 });

@@ -9,7 +9,7 @@ import { PackagesTab, PricesTab } from "./CatalogAdmin";
 import { ShootsTab, FinanceTab } from "./OpsAdmin";
 import { fmtDateTime, inr } from "@/lib/account/api";
 import { buildOrderPdf, docFileName, downloadBlob, whatsappLink, whatsappMessage, type DocKind } from "@/lib/account/documents";
-import { GOOGLE_CLIENT_ID, STATUS_TEXT, decide, deleteOrder, getCatalog, getProof, listOrders, recordCash, saveDetails, saveOrder, setStage, type AdminOrder, type DetailsForm, type OrderForm } from "@/lib/admin/api";
+import { GOOGLE_CLIENT_ID, STATUS_TEXT, decide, deleteOrder, markNotesSeen, getCatalog, getProof, listOrders, recordCash, saveDetails, saveOrder, setStage, type AdminOrder, type DetailsForm, type OrderForm } from "@/lib/admin/api";
 
 const KEY = "bcp-admin-idtoken";
 const store = {
@@ -49,6 +49,7 @@ export default function AdminPanel() {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["id"]>("all");
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<string | null>(null);
+  const unreadTotal = orders.reduce((n, o) => n + (o.unreadNotes || 0), 0);
   const [notice, setNotice] = useState<{ text: string; url: string } | null>(null);
   const [form, setForm] = useState<OrderForm | null>(null);
   const [tab, setTab] = useState<"shoots" | "orders" | "finance" | "packages" | "prices">("shoots");
@@ -128,7 +129,7 @@ export default function AdminPanel() {
             <div className="mt-6 flex gap-1 overflow-x-auto border-b border-line [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Admin sections">
               {([["shoots", "Shoots"], ["orders", "Orders"], ["finance", "Income & expenses"], ["packages", "Packages"], ["prices", "Item prices"]] as const).map(([id, label]) => (
                 <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} data-testid={`admin-tab-${id}`}
-                  className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-3 text-[12px] uppercase tracking-label transition-colors sm:px-4 sm:text-[13px] ${tab === id ? "border-ink text-ink" : "border-transparent text-mute hover:text-ink"}`}>{label}</button>
+                  className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-3 text-[12px] uppercase tracking-label transition-colors sm:px-4 sm:text-[13px] ${tab === id ? "border-ink text-ink" : "border-transparent text-mute hover:text-ink"}`}>{label}{id === "orders" && unreadTotal > 0 && <span className="ml-2 rounded-full bg-flame-strong px-2 py-0.5 text-[11px] text-white" data-testid="admin-unread-total">{unreadTotal}</span>}</button>
               ))}
             </div>
             {tab === "shoots" && <ShootsTab token={token} orders={orders} stages={stages} onOrder={replaceOrder} />}
@@ -160,6 +161,7 @@ export default function AdminPanel() {
                         <span className="block text-[13px] text-mute">{o.reference} · {o.eventType}{o.eventDate ? ` · ${o.eventDate}` : ""}</span>
                       </span>
                       <span className="shrink-0 text-right text-[12px]">
+                        {(o.unreadNotes || 0) > 0 && <span className="mb-1 block font-semibold uppercase tracking-label text-flame-strong" data-testid="admin-row-comment">New comment</span>}
                         <span className="block uppercase tracking-label">{STATUS_TEXT[o.status]}</span>
                         <span className="block text-mute">Balance {inr(o.balance)}</span>
                       </span>
@@ -277,6 +279,23 @@ function Detail({ token, order, stages, packages, prices, onChange, onEdit, onDe
       <CashPayment token={token} order={order} onChange={onChange} />
 
       <PackageAndDocs token={token} order={order} packages={packages} prices={prices} onChange={onChange} />
+
+      {order.customerNotes && order.customerNotes.length > 0 && (
+        <div className="mt-8 rounded-[4px] border border-line p-4" data-testid="admin-comments">
+          <div className="flex items-center justify-between gap-3">
+            <p className="label">Customer comments{(order.unreadNotes || 0) > 0 ? ` · ${order.unreadNotes} new` : ""}</p>
+            {(order.unreadNotes || 0) > 0 && <button type="button" className="link-line text-[13px]" onClick={async () => { try { await markNotesSeen(token, order.reference); onChange({ ...order, unreadNotes: 0 }); } catch (e) { setMsg((e as Error).message); } }} data-testid="admin-comments-read">Mark as read</button>}
+          </div>
+          <ul className="mt-3 space-y-3 text-[14px]">
+            {[...order.customerNotes].reverse().map((n, i) => (
+              <li key={`${n.at}-${i}`} className="border-l-2 border-flame-strong pl-3">
+                <p className="text-[12px] uppercase tracking-label text-mute">{fmtDateTime(n.at)} · {n.kind === "approve" ? "Approved the album" : "Asked for changes"}</p>
+                <p className="mt-1 whitespace-pre-wrap">{n.text || "No comment"}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="mt-8">
         <label htmlFor="stage" className="label">Progress stage (shown to the customer)</label>
