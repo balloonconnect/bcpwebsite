@@ -49,21 +49,21 @@ export default function CameraSound() {
       } catch { playWebAudio(); }
     };
 
-    // The first real tap plays one audible click: that both unlocks sound and confirms it works.
+    // The first touch only unlocks sound silently (browsers refuse sound before a touch); it never plays a click itself.
     const unlock = () => {
       if (unlocked) return;
       unlocked = true;
       prepareWebAudio();
-      audio.currentTime = 0;
-      audio.play().catch(() => { unlocked = false; });
+      audio.muted = true;
+      audio.play().then(() => { audio.pause(); audio.currentTime = 0; audio.muted = false; }).catch(() => { audio.muted = false; unlocked = false; });
     };
-    const events = ["touchend", "click", "pointerup", "keydown"] as const;
+    const events = ["pointerdown", "touchend", "click", "pointerup", "keydown"] as const;
     events.forEach((e) => window.addEventListener(e, unlock, { passive: true }));
 
     const flash = document.querySelector(".snap-flash");
     const fire = () => {
-      if (!unlocked || document.hidden) return;
-      play();
+      if (document.hidden) return;
+      play(); // tried on every flash: plays once the browser allows sound (after the first touch, or straight away where permitted)
     };
     flash?.addEventListener("animationstart", fire);
     flash?.addEventListener("animationiteration", fire);
