@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Phone, MessageCircle, Plus, Download } from "lucide-react";
+import { Phone, MessageCircle, Plus, Download, CalendarPlus } from "lucide-react";
 import { inr, fmtDateTime } from "@/lib/account/api";
 import {
   EMPTY_ALLOCATION, EXPENSE_CATEGORIES, STATUS_TEXT, WORK_STATUS, deleteExpense, getExpenses, getTeam, saveAllocation, saveExpense, saveTeam, setStage,
@@ -15,6 +15,35 @@ const dayNum = (iso: string) => Math.round((Date.parse(iso + "T00:00:00Z") - Dat
 const niceDay = (iso: string) => (iso ? new Date(iso + "T00:00:00Z").toLocaleDateString("en-IN", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "No date");
 const away = (iso: string) => { if (!iso) return ""; const n = dayNum(iso); return n === 0 ? "Today" : n === 1 ? "Tomorrow" : n === -1 ? "Yesterday" : n > 0 ? `In ${n} days` : `${-n} days ago`; };
 const waLink = (phone: string) => { const d = (phone || "").replace(/\D/g, ""); return `https://wa.me/${d.length === 10 ? "91" + d : d}`; };
+/** "7 am" / "6:30 pm" → [hour, minute] in 24h, or null when the text has no clear time. */
+const parseTime = (t: string): [number, number] | null => {
+  const m = /(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i.exec(t || "");
+  if (!m) return null;
+  let h = Number(m[1]) % 12; if (/pm/i.test(m[3])) h += 12;
+  return [h, Number(m[2] || 0)];
+};
+const stamp = (iso: string, h: number, mi: number) => `${iso.replace(/-/g, "")}T${String(h).padStart(2, "0")}${String(mi).padStart(2, "0")}00`;
+const nextDay = (iso: string) => new Date(Date.parse(iso + "T00:00:00Z") + 86400000).toISOString().slice(0, 10);
+const shootTitle = (o: AdminOrder) => `Shoot: ${o.customerName} — ${o.eventType}`;
+const shootDetails = (o: AdminOrder) => [`Customer: ${o.customerName}`, `Phone: ${o.phone}`, `Ref: ${o.reference}`,
+  o.allocation?.shoot?.length ? `Shoot team: ${o.allocation.shoot.join(", ")}` : "", o.allocation?.design ? `Design: ${o.allocation.design}` : "", o.allocation?.video ? `Video editing: ${o.allocation.video}` : "", o.allocation?.note || ""].filter(Boolean).join("\n");
+/** One-tap "add to Google Calendar" link for a shoot (all-day when no clear time was entered, else a 3-hour block). */
+const calendarLink = (o: AdminOrder) => {
+  const d = o.eventDateRaw; const tm = parseTime(o.allocation?.shootTime || "");
+  const dates = tm ? `${stamp(d, tm[0], tm[1])}/${stamp(d, Math.min(23, tm[0] + 3), tm[1])}` : `${d.replace(/-/g, "")}/${nextDay(d).replace(/-/g, "")}`;
+  const p = new URLSearchParams({ action: "TEMPLATE", text: shootTitle(o), dates, details: shootDetails(o), location: o.allocation?.venue || "", ctz: IST });
+  return `https://calendar.google.com/calendar/render?${p.toString()}`;
+};
+const icsEscape = (s: string) => s.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/[,;]/g, (c) => "\\" + c);
+const downloadIcs = (list: AdminOrder[]) => {
+  const ev = list.filter((o) => o.eventDateRaw).map((o) => {
+    const d = o.eventDateRaw; const tm = parseTime(o.allocation?.shootTime || "");
+    const when = tm ? `DTSTART;TZID=${IST}:${stamp(d, tm[0], tm[1])}\r\nDTEND;TZID=${IST}:${stamp(d, Math.min(23, tm[0] + 3), tm[1])}` : `DTSTART;VALUE=DATE:${d.replace(/-/g, "")}\r\nDTEND;VALUE=DATE:${nextDay(d).replace(/-/g, "")}`;
+    return `BEGIN:VEVENT\r\nUID:${o.reference}@balloonconnect\r\nDTSTAMP:${new Date().toISOString().replace(/[-:]|\.\d{3}/g, "")}\r\n${when}\r\nSUMMARY:${icsEscape(shootTitle(o))}\r\nLOCATION:${icsEscape(o.allocation?.venue || "")}\r\nDESCRIPTION:${icsEscape(shootDetails(o))}\r\nEND:VEVENT`;
+  });
+  const url = URL.createObjectURL(new Blob([`BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Balloon Connect Photography//Shoots//EN\r\n${ev.join("\r\n")}\r\nEND:VCALENDAR\r\n`], { type: "text/calendar" }));
+  const a = document.createElement("a"); a.href = url; a.download = "bcp-shoots.ics"; a.click(); URL.revokeObjectURL(url);
+};
 const chip = (s: WorkStatus) => (s === "Done" ? "border-ink bg-ink text-paper" : s === "In progress" ? "border-flame-strong text-flame-strong" : "border-line text-mute");
 
 /* ───────────────────────────── Shoots ───────────────────────────── */
@@ -40,7 +69,7 @@ export function ShootsTab({ token, orders, stages, onOrder }: { token: string; o
   const counts = useMemo(() => ({
     today: orders.filter((o) => o.eventDateRaw === t).length,
     week: orders.filter((o) => o.eventDateRaw && dayNum(o.eventDateRaw) >= 0 && dayNum(o.eventDateRaw) <= 7).length,
-    editing: orders.filter((o) => o.allocation && (o.allocation.designStatus === "In progress" || o.allocation.videoStatus === "In progress")).length,
+    editing: orders.filter((o) => /edit/i.test(o.stage || "") || o.allocation?.designStatus === "In progress" || o.allocation?.videoStatus === "In progress").length,
   }), [orders, t]);
 
   return (
@@ -56,7 +85,8 @@ export function ShootsTab({ token, orders, stages, onOrder }: { token: string; o
           <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)} data-testid={`shoots-view-${id}`}
             className={`rounded-full border px-4 py-2 text-[12px] uppercase tracking-label ${view === id ? "border-ink bg-ink text-paper" : "border-line hover:border-ink"}`}>{label}</button>
         ))}
-        <button type="button" className="link-line ml-auto text-[13px]" onClick={() => setTeamOpen((v) => !v)} data-testid="team-toggle">{teamOpen ? "Hide team" : `Team (${team.length})`}</button>
+        <button type="button" className="link-line ml-auto text-[13px]" onClick={() => downloadIcs(orders.filter((o) => (o.eventDateRaw || "") >= t))} data-testid="shoots-ics">Add all to calendar</button>
+        <button type="button" className="link-line text-[13px]" onClick={() => setTeamOpen((v) => !v)} data-testid="team-toggle">{teamOpen ? "Hide team" : `Team (${team.length})`}</button>
       </div>
       {teamOpen && <TeamEditor token={token} team={team} onSaved={setTeam} />}
 
@@ -79,6 +109,7 @@ export function ShootsTab({ token, orders, stages, onOrder }: { token: string; o
             <div className="mt-3 flex flex-wrap gap-3">
               <a className="btn-ghost !min-h-[40px] !px-4" href={`tel:${o.phone}`}><Phone className="mr-1 inline h-4 w-4" aria-hidden />{o.phone}</a>
               <a className="btn-ghost !min-h-[40px] !px-4" href={waLink(o.phone)} target="_blank" rel="noopener noreferrer"><MessageCircle className="mr-1 inline h-4 w-4" aria-hidden />WhatsApp</a>
+              {o.eventDateRaw && <a className="btn-ghost !min-h-[40px] !px-4" href={calendarLink(o)} target="_blank" rel="noopener noreferrer" data-testid="shoot-calendar"><CalendarPlus className="mr-1 inline h-4 w-4" aria-hidden />Google Calendar</a>}
             </div>
             <TeamSummary a={o.allocation} />
             <button type="button" className="link-line mt-4 text-[13px]" onClick={() => setOpen(open === o.reference ? null : o.reference)} aria-expanded={open === o.reference} data-testid="shoot-edit">{open === o.reference ? "Close" : "Team & progress"}</button>

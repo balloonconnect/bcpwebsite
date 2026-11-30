@@ -403,3 +403,21 @@ test("Income & expenses tab totals the month, adds, edits and deletes expenses",
   await expect(page.getByTestId("expense-row")).toHaveCount(0);
   await expect(page.getByTestId("fin-profit")).toHaveText("₹6,000");
 });
+
+test("Shoots: stage Editing counts in 'In editing' and each shoot has a Google Calendar link", async ({ page }) => {
+  const soon = new Date(Date.now() + 86400000).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  await setup(page, [
+    mk({ eventDateRaw: soon, stage: "Editing", allocation: { shoot: [], shootTime: "7:30 am", venue: "Hall", design: "", video: "", shootStatus: "Not started", designStatus: "Not started", videoStatus: "Not started", note: "" } }),
+    mk({ reference: "BCP-2026-0150", customerName: "Second", eventDateRaw: soon, stage: "Booked" }),
+  ]);
+  await page.goto("/admin/");
+  await expect(page.getByTestId("shoots-summary")).toContainText("In editing");
+  await expect(page.getByTestId("shoots-summary").locator("p.font-display").nth(2)).toHaveText("1");
+  await expect(page.getByTestId("shoots-summary").locator("p.font-display").nth(1)).toHaveText("2");
+  const cal = page.getByTestId("shoot-calendar").first();
+  const href = await cal.getAttribute("href");
+  expect(href).toContain("calendar.google.com/calendar/render");
+  expect(href).toContain("action=TEMPLATE");
+  expect(href).toContain(`dates=${soon.replace(/-/g, "")}T073000`);
+  await expect(page.getByTestId("shoots-ics")).toBeVisible();
+});

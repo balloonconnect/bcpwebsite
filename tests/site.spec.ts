@@ -275,13 +275,8 @@ test("SEO: description, canonical, share preview, structured data, sitemap and r
   expect(rb).toContain("Sitemap:");
 });
 
-test("home: camera sound button toggles and remembers the choice", async ({ page }) => {
+test("home: there is no sound button on the home title", async ({ page }) => {
   await page.goto("/");
-  const b = page.getByTestId("camera-sound");
-  await expect(b).toBeVisible();
-  await expect(b).toHaveAttribute("aria-pressed", "true");
-  await b.click();
-  await expect(b).toHaveAttribute("aria-pressed", "false");
-  await page.reload();
-  await expect(page.getByTestId("camera-sound")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByTestId("home-title")).toBeVisible();
+  await expect(page.getByTestId("camera-sound")).toHaveCount(0);
 });
