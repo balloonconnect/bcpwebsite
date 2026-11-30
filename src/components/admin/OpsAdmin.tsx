@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Phone, MessageCircle, Plus, Download, CalendarPlus } from "lucide-react";
 import { inr, fmtDateTime } from "@/lib/account/api";
 import {
-  EMPTY_ALLOCATION, EXPENSE_CATEGORIES, STATUS_TEXT, WORK_STATUS, deleteExpense, getExpenses, getTeam, saveAllocation, saveExpense, saveTeam, setStage,
+  EMPTY_ALLOCATION, EXPENSE_CATEGORIES, STATUS_TEXT, WORK_STATUS, deleteExpense, deletePayment, getExpenses, getTeam, saveAllocation, saveExpense, saveTeam, setStage,
   type AdminOrder, type Allocation, type Expense, type TeamMember, type WorkStatus,
 } from "@/lib/admin/api";
 
@@ -233,10 +233,13 @@ function TeamEditor({ token, team, onSaved }: { token: string; team: TeamMember[
 
 /* ───────────────────────────── Income & expenses ───────────────────────────── */
 
-type Income = { at: string; amount: number; mode: string; who: string; ref: string; pct: number };
+type Income = { at: string; amount: number; mode: string; who: string; ref: string; pct: number; utr: string };
 const monthOf = (iso: string) => dayKey(new Date(iso)).slice(0, 7);
 
-export function FinanceTab({ token, orders }: { token: string; orders: AdminOrder[] }) {
+export function FinanceTab({ token, orders, onOrder }: { token: string; orders: AdminOrder[]; onOrder: (o: AdminOrder) => void }) {
+  const [delKey, setDelKey] = useState("");
+  const [delBusy, setDelBusy] = useState(false);
+  const [delErr, setDelErr] = useState("");
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [loadErr, setLoadErr] = useState("");
   const [month, setMonth] = useState(todayKey().slice(0, 7));
@@ -246,7 +249,7 @@ export function FinanceTab({ token, orders }: { token: string; orders: AdminOrde
   const reload = () => getExpenses(token).then((r) => { setExpenses(r.expenses); setLoadErr(""); }).catch((e) => setLoadErr((e as Error).message));
   useEffect(() => { reload(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [token]);
 
-  const incomeAll = useMemo<Income[]>(() => orders.flatMap((o) => (o.ledger || []).map((l) => ({ at: l.at, amount: l.amount, mode: l.utr === "CASH" ? "Cash" : l.mode || "UPI", who: o.customerName, ref: o.reference, pct: l.pct ?? 0 }))), [orders]);
+  const incomeAll = useMemo<Income[]>(() => orders.flatMap((o) => (o.ledger || []).map((l) => ({ at: l.at, amount: l.amount, mode: l.utr === "CASH" ? "Cash" : l.mode || "UPI", who: o.customerName, ref: o.reference, pct: l.pct ?? 0, utr: l.utr }))), [orders]);
   const earlier = useMemo(() => orders.reduce((s, o) => s + Math.max(0, o.paid - (o.ledger || []).reduce((x, l) => x + l.amount, 0)), 0), [orders]);
   const inc = incomeAll.filter((i) => all || monthOf(i.at) === month).sort((a, b) => b.at.localeCompare(a.at));
   const exp = expenses.filter((e) => all || e.date.slice(0, 7) === month);
@@ -310,7 +313,21 @@ export function FinanceTab({ token, orders }: { token: string; orders: AdminOrde
         {inc.map((i, n) => (
           <li key={n} className="py-3" data-testid="income-row">
             <div className="flex justify-between gap-4"><span className="text-[15px]">{i.who}</span><span>{inr(i.amount)}</span></div>
-            <p className="text-[12px] text-mute">{fmtDateTime(i.at)} · {i.mode} · {i.pct}% · {i.ref}</p>
+            <div className="flex items-center justify-between gap-4">
+              <p className="text-[12px] text-mute">{fmtDateTime(i.at)} · {i.mode} · {i.pct}% · {i.ref}</p>
+              <button type="button" className="link-line shrink-0 text-[12px] text-flame-strong" onClick={() => { setDelKey(delKey === `${i.ref}|${i.at}|${i.amount}` ? "" : `${i.ref}|${i.at}|${i.amount}`); setDelErr(""); }} data-testid="income-delete">Delete</button>
+            </div>
+            {delKey === `${i.ref}|${i.at}|${i.amount}` && (
+              <div className="mt-2 rounded-[4px] border border-flame-strong p-3 text-[13px]" role="alertdialog" data-testid="income-delete-box">
+                <p>Delete this {inr(i.amount)} {i.mode} payment from {i.who} ({i.ref})? The order&apos;s paid amount goes down by {inr(i.amount)}, and a note is emailed to the admin.</p>
+                {delErr && <p role="alert" className="mt-2 text-flame-strong">{delErr}</p>}
+                <div className="mt-3 flex gap-4">
+                  <button type="button" className="btn-primary !min-h-[40px] !px-4" disabled={delBusy} data-testid="income-delete-go"
+                    onClick={async () => { setDelBusy(true); setDelErr(""); try { const r = await deletePayment(token, i.ref, { at: i.at, amount: i.amount, utr: i.utr }); onOrder(r.order); setDelKey(""); } catch (e) { setDelErr((e as Error).message); } finally { setDelBusy(false); } }}>{delBusy ? "Deleting…" : "Yes, delete payment"}</button>
+                  <button type="button" className="link-line" onClick={() => setDelKey("")}>Cancel</button>
+                </div>
+              </div>
+            )}
           </li>
         ))}
       </ul>

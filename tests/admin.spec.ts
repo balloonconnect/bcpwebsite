@@ -28,6 +28,11 @@ async function setup(page: Page, orders: O[]) {
       return reply({ ok: true, data: { deleted: b.ref, backupTo: ["owner@example.com"], emailed: true, emailStatus: "", driveUrl: "https://drive.google.com/drive/folders/BACKUP1", files: 1 } });
     }
     if (b.action === "admin.markNotesSeen") return reply({ ok: true, data: { ref: b.ref } });
+    if (b.action === "admin.deletePayment") {
+      const o = list.find((x) => x.reference === b.ref) as O | undefined;
+      const led = ((o?.ledger as O[]) || []).filter((l) => !(l.at === b.at && l.amount === b.amount && l.utr === b.utr));
+      return reply({ ok: true, data: { order: { ...(o || {}), ledger: led, paid: led.reduce((n, l) => n + Number(l.amount), 0) } } });
+    }
     if (b.action === "admin.team") return reply({ ok: true, data: { team: store.team } });
     if (b.action === "admin.saveTeam") { store.team = b.team; return reply({ ok: true, data: { team: b.team } }); }
     if (b.action === "admin.saveAllocation") return reply({ ok: true, data: { allocation: b.allocation } });
@@ -484,4 +489,22 @@ test("admin sees new customer comments on the list, the Orders tab and the order
   await expect(page.getByTestId("admin-unread-total")).toHaveCount(0);
   await expect(page.getByTestId("admin-comments")).toContainText("Please swap page 3 photo");
   expect(calls.some((c) => c.action === "admin.markNotesSeen" && c.ref === "BCP-2026-0148")).toBe(true);
+});
+
+test("admin deletes an income payment after confirming; income and the order's ledger update", async ({ page }) => {
+  const now = new Date().toISOString();
+  const calls = await setup(page, [mk({ ledger: [{ at: now, amount: 5000, utr: "123", by: "o", mode: "UPI", pct: 41.7 }, { at: now, amount: 1000, utr: "CASH", by: "o", mode: "Cash", pct: 8.3 }] })]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-tab-finance").click();
+  await expect(page.getByTestId("fin-income")).toHaveText("₹6,000");
+  await page.getByTestId("income-delete").nth(1).click();
+  await expect(page.getByTestId("income-delete-box")).toContainText("paid amount goes down");
+  await page.getByTestId("income-delete-box").getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByTestId("income-delete-box")).toHaveCount(0);
+  expect(calls.some((c) => c.action === "admin.deletePayment")).toBe(false);
+  await page.getByTestId("income-delete").first().click();
+  await page.getByTestId("income-delete-go").click();
+  await expect(page.getByTestId("income-row")).toHaveCount(1);
+  await expect(page.getByTestId("fin-income")).toHaveText("₹1,000");
+  expect(calls.find((c) => c.action === "admin.deletePayment")).toMatchObject({ ref: "BCP-2026-0148", amount: expect.any(Number), utr: expect.any(String) });
 });

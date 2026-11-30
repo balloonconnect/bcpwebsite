@@ -98,3 +98,5 @@ export const deleteExpense = (idToken: string, id: string) => call<{ id: string 
 export const deleteOrder = (idToken: string, ref: string, confirm: string) => call<{ deleted: string; backupTo: string[]; emailed: boolean; emailStatus: string; driveUrl: string; files: number }>("admin.deleteOrder", { idToken, ref, confirm });
 
 export const markNotesSeen = (idToken: string, ref: string) => call<{ ref: string }>("admin.markNotesSeen", { idToken, ref });
+
+export const deletePayment = (idToken: string, ref: string, p: { at: string; amount: number; utr: string }) => call<{ order: AdminOrder }>("admin.deletePayment", { idToken, ref, ...p });

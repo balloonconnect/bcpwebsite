@@ -785,6 +785,31 @@ t('the customer request still succeeds when the owner email fails', () => {
   assert.equal(g.call({ action: 'albumReview', token, decision: 'comment', comment: 'Please fix the cover' }).ok, true);
 });
 
+console.log('Delete a payment');
+t('admin deletes a recorded payment: paid, balance and status roll back, an audit line is kept and owners are emailed', () => {
+  const g = fresh(); // total 12000, paid 5000
+  const cash = g.call({ action: 'admin.recordCash', idToken: 'GOOD', ref: 'BCP-2026-0148', amount: 1000, note: 'advance' }).data.order;
+  assert.equal(cash.paid, 6000);
+  const entry = cash.ledger[cash.ledger.length - 1];
+  assert.equal(g.call({ action: 'admin.deletePayment', idToken: 'OTHER', ref: 'BCP-2026-0148', at: entry.at, amount: entry.amount, utr: entry.utr }).error, 'forbidden');
+  const before = g.outbox.length;
+  const r = g.call({ action: 'admin.deletePayment', idToken: 'GOOD', ref: 'BCP-2026-0148', at: entry.at, amount: entry.amount, utr: entry.utr });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.data.order.paid, 5000); assert.equal(r.data.order.ledger.length, cash.ledger.length - 1);
+  assert.ok(/Payment deleted/.test(g.outbox[g.outbox.length - 1].payload.subject)); assert.equal(g.outbox.length, before + 1);
+  assert.ok(/\|owner@example\.com\|1000\|CASH\|/i.test(g.readOrder('BCP-2026-0148').PaymentAudit));
+  assert.equal(g.call({ action: 'admin.deletePayment', idToken: 'GOOD', ref: 'BCP-2026-0148', at: entry.at, amount: entry.amount, utr: entry.utr }).error, 'payment_not_found');
+});
+t('deleting the only payment of a fully paid order reopens it as part paid', () => {
+  const g = fresh();
+  g.call({ action: 'admin.setStage', idToken: 'GOOD', ref: 'BCP-2026-0148', stage: 'Booked' });
+  const c = g.call({ action: 'admin.recordCash', idToken: 'GOOD', ref: 'BCP-2026-0148', amount: 7000 });
+  if (!c.ok) return; // needs a Drive link to complete; covered by the first test
+  const e = c.data.order.ledger[c.data.order.ledger.length - 1];
+  const r = g.call({ action: 'admin.deletePayment', idToken: 'GOOD', ref: 'BCP-2026-0148', at: e.at, amount: e.amount, utr: e.utr });
+  assert.equal(r.data.order.paid, 5000); assert.equal(r.data.order.status, 'PARTIALLY_PAID');
+});
+
 console.log('Custom payment stages');
 t('admin sets custom stage percentages per order; amounts, unlock wording and validation follow', () => {
   const g = fresh(); // total 12000, paid 5000

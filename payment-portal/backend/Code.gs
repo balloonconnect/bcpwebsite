@@ -62,7 +62,7 @@ var HEADERS = [
   'CustomerEmailStatus', 'WhatsAppStatus', 'PaymentAmount', 'PaymentLog'
 ];
 // Optional columns: added by setupPortal(); the API works without them (older sheets keep working).
-var OPTIONAL_HEADERS = ['Stage', 'AlbumApprovedAt', 'AlbumComment', 'CopyNotice', 'PackageName', 'PackageDetails', 'Items', 'CustomerNote', 'DeliveryPlan', 'Discount', 'Links', 'DriveUnlock', 'Allocation', 'PayPlan', 'NoteLog', 'NoteSeen'];
+var OPTIONAL_HEADERS = ['Stage', 'AlbumApprovedAt', 'AlbumComment', 'CopyNotice', 'PackageName', 'PackageDetails', 'Items', 'CustomerNote', 'DeliveryPlan', 'Discount', 'Links', 'DriveUnlock', 'Allocation', 'PayPlan', 'NoteLog', 'NoteSeen', 'PaymentAudit'];
 // Project stages, in order. A blank Stage means "Booked".
 var STAGES = ['Booked', 'Shoot done', 'Copy files', 'Culling', 'Editing', 'Instagram prep', 'Album design', 'Customer review', 'Delivered'];
 // Default payment split on every order. Photos unlock once the first two are paid.
@@ -134,6 +134,7 @@ var ROUTES = {
   'admin.deleteExpense': actionAdminDeleteExpense_,
   'admin.deleteOrder': actionAdminDeleteOrder_,
   'admin.markNotesSeen': actionAdminMarkNotesSeen_,
+  'admin.deletePayment': actionAdminDeletePayment_,
   albumReview: actionAlbumReview_
 };
 
@@ -1172,6 +1173,66 @@ function notesOf_(o) {
     out.push({ at: at, kind: line.slice(i + 1, j), text: line.slice(j + 1) });
   });
   return out;
+}
+
+// Removes one recorded payment (a line of the order's payment log) and takes that amount back off the order's
+// paid total. A line is kept in the order's PaymentAudit column and the owners are emailed, so nothing vanishes silently.
+function actionAdminDeletePayment_(body) {
+  var admin = requireAdmin_(body);
+  var ref = normRef_(body.ref);
+  var wantAt = new Date(String(body.at || '')).getTime();
+  var wantAmount = Number(body.amount);
+  var wantUtr = String(body.utr == null ? '' : body.utr);
+  if (isNaN(wantAt) || !(wantAmount > 0)) throw new ApiError('invalid_payment', 'Choose the payment to delete.');
+  var removed = null;
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    ensureOptionalColumns_();
+    var found = findOrder_(ref);
+    if (!found) throw new ApiError('not_found', 'Order not found.');
+    var lines = String(found.order.PaymentLog || '').split('\n');
+    var idx = -1;
+    lines.forEach(function (line, i) {
+      if (idx !== -1) return;
+      var p = line.split('|');
+      if (p.length < 3) return;
+      var at = new Date(p[0]).getTime();
+      if (!isNaN(at) && at === wantAt && Math.abs(num_(p[1]) - wantAmount) < 0.005 && String(p[2]) === wantUtr) idx = i;
+    });
+    if (idx === -1) throw new ApiError('payment_not_found', 'That payment was not found. Refresh and try again.');
+    removed = lines.splice(idx, 1)[0].split('|');
+    var status = normStatus_(found.order.Status);
+    var cur = publicOrder_(found.order);
+    var total = num_(found.order.Total);
+    var newPaid = Math.max(0, round2_(cur.paid - wantAmount));
+    var patch = {
+      Paid: newPaid,
+      PaymentLog: lines.filter(function (l) { return l.trim(); }).join('\n'),
+      PaymentAudit: (String(found.order.PaymentAudit || '') ? String(found.order.PaymentAudit) + '\n' : '') + [new Date().toISOString(), admin, wantAmount, wantUtr, new Date(wantAt).toISOString()].join('|')
+    };
+    if (status !== ST.PENDING && status !== ST.NEEDS_CORRECTION) {
+      patch.Status = (newPaid >= total - 1e-9 && cleanDriveUrl_(found.order.DriveUrl)) ? ST.APPROVED : (newPaid > 0 ? ST.PARTIALLY_PAID : ST.NOT_SUBMITTED);
+    }
+    updateRow_(found, patch);
+  } finally {
+    lock.releaseLock();
+  }
+  var fresh = findOrder_(ref).order;
+  try { notifyOwnerPaymentDeleted_(fresh, wantAmount, wantUtr === 'CASH' ? 'Cash' : 'UPI', new Date(wantAt), admin); } catch (e) { /* best effort */ }
+  var out = adminOrder_(fresh, {});
+  return { deletedBy: admin, order: out };
+}
+
+function notifyOwnerPaymentDeleted_(o, amount, mode, at, admin) {
+  var to = ownerRecipients_();
+  if (!to.length) return 'not_configured';
+  var pub = publicOrder_(o);
+  var html = emailShell_('Payment record deleted',
+    '<p style="margin:0 0 12px">' + esc_(admin) + ' deleted a payment from <b>' + esc_(pub.reference) + '</b> (' + esc_(pub.customerName) + ').</p>' +
+    '<p style="margin:0 0 12px"><b>' + esc_(inr_(amount)) + '</b> · ' + esc_(mode) + ' · ' + esc_(Utilities.formatDate(at, TZ, 'dd MMM yyyy, hh:mm a')) + '</p>' +
+    '<p style="margin:0;color:#5c5f68">Paid is now ' + esc_(inr_(pub.paid)) + ' of ' + esc_(inr_(pub.total)) + '.</p>', '', '');
+  return sendEmail_(to, 'Payment deleted — ' + pub.reference + ' · ' + inr_(amount), html, admin + ' deleted ' + inr_(amount) + ' (' + mode + ') from ' + pub.reference + '. Paid is now ' + inr_(pub.paid) + '.');
 }
 
 function actionAdminMarkNotesSeen_(body) {

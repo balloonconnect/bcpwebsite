@@ -133,7 +133,7 @@ export default function AdminPanel() {
               ))}
             </div>
             {tab === "shoots" && <ShootsTab token={token} orders={orders} stages={stages} onOrder={replaceOrder} />}
-            {tab === "finance" && <FinanceTab token={token} orders={orders} />}
+            {tab === "finance" && <FinanceTab token={token} orders={orders} onOrder={replaceOrder} />}
             {tab === "packages" && <PackagesTab token={token} packages={pkgs} onSaved={setPkgs} />}
             {tab === "prices" && <PricesTab token={token} prices={prices} onSaved={setPrices} />}
 
