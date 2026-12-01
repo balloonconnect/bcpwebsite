@@ -276,15 +276,17 @@ test("customer sees cash payments and the studio's extra links", async ({ page }
   await expect(page.getByTestId("acct-links").getByRole("link", { name: /Album review/ })).toBeVisible();
 });
 
-test("phones get copy-UPI-ID and copy-amount buttons under the QR, with a link back to the proof form", async ({ page }, info) => {
+test("phones get Save QR (and Share QR where supported) for the exact amount, under the QR", async ({ page }, info) => {
   await mockApi(page, order());
   await login(page);
   const apps = page.getByTestId("acct-upi-apps");
   if (info.project.name.startsWith("desktop") || info.project.name === "tablet-1024") { await expect(apps).toBeHidden(); return; }
   await expect(apps).toBeVisible();
   const amt = (await page.getByTestId("acct-pay-amount").innerText()).replace("Pay ", "");
-  await expect(page.getByTestId("acct-copy-amount")).toContainText(amt);
-  await expect(page.getByTestId("acct-copy-upi")).toBeVisible();
+  await expect(page.getByTestId("acct-qr-save")).toContainText(amt);
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByTestId("acct-qr-save").click()]);
+  expect(dl.suggestedFilename()).toMatch(/^BCP-pay-.+-\d+\.png$/);
+  await expect(page.getByTestId("acct-qr-msg")).toContainText("QR saved");
   // no payment-app deep links (the UPI apps flag these as risky)
   await expect(page.locator('a[href^="upi:"], a[href^="gpay:"], a[href^="phonepe:"], a[href^="paytmmp:"]')).toHaveCount(0);
   // sits between the QR and the UPI id

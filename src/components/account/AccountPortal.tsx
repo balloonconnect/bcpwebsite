@@ -8,6 +8,7 @@ import { site, waLink } from "@/data/catalog";
 import { ApiError, PORTAL, albumReview, fetchStatus, fmtDateTime, inr, lookupOrder, submitProof, upiLink, type Order } from "@/lib/account/api";
 import UpiQr from "./UpiQr";
 import { buildOrderPdf, docFileName, downloadBlob, type DocKind } from "@/lib/account/documents";
+import { makeQrPng, qrFileName } from "@/lib/account/qrImage";
 import { prepareImage } from "@/lib/account/image";
 import { deriveProgress } from "@/lib/account/progress";
 import { useLang } from "@/lib/i18n";
@@ -459,7 +460,6 @@ function PayCard({ order, token, onDone }: { order: Order; token: string; onDone
   const { t: tr } = useLang();
   const fill = (en: string, v: Record<string, string>) => Object.entries(v).reduce((a, [k, x]) => a.replace(`{${k}}`, x), tr(en));
   const [copied, setCopied] = useState(false);
-  const [copiedAmt, setCopiedAmt] = useState(false);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(PORTAL.upiId);
@@ -467,12 +467,28 @@ function PayCard({ order, token, onDone }: { order: Order; token: string; onDone
       setTimeout(() => setCopied(false), 2000);
     } catch { /* clipboard blocked */ }
   };
-  const copyAmount = async (amt: number) => {
+  const [qrBusy, setQrBusy] = useState<"" | "save" | "share">("");
+  const [qrMsg, setQrMsg] = useState("");
+  const [canShare, setCanShare] = useState(false);
+  useEffect(() => { setCanShare(typeof navigator !== "undefined" && typeof navigator.share === "function"); }, []);
+  const qrFile = async (amt: number) => {
+    const blob = await makeQrPng({ link: upiLink(order, amt), amountText: inr(amt), payee: PORTAL.payee, upiId: PORTAL.upiId, reference: order.reference });
+    return new File([blob], qrFileName(order.reference, amt), { type: "image/png" });
+  };
+  const saveQr = async (amt: number) => {
+    setQrBusy("save"); setQrMsg("");
+    try { const f = await qrFile(amt); downloadBlob(f, f.name); setQrMsg("QR saved to your photos or downloads."); }
+    catch { setQrMsg("Could not make the QR image. Please screenshot the QR above."); }
+    setQrBusy("");
+  };
+  const shareQr = async (amt: number) => {
+    setQrBusy("share"); setQrMsg("");
     try {
-      await navigator.clipboard.writeText(Number(amt).toFixed(2));
-      setCopiedAmt(true);
-      setTimeout(() => setCopiedAmt(false), 2000);
-    } catch { /* clipboard blocked */ }
+      const f = await qrFile(amt);
+      if (navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f], title: PORTAL.payee, text: `${PORTAL.payee} — ${inr(amt)}` });
+      else { downloadBlob(f, f.name); setQrMsg("Sharing is not available here, so the QR was saved instead."); }
+    } catch (e) { if ((e as Error)?.name !== "AbortError") setQrMsg("Could not share the QR. Try Save QR instead."); }
+    setQrBusy("");
   };
 
   // What the customer is paying now: the next milestone, the full balance, or a custom amount.
@@ -524,14 +540,17 @@ function PayCard({ order, token, onDone }: { order: Order; token: string; onDone
       </p>
       {amount !== null && (
         <div className="mt-5 lg:hidden" data-testid="acct-upi-apps">
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={copy} className="btn-ghost !min-h-[44px] justify-center !px-2 text-center text-[13px]" data-testid="acct-copy-upi">
-              {copied ? <Check className="h-3.5 w-3.5" aria-hidden /> : <Copy className="h-3.5 w-3.5" aria-hidden />} {copied ? tr("Copied") : tr("Copy UPI ID")}
+          <div className={`grid gap-2 ${canShare ? "grid-cols-2" : "grid-cols-1"}`}>
+            <button type="button" disabled={qrBusy !== ""} onClick={() => saveQr(amount)} className="btn-primary justify-center !px-2 text-[13px]" data-testid="acct-qr-save">
+              {qrBusy === "save" ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : null} {tr("Save QR")} · {inr(amount)}
             </button>
-            <button type="button" onClick={() => copyAmount(amount)} className="btn-ghost !min-h-[44px] justify-center !px-2 text-center text-[13px]" data-testid="acct-copy-amount">
-              {copiedAmt ? <Check className="h-3.5 w-3.5" aria-hidden /> : <Copy className="h-3.5 w-3.5" aria-hidden />} {copiedAmt ? tr("Copied") : <>{tr("Copy amount")} · {inr(amount)}</>}
-            </button>
+            {canShare && (
+              <button type="button" disabled={qrBusy !== ""} onClick={() => shareQr(amount)} className="btn-ghost !min-h-[44px] justify-center !px-2 text-[13px]" data-testid="acct-qr-share">
+                {qrBusy === "share" ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : null} {tr("Share QR")}
+              </button>
+            )}
           </div>
+          {qrMsg && <p className="mt-3 text-center text-[13px] text-mute" role="status" data-testid="acct-qr-msg">{tr(qrMsg)}</p>}
           <p className="mt-4 text-center text-[13px] text-mute">{tr("After paying, come back to this page and")} <a className="link-line" href="#acct-proof-form" data-testid="acct-after-pay">{tr("add your payment proof")}</a>.</p>
         </div>
       )}
