@@ -868,6 +868,18 @@ t('a Drive folder link becomes an in-site gallery: the customer never receives t
   assert.equal(r.data.files[2].set, 'Mehendi'); assert.equal(r.data.files[0].set, '');
   assert.deepEqual(r.data.picks, []);
 });
+t('an album-review Drive folder opens inside the gallery; its Drive link never reaches the customer', () => {
+  const ALB = '9ZyXwVuTsRqPoNmLkJiHg';
+  const g = fresh({ galleryFolders: Object.assign({}, GAL, { [ALB]: { files: [{ id: 'ALB0000000001pg1', name: 'Page_01.jpg', thumbnailLink: 'https://lh3.googleusercontent.com/alb=s220', imageMediaMetadata: { width: 5000, height: 3000 } }], folders: [] } }) });
+  g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0148', packageTotal: 12000, driveUnlock: 1, links: [{ label: 'Album review', url: 'https://drive.google.com/drive/folders/' + ALB, unlock: 1 }, { label: 'Reel', url: 'https://youtu.be/x', unlock: 1 }] });
+  const { token, order } = login(g).data;
+  assert.ok(!JSON.stringify(g.call({ action: 'status', token })).includes(ALB), 'no album Drive link in the portal response');
+  const alb = order.links.find((l) => l.label === 'Album review'); assert.equal(alb.inSite, true); assert.equal(alb.url, '');
+  assert.equal(order.links.find((l) => l.label === 'Reel').url, 'https://youtu.be/x');
+  const r = g.call({ action: 'gallery', token });
+  assert.equal(r.data.album.files.length, 1); assert.equal(r.data.album.files[0].name, 'Page_01.jpg');
+  assert.ok(!JSON.stringify(r).includes('drive.google.com'));
+});
 t('gallery needs a valid customer token and reports Drive failures clearly', () => {
   const g = fresh({ galleryFolders: GAL }); unlockGallery(g);
   assert.equal(g.call({ action: 'gallery', token: 'nope' }).ok, false);

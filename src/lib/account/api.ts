@@ -42,7 +42,7 @@ export type Order = {
   claimedAmount: number;
   history: { kind: "verified" | "earlier" | "pending" | "correction" | "cash"; at: string; amount: number; utr: string; note?: string; /** UPI or Cash */ mode?: string; /** Share of the order total, in percent */ pct?: number }[];
   /** Extra delivery links added by the studio. A locked link has no url until its payment rule is met. */
-  links?: { label: string; url: string; locked?: boolean; unlockText?: string; unlock?: number }[];
+  links?: { label: string; url: string; locked?: boolean; unlockText?: string; unlock?: number; inSite?: boolean }[];
   /** Payment rule that releases the photos link (e.g. "10% + 50% (photo delivery)"). */
   driveUnlockText?: string;
   reviewNote: string;
@@ -117,7 +117,7 @@ export const fetchStatus = (token: string) => call<{ order: Order }>("status", {
 
 /** One photo in the customer's in-site gallery. `t` is the base image address; add `=w480`, `=w1600` or `=s0` (original) for a size. */
 export type GalleryFile = { id: string; name: string; set: string; w: number; h: number; t: string };
-export const fetchGallery = (token: string) => call<{ files: GalleryFile[]; picks: string[]; sentAt: string }>("gallery", { token });
+export const fetchGallery = (token: string) => call<{ files: GalleryFile[]; picks: string[]; sentAt: string; album?: { label: string; files: GalleryFile[] } | null }>("gallery", { token });
 export const saveGallery = (token: string, picks: string[], submit = false) => call<{ picks: string[]; sentAt: string }>("gallerySave", { token, picks, submit });
 export const shareLink = (token: string) => call<{ share: string }>("shareLink", { token });
 export const guestGallery = (share: string, name: string, phone: string) => call<{ files: GalleryFile[]; title: string; eventType: string }>("guestGallery", { share, name, phone });

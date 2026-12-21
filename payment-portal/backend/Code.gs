@@ -1360,7 +1360,9 @@ function publicOrder_(o) {
     deliveryPlan: plan,
     links: linksOf_(o).filter(function (l) { return !sameDrive_(l.url, o.DriveUrl); }).map(function (l) {
       var open = !lockDelivery_() || paid >= ms[l.unlock - 1].upTo - 1e-9;
-      return { label: l.label, url: open ? l.url : '', locked: !open, unlockText: unlockText_(pcts, l.unlock) };
+      // an album-review Drive folder is shown inside the gallery; its Drive link is never sent to the customer
+      var inSite = isAlbumLabel_(l.label) && !!driveFolderId_(l.url);
+      return { label: l.label, url: open && !inSite ? l.url : '', locked: !open, unlockText: unlockText_(pcts, l.unlock), inSite: inSite };
     }),
     customerName: String(o.CustomerName || '').trim(),
     eventType: String(o.EventType || '').trim(),
@@ -1738,13 +1740,25 @@ function galleryOrder_(token) {
   return { found: found, ref: ref, folderId: driveFolderId_(cleanDriveUrl_(found.order.DriveUrl)) };
 }
 
+function isAlbumLabel_(label) { return /album|review/i.test(String(label || '')); }
+
 function actionGallery_(body) {
   var g = galleryOrder_(body.token);
   var files = galleryFiles_(g.folderId);
   var picks = picksOf_(g.found.order);
   var known = {};
   files.forEach(function (f) { known[f.id] = true; });
-  return { files: files, picks: picks.ids.filter(function (id) { return known[id]; }), sentAt: picks.at };
+  var album = null;
+  try {
+    var pub = publicOrder_(g.found.order);
+    var raw = linksOf_(g.found.order);
+    for (var i = 0; i < raw.length && !album; i++) {
+      var pl = pub.links.filter(function (x) { return x.label === raw[i].label && x.inSite && !x.locked; })[0];
+      var fid = pl ? driveFolderId_(raw[i].url) : '';
+      if (fid) album = { label: String(raw[i].label || 'Album review'), files: galleryFiles_(fid) };
+    }
+  } catch (e) { album = null; }
+  return { files: files, picks: picks.ids.filter(function (id) { return known[id]; }), sentAt: picks.at, album: album };
 }
 
 function actionGallerySave_(body) {

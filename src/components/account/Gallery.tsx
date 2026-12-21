@@ -41,6 +41,8 @@ const btnDark = "btn-primary !px-5 hover:!border-brand hover:!bg-brand hover:!te
 export default function Gallery({ token = "", guest, title: titleProp = "", eventType: eventProp = "", albumLinks = [], startDialog = "", onClose }: { albumLinks?: { label: string; url: string; locked?: boolean; unlockText?: string }[]; token?: string; guest?: GuestAccess; title?: string; eventType?: string; startDialog?: "" | "share"; onClose?: () => void }) {
   const { t: tr } = useLang();
   const [files, setFiles] = useState<GalleryFile[] | null>(null);
+  const [album, setAlbum] = useState<{ label: string; files: GalleryFile[] } | null>(null);
+  const [view, setView] = useState<"photos" | "album">("photos");
   const [error, setError] = useState("");
   const [picks, setPicks] = useState<string[]>([]);
   const [sentAt, setSentAt] = useState("");
@@ -73,7 +75,7 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
     let live = true;
     const load = guest
       ? guestGallery(guest.share, guest.name, guest.phone).then((d) => { if (!live) return; setFiles(d.files); setTitle(d.title); setEventType(d.eventType); })
-      : fetchGallery(token).then((d) => { if (!live) return; setFiles(d.files); setPicks(d.picks); setSentAt(d.sentAt); loaded.current = true; });
+      : fetchGallery(token).then((d) => { if (!live) return; setFiles(d.files); setAlbum(d.album && d.album.files.length ? d.album : null); setPicks(d.picks); setSentAt(d.sentAt); loaded.current = true; });
     load.catch((e) => { if (live) setError((e as ApiError).message); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -101,11 +103,12 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
   const pickSet = useMemo(() => new Set(picks), [picks]);
   const sets = useMemo(() => Array.from(new Set((files || []).map((f) => f.set))), [files]);
   const shown = useMemo(() => {
-    const list = (files || []).filter((f) => (!set || f.set === set));
+    const list = view === "album" ? (album?.files || []) : (files || []).filter((f) => (!set || f.set === set));
     if (!sort) return list;
     const cmp = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
     return [...list].sort((a, b) => (sort === "az" ? cmp(a.name, b.name) : cmp(b.name, a.name)));
-  }, [files, set, sort]);
+  }, [files, album, view, set, sort]);
+  const canPick = !isGuest && view === "photos";
   const toggle = useCallback((id: string) => { dirty.current = true; setNote(""); setPicks((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])); }, []);
 
   const sendSelection = async () => {
@@ -212,9 +215,9 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
 
           <section ref={grid} className={`${pad} pb-12 pt-8`} aria-label={tr("Photos")}>
             <div className="flex flex-wrap items-end justify-between gap-4">
-              <p className="flex items-center gap-2 text-[14px] font-semibold"><LayoutGrid className="h-4 w-4" aria-hidden /> <span data-testid="gallery-count">{files.length} {tr("photos")}{saveState === "saving" ? ` · ${tr("Saving…")}` : saveState === "saved" ? ` · ${tr("Selection saved")}` : saveState === "error" ? ` · ${tr("Could not save")}` : ""}</span></p>
+              <p className="flex items-center gap-2 text-[14px] font-semibold"><LayoutGrid className="h-4 w-4" aria-hidden /> <span data-testid="gallery-count">{shown.length} {tr("photos")}{saveState === "saving" ? ` · ${tr("Saving…")}` : saveState === "saved" ? ` · ${tr("Selection saved")}` : saveState === "error" ? ` · ${tr("Could not save")}` : ""}</span></p>
               <div className="flex flex-wrap gap-2.5" data-testid="gallery-actions">
-                {!isGuest && <button type="button" className={btnLight} onClick={() => setDlg("album")} data-testid="gallery-selection"><Heart className={`h-[18px] w-[18px] ${picks.length ? "fill-flame-strong text-flame-strong" : ""}`} aria-hidden /> {tr("Album selection")} <span className="font-normal text-mute">{picks.length}</span></button>}
+                {canPick && <button type="button" className={btnLight} onClick={() => setDlg("album")} data-testid="gallery-selection"><Heart className={`h-[18px] w-[18px] ${picks.length ? "fill-flame-strong text-flame-strong" : ""}`} aria-hidden /> {tr("Album selection")} <span className="font-normal text-mute">{picks.length}</span></button>}
                 {albumLinks.map((l, i) => l.locked || !l.url
                   ? <span key={i} className={`${btnLight} opacity-60`} data-testid="gallery-album-review-locked"><BookOpen className="h-[18px] w-[18px]" aria-hidden /> {tr("Album review")} · {tr("Unlocks after")} {l.unlockText}</span>
                   : <a key={i} className={btnLight} href={l.url} target="_blank" rel="noopener noreferrer" data-testid="gallery-album-review"><BookOpen className="h-[18px] w-[18px]" aria-hidden /> {l.label && /review/i.test(l.label) ? l.label : tr("Album review")}</a>)}
@@ -224,9 +227,17 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
             </div>
 
             <div className="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-[14px]">
-              {!isGuest && <p className="font-medium text-mute" data-testid="gallery-selected">{picks.length} {tr("selected")}{sentAt ? <span className="ml-2 text-[12px]">· {tr("Sent to studio")} {fmtDateTime(sentAt)}</span> : null}</p>}
+              {canPick && <p className="font-medium text-mute" data-testid="gallery-selected">{picks.length} {tr("selected")}{sentAt ? <span className="ml-2 text-[12px]">· {tr("Sent to studio")} {fmtDateTime(sentAt)}</span> : null}</p>}
             </div>
             {(note || busy) && <p role="status" className="mt-3 border border-line bg-bone px-4 py-3 text-[13px]" data-testid="gallery-note">{busy || note}</p>}
+
+            {album && (
+              <div role="tablist" aria-label={tr("Gallery sections")} className="mt-6 flex gap-2" data-testid="gallery-views">
+                {([["photos", tr("Photos"), files.length], ["album", album.label && /review/i.test(album.label) ? album.label : tr("Album review"), album.files.length]] as const).map(([id, label, n]) => (
+                  <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => { setView(id); setSet(""); }} className={`inline-flex min-h-[44px] items-center gap-2 rounded-[4px] border px-5 text-[13px] uppercase tracking-label transition-colors duration-300 ${view === id ? "border-ink bg-ink text-paper" : "border-ink text-ink hover:bg-ink hover:text-paper"}`} data-testid={`gallery-view-${id}`}>{label} <span className={view === id ? "text-paper/60" : "text-mute"}>{n}</span></button>
+                ))}
+              </div>
+            )}
 
             <div className="mt-6 flex flex-wrap items-center gap-2 text-[12px] uppercase tracking-label" role="group" aria-label={tr("Sort photos")} data-testid="gallery-sort">
               <span className="mr-1 text-mute">{tr("Sort by name")}</span>
@@ -235,7 +246,7 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
               ))}
             </div>
 
-            {sets.length > 1 && (
+            {view === "photos" && sets.length > 1 && (
               <div role="tablist" aria-label={tr("Filter by type")} className="no-scrollbar -mx-[var(--gutter)] mt-3 flex gap-2 overflow-x-auto px-[var(--gutter)] pb-1" data-testid="gallery-filters">
                 {[["", tr("All")], ...sets.filter(Boolean).map((x) => [x, x])].map(([id, label]) => {
                   const n = id ? files.filter((f) => f.set === id).length : files.length;
@@ -259,7 +270,7 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
                           <span className="pointer-events-none absolute inset-0 bg-black/0 transition-colors duration-500 group-hover:bg-black/20" />
                           <span className="pointer-events-none absolute bottom-3 left-3 right-3 flex items-center justify-between text-[11px] uppercase tracking-label text-white opacity-0 transition-opacity duration-500 group-hover:opacity-100">{f.set || tr("Photo")}<Expand className="h-4 w-4" aria-hidden /></span>
                         </button>
-                        {!isGuest && (
+                        {canPick && (
                           <button type="button" onClick={() => toggle(f.id)} aria-pressed={pickSet.has(f.id)} aria-label={`${pickSet.has(f.id) ? tr("Remove from album selection") : tr("Add to album selection")} ${f.name}`} className={`absolute right-2 top-2 grid h-10 w-10 place-items-center rounded-full bg-white/90 shadow transition-opacity ${pickSet.has(f.id) ? "opacity-100" : "opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"}`} data-testid="gallery-heart">
                             <Heart className={`h-5 w-5 ${pickSet.has(f.id) ? "fill-flame-strong text-flame-strong" : "text-ink"}`} aria-hidden />
                           </button>
@@ -375,7 +386,7 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
             {open < shown.length - 1 && zoom === 1 && <button type="button" onClick={() => setOpen(open + 1)} aria-label={tr("Next photo")} className="absolute right-2 top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/15" data-testid="gallery-next"><ChevronRight className="h-6 w-6" aria-hidden /></button>}
           </div>
           <div className="flex items-center justify-center gap-4 px-4 py-4">
-            {!isGuest && (
+            {canPick && (
               <button type="button" onClick={() => toggle(cur.id)} aria-pressed={pickSet.has(cur.id)} className="flex h-12 items-center gap-2 rounded-full bg-white/10 px-5 text-[14px]" data-testid="gallery-viewer-heart">
                 <Heart className={`h-5 w-5 ${pickSet.has(cur.id) ? "fill-flame-strong text-flame-strong" : ""}`} aria-hidden /> {pickSet.has(cur.id) ? tr("In album selection") : tr("Add to album selection")}
               </button>

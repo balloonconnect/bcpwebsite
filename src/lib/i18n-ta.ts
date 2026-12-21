@@ -243,6 +243,7 @@ export const TA: Record<string, string> = {
   "Sort by name": "பெயர் வரிசை",
   "Sort photos": "புகைப்படங்களை வரிசைப்படுத்து",
   "Original": "அசல் வரிசை",
+  "Gallery sections": "கேலரி பிரிவுகள்",
   "Zoom in": "பெரிதாக்கு",
   "Zoom out": "சிறிதாக்கு",
   "View gallery": "கேலரியைப் பார்க்க",

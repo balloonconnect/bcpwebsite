@@ -196,7 +196,7 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
   const due = order.balance > 0 && order.status !== "PENDING";
   const [checking, setChecking] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState<"" | "open" | "share">("");
-  const otherLinks = (order.links || []).filter((l) => !isAlbumLink(l.label) && !isPhotoLink(l));
+  const otherLinks = (order.links || []).filter((l) => !l.inSite && !isAlbumLink(l.label) && !isPhotoLink(l));
 
   return (
     <div data-testid="acct-order">
@@ -238,7 +238,7 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
                 {tr("View & download photos")} <ExternalLink className="h-4 w-4" aria-hidden />
               </a>
             )}
-            {galleryOpen && <Gallery token={token} title={order.customerName} eventType={order.eventType} albumLinks={(order.links || []).filter((l) => isAlbumLink(l.label))} startDialog={galleryOpen === "share" ? "share" : ""} onClose={() => setGalleryOpen("")} />}
+            {galleryOpen && <Gallery token={token} title={order.customerName} eventType={order.eventType} albumLinks={(order.links || []).filter((l) => isAlbumLink(l.label) && !l.inSite)} startDialog={galleryOpen === "share" ? "share" : ""} onClose={() => setGalleryOpen("")} />}
             {otherLinks.length > 0 && (
               <div className="mt-6" data-testid="acct-links">
                 <p className="eyebrow">{tr("Your links")}</p>

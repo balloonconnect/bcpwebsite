@@ -312,7 +312,7 @@ async function mockGallery(page: Page, o: Order) {
   await page.route("https://script.google.com/**", async (route) => {
     const b = JSON.parse(route.request().postData() || "{}");
     const reply = (j: unknown) => route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(j) });
-    if (b.action === "gallery") { calls.push(b); return reply({ ok: true, data: { files: GFILES, picks: ["IMG0000000002bbbb"], sentAt: "" } }); }
+    if (b.action === "gallery") { calls.push(b); return reply({ ok: true, data: { files: GFILES, picks: ["IMG0000000002bbbb"], sentAt: "", album: (o.links || []).some((l) => l.inSite) ? { label: "Album review", files: [{ id: "ALB0000000001pg1", name: "Page_01.jpg", set: "", w: 5000, h: 3000, t: "https://lh3.googleusercontent.com/alb" }, { id: "ALB0000000002pg2", name: "Page_02.jpg", set: "", w: 5000, h: 3000, t: "https://lh3.googleusercontent.com/alb2" }] } : null } }); }
     if (b.action === "shareLink") return reply({ ok: true, data: { share: "SHARE1234567890ABCDEF" } });
     if (b.action === "guestGallery") { calls.push(b); return b.share === "SHARE1234567890ABCDEF" ? reply({ ok: true, data: { files: GFILES, title: "Priya Raman", eventType: "Baby Shoot" } }) : reply({ ok: false, error: "invalid_link", message: "This gallery link is not valid any more. Please ask for a new one." }); }
     if (b.action === "gallerySave") { calls.push(b); return reply({ ok: true, data: { picks: b.picks, sentAt: b.submit ? "2026-12-21T10:00:00.000Z" : "" } }); }
@@ -479,4 +479,23 @@ test("portal hides the Photos and album links; the album review link appears in 
   await expect(links.getByRole("link", { name: /Album review/ })).toHaveCount(0);
   await page.getByTestId("acct-gallery").click();
   await expect(page.getByTestId("gallery-album-review")).toHaveAttribute("href", "https://example.com/album");
+});
+
+test("an album-review Drive folder opens inside the gallery as its own tab, without picking tools or a Drive link", async ({ page }) => {
+  await mockGallery(page, { ...galleryOrder(), links: [{ label: "Album review", url: "", inSite: true }] } as Order);
+  await login(page);
+  await expect(page.getByTestId("acct-links")).toHaveCount(0);
+  await page.getByTestId("acct-gallery").click();
+  await expect(page.getByTestId("gallery-photo")).toHaveCount(3);
+  await page.getByTestId("gallery-view-album").click();
+  await expect(page.getByTestId("gallery-photo")).toHaveCount(2);
+  await expect(page.getByTestId("gallery-heart")).toHaveCount(0);
+  await expect(page.getByTestId("gallery-selection")).toHaveCount(0);
+  await expect(page.locator('a[href*="drive.google.com"]')).toHaveCount(0);
+  await page.getByTestId("gallery-photo").first().click();
+  await expect(page.getByTestId("gallery-viewer-title")).toContainText("Page_01.jpg");
+  await expect(page.getByTestId("gallery-viewer-heart")).toHaveCount(0);
+  await page.getByTestId("gallery-viewer-close").click();
+  await page.getByTestId("gallery-view-photos").click();
+  await expect(page.getByTestId("gallery-photo")).toHaveCount(3);
 });
