@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import QRCode from "qrcode";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Download, Heart, LayoutGrid, Link2, Loader2, Mail, MessageCircle, Monitor, Phone, Send, Share2, UserPlus, X } from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Download, Expand, Heart, LayoutGrid, Link2, Loader2, Mail, MessageCircle, Monitor, Phone, Send, Share2, UserPlus, X } from "lucide-react";
 import { site, telLink, waLink } from "@/data/catalog";
 import { ApiError, fetchGallery, fmtDateTime, guestGallery, photoUrl, saveGallery, shareLink, type GalleryFile } from "@/lib/account/api";
 import { downloadBlob } from "@/lib/account/documents";
@@ -36,7 +36,7 @@ function Dialog({ label, eyebrow, title, sub, onClose, children, testid }: { lab
   );
 }
 const btnLight = "btn-ghost !px-5";
-const btnDark = "btn-primary !px-5";
+const btnDark = "btn-primary !px-5 hover:!border-brand hover:!bg-brand hover:!text-ink";
 
 export default function Gallery({ token = "", guest, title: titleProp = "", eventType: eventProp = "", startDialog = "", onClose }: { token?: string; guest?: GuestAccess; title?: string; eventType?: string; startDialog?: "" | "share"; onClose?: () => void }) {
   const { t: tr } = useLang();
@@ -150,7 +150,6 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
 
   const cur = open >= 0 ? shown[open] : null;
   const selected = (files || []).filter((f) => pickSet.has(f.id));
-  const hero = (files || []).find((f) => f.t);
   const eventWord = eventType.trim();
 
   useEffect(() => { if (dlg !== "share") return; QRCode.toDataURL(shareUrl, { margin: 1, width: 240, color: { dark: "#111111", light: "#ffffff" } }).then(setQr).catch(() => setQr("")); }, [dlg, shareUrl]);
@@ -197,26 +196,22 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
 
       {files && (
         <>
-          <section className={pad} aria-label={title}>
-            <div className="grid overflow-hidden rounded-[4px] bg-ink lg:grid-cols-[1fr_1.45fr]">
-              <div className="order-2 flex flex-col items-start justify-center gap-5 px-6 py-9 sm:px-10 sm:py-12 lg:order-1 lg:min-h-[380px]">
-                <p className="text-[12px] font-semibold uppercase tracking-label text-brand">{eventWord ? `${eventWord} ${tr("gallery")}` : tr("Your gallery")}</p>
-                <h1 className="font-display text-[2.6rem] leading-[1] tracking-[-0.02em] text-white sm:text-[3.6rem]">{title}</h1>
-                <button type="button" className="inline-flex min-h-[44px] items-center gap-2.5 rounded-[4px] bg-brand px-6 text-[13px] font-semibold uppercase tracking-label text-ink transition-opacity hover:opacity-90" onClick={() => grid.current?.scrollIntoView({ behavior: "smooth", block: "start" })} data-testid="gallery-view"><ArrowDown className="h-[18px] w-[18px]" aria-hidden /> {tr("View gallery")}</button>
+          <section className={`${pad} pt-4`} aria-label={title}>
+            <nav className="eyebrow flex items-center gap-2" data-testid="gallery-crumb">
+              <span>{tr("Your gallery")}</span><span>/</span><span className="text-ink">{eventWord || title}</span>
+            </nav>
+            <header className="mt-6 grid items-end gap-6 border-b border-line pb-10 md:grid-cols-[1fr_minmax(0,46ch)]" data-testid="gallery-hero">
+              <div>
+                <p className="text-[13px] tracking-label text-brand">{files.length} {tr("photos")}</p>
+                <h1 className="display-l mt-3 font-display">{title}</h1>
               </div>
-              <div className="relative order-1 h-[220px] bg-white/10 sm:h-[340px] lg:order-2 lg:h-auto">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                {hero && <img src={photoUrl(hero, 1600)} alt="" referrerPolicy="no-referrer" className="absolute inset-0 h-full w-full object-cover object-bottom" data-testid="gallery-hero" />}
-              </div>
-            </div>
+              <p className="text-[15px] leading-relaxed text-mute">{tr("Browse your photos, add favourites to your album selection and download them in original or social media size.")}</p>
+            </header>
           </section>
 
-          <section ref={grid} className={`${pad} pb-12 pt-10`} aria-label={tr("Photos")}>
+          <section ref={grid} className={`${pad} pb-12 pt-8`} aria-label={tr("Photos")}>
             <div className="flex flex-wrap items-end justify-between gap-4">
-              <div>
-                <p className="eyebrow">{tr("The collection")}</p>
-                <h2 className="mt-1 font-display text-[2rem] leading-[1.1] sm:text-[2.6rem]">{eventWord ? `${eventWord} ${tr("photos")}` : tr("Photos")}</h2>
-              </div>
+              <p className="flex items-center gap-2 text-[14px] font-semibold"><LayoutGrid className="h-4 w-4" aria-hidden /> <span data-testid="gallery-count">{files.length} {tr("photos")}{saveState === "saving" ? ` · ${tr("Saving…")}` : saveState === "saved" ? ` · ${tr("Selection saved")}` : saveState === "error" ? ` · ${tr("Could not save")}` : ""}</span></p>
               <div className="flex flex-wrap gap-2.5" data-testid="gallery-actions">
                 {!isGuest && <button type="button" className={btnLight} onClick={() => setDlg("album")} data-testid="gallery-selection"><Heart className={`h-[18px] w-[18px] ${picks.length ? "fill-flame-strong text-flame-strong" : ""}`} aria-hidden /> {tr("Album selection")} <span className="font-normal text-mute">{picks.length}</span></button>}
                 <button type="button" className={btnLight} onClick={() => setDlg("share")} data-testid="gallery-share"><Share2 className="h-[18px] w-[18px]" aria-hidden /> {tr("Share")}</button>
@@ -225,29 +220,33 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
             </div>
 
             <div className="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-[14px]">
-              <p className="flex items-center gap-2 font-semibold"><LayoutGrid className="h-4 w-4" aria-hidden /> <span data-testid="gallery-count">{files.length} {tr("photos")}{saveState === "saving" ? ` · ${tr("Saving…")}` : saveState === "saved" ? ` · ${tr("Selection saved")}` : saveState === "error" ? ` · ${tr("Could not save")}` : ""}</span></p>
               {!isGuest && <p className="font-medium text-mute" data-testid="gallery-selected">{picks.length} {tr("selected")}{sentAt ? <span className="ml-2 text-[12px]">· {tr("Sent to studio")} {fmtDateTime(sentAt)}</span> : null}</p>}
             </div>
             {(note || busy) && <p role="status" className="mt-3 border border-line bg-bone px-4 py-3 text-[13px]" data-testid="gallery-note">{busy || note}</p>}
 
             {sets.length > 1 && (
-              <div className="mt-5 flex flex-wrap gap-2 text-[12px] uppercase tracking-label">
-                {[["", tr("All")], ...sets.filter(Boolean).map((x) => [x, x])].map(([id, label]) => (
-                  <button key={id} type="button" aria-pressed={set === id} onClick={() => setSet(id)} className={`rounded-full border px-3.5 py-2 ${set === id ? "border-ink bg-ink text-paper" : "border-line"}`}>{label}</button>
-                ))}
+              <div role="tablist" aria-label={tr("Filter by type")} className="no-scrollbar -mx-[var(--gutter)] mt-6 flex gap-2 overflow-x-auto px-[var(--gutter)] pb-1" data-testid="gallery-filters">
+                {[["", tr("All")], ...sets.filter(Boolean).map((x) => [x, x])].map(([id, label]) => {
+                  const n = id ? files.filter((f) => f.set === id).length : files.length;
+                  return (
+                    <button key={id} type="button" role="tab" aria-selected={set === id} onClick={() => setSet(id)} className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-full border px-4 text-[12px] uppercase tracking-label transition-colors duration-300 ${set === id ? "border-ink bg-ink text-paper" : "border-line text-ink hover:border-ink"}`}>{label} <span className={set === id ? "text-paper/60" : "text-mute"}>{n}</span></button>
+                  );
+                })}
               </div>
             )}
 
-            <div className="mt-6" data-testid="gallery-grid">
+            <div className="mt-8" data-testid="gallery-grid">
               {shown.length === 0 ? <p className="py-10 text-center text-mute">{tr("No photos here yet.")}</p> : (
-                <ul className="flex flex-wrap gap-2 after:[flex-grow:1000000] after:content-[''] sm:gap-3">
+                <ul className="columns-2 gap-2 sm:gap-3 md:columns-3 xl:columns-4">
                   {shown.map((f, i) => {
                     const ar = f.w && f.h ? f.w / f.h : 1.5;
                     return (
-                      <li key={f.id} className="group relative overflow-hidden rounded-[4px] bg-ink/[0.06]" style={{ flexGrow: ar * 100, flexBasis: `${ar * 180}px`, aspectRatio: `${ar}`, maxWidth: "100%" }}>
+                      <li key={f.id} className="group relative mb-2 block w-full break-inside-avoid overflow-hidden rounded-[4px] bg-bone sm:mb-3" style={{ aspectRatio: `${ar}` }}>
                         <button type="button" onClick={() => setOpen(i)} className="block h-full w-full" aria-label={`${tr("Open photo")} ${f.name}`} data-testid="gallery-photo">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          {f.t && <img src={photoUrl(f, 640)} alt={f.name} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />}
+                          {f.t && <img src={photoUrl(f, 640)} alt={f.name} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-cover transition-transform duration-[1s] ease-soft group-hover:scale-[1.04]" />}
+                          <span className="pointer-events-none absolute inset-0 bg-black/0 transition-colors duration-500 group-hover:bg-black/20" />
+                          <span className="pointer-events-none absolute bottom-3 left-3 right-3 flex items-center justify-between text-[11px] uppercase tracking-label text-white opacity-0 transition-opacity duration-500 group-hover:opacity-100">{f.set || tr("Photo")}<Expand className="h-4 w-4" aria-hidden /></span>
                         </button>
                         {!isGuest && (
                           <button type="button" onClick={() => toggle(f.id)} aria-pressed={pickSet.has(f.id)} aria-label={`${pickSet.has(f.id) ? tr("Remove from album selection") : tr("Add to album selection")} ${f.name}`} className={`absolute right-2 top-2 grid h-10 w-10 place-items-center rounded-full bg-white/90 shadow transition-opacity ${pickSet.has(f.id) ? "opacity-100" : "opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"}`} data-testid="gallery-heart">

@@ -333,9 +333,9 @@ test("customer opens the in-site gallery, selects favourites (auto-saved) and se
   await expect(page.getByTestId("gallery-photo")).toHaveCount(3);
   await expect(page.getByTestId("gallery-selected")).toContainText("1 selected");
   // sets: Mehendi tab filters
-  await page.getByRole("button", { name: "Mehendi", exact: true }).click();
+  await page.getByRole("tab", { name: /^Mehendi/ }).click();
   await expect(page.getByTestId("gallery-photo")).toHaveCount(1);
-  await page.getByRole("button", { name: "All", exact: true }).click();
+  await page.getByRole("tab", { name: /^All/ }).click();
   await page.getByTestId("gallery-heart").first().click();
   await expect(page.getByTestId("gallery-selected")).toContainText("2 selected");
   await expect.poll(() => calls.some((c) => c.action === "gallerySave" && !c.submit && c.picks?.length === 2)).toBe(true);
@@ -399,7 +399,10 @@ test("gallery follows the BCP design: logo header, cover, toolbar, contact and s
   await login(page);
   await page.getByTestId("acct-gallery").click();
   await expect(page.getByTestId("gallery").locator("img[src*='bcp-logo']").first()).toBeVisible();
-  await expect(page.getByTestId("gallery-hero")).toBeVisible();
+  await expect(page.getByTestId("gallery-hero")).toContainText("3 photos");
+  await expect(page.getByTestId("gallery-filters")).toContainText("Mehendi");
+  expect(await page.getByTestId("gallery-grid").locator("ul").evaluate((e) => getComputedStyle(e).columnCount)).not.toBe("auto");
+  await page.screenshot({ path: "/tmp/gal-new.png" });
   await expect(page.getByTestId("gallery-actions")).toContainText("Album selection");
   await page.getByTestId("gallery-share").click();
   await expect(page.getByTestId("gallery-qr")).toBeVisible();
