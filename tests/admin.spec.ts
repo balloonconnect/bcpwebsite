@@ -630,3 +630,32 @@ test("admin sees what the customer selected in the in-site gallery and can copy 
   await openSections(page);
   await expect(page.getByTestId("admin-gallery-none")).toContainText("folder");
 });
+
+test("global search on the admin home finds customers by name, mobile and reference, and opens pages", async ({ page }) => {
+  await setup(page, [
+    mk({ reference: "BCP-A", customerName: "Anita Rao", phone: "9876543210", eventType: "Wedding" }),
+    mk({ reference: "BCP-B", customerName: "Bala Kumar", phone: "9000011111", eventType: "Baby shoot" }),
+  ]);
+  await page.goto("/admin/");
+  const input = page.getByTestId("admin-search-input");
+  await input.fill("anita");
+  await expect(page.getByTestId("admin-search-hit")).toHaveCount(1);
+  await input.fill("90000 111");
+  await expect(page.getByTestId("admin-search-hit").first()).toContainText("Bala Kumar");
+  await page.getByTestId("admin-search-hit").first().click();
+  await expect(page.getByTestId("admin-detail")).toContainText("Bala Kumar");
+  await input.fill("income");
+  await page.getByTestId("admin-search-hit").first().click();
+  await expect(page.getByTestId("admin-tab-finance")).toHaveAttribute("aria-selected", "true");
+  await input.fill("zzzz");
+  await expect(page.getByTestId("admin-search-none")).toBeVisible();
+});
+
+test("the same Drive link in 'Other links' is flagged and not shown twice", async ({ page }) => {
+  await setup(page, [mk({ driveUrl: "https://drive.google.com/drive/folders/ABC", links: [{ label: "Photos", url: "https://drive.google.com/drive/folders/ABC", unlock: 2 }] })]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
+  await page.getByTestId("admin-row").first().click();
+  await openSections(page);
+  await expect(page.getByTestId("admin-delivery-row")).toHaveCount(1);
+});

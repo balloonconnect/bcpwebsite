@@ -39,7 +39,7 @@ test("rate card prices match BCP's published rates", () => {
   expect(grand).toContain("exclusive choice");
 });
 
-test("total, 15/55/30 schedule and the ₹28,500 example", () => {
+test("total, 10/50/30/10 schedule and the ₹28,500 example", () => {
   let { s, ev } = base();
   s = toggleEventService(s, ev.id, "ph-candid-full");
   s = toggleEventService(s, ev.id, "ph-traditional-full");
@@ -51,7 +51,7 @@ test("total, 15/55/30 schedule and the ₹28,500 example", () => {
   expect(q.markupPercent).toBe(15);
   expect(q.markup).toBe(4275);
   expect(q.total).toBe(32775); // subtotal + 15%
-  expect(q.schedule.map((x) => x.amount)).toEqual([4916, 18026, 9833]);
+  expect(q.schedule.map((x) => x.amount)).toEqual([3278, 16388, 9833, 3276]);
   expect(q.schedule.reduce((a, b) => a + b.amount, 0)).toBe(q.total);
   expect(q.count).toBe(5);
 });

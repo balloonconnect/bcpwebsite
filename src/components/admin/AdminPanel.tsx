@@ -8,6 +8,7 @@ import { DEFAULT_ITEM_PRICES, itemLabel, type ItemPrice } from "@/data/itemPrice
 import { PackagesTab, PricesTab } from "./CatalogAdmin";
 import { ShootsTab, FinanceTab } from "./OpsAdmin";
 import NotificationBell from "./NotificationBell";
+import GlobalSearch from "./GlobalSearch";
 import { fmtDateTime, inr } from "@/lib/account/api";
 import { buildOrderPdf, deliveryMessage, deliveryState, docFileName, downloadBlob, whatsappLink, whatsappMessage, type DocKind } from "@/lib/account/documents";
 import { GOOGLE_CLIENT_ID, STATUS_TEXT, decide, deleteOrder, galleryPicks, markNotesSeen, getCatalog, getProof, listOrders, recordCash, saveDetails, saveOrder, setStage, type AdminOrder, type DetailsForm, type OrderForm } from "@/lib/admin/api";
@@ -141,6 +142,9 @@ export default function AdminPanel() {
             </div>
             {error && <p role="alert" className="mt-4 text-[14px] text-flame-strong">{error}</p>}
 
+            <GlobalSearch orders={orders} packageNames={pkgs.map((x) => x.name)}
+              onOrder={(ref) => { setTab("orders"); setFilter("all"); setQ(""); setForm(null); setSel(ref); window.setTimeout(() => document.querySelector("[data-testid=admin-detail]")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}
+              onTab={(t) => setTab(t)} />
             <div className="mt-6 flex gap-1 overflow-x-auto border-b border-line [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Admin sections">
               {([["shoots", "Shoots"], ["orders", "Orders"], ["finance", "Income & expenses"], ["packages", "Packages"], ["prices", "Item prices"]] as const).map(([id, label]) => (
                 <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} data-testid={`admin-tab-${id}`}
@@ -438,7 +442,7 @@ function OrderEditor({ token, stages, nextRef, initial, packages, prices, onSave
     e.preventDefault();
     setBusy(true);
     setErr("");
-    try { const r = await saveOrder(token, f); onSaved(r.order); } catch (x) { setErr((x as Error).message); setBusy(false); }
+    try { const dv = f.driveUrl.trim(); const r = await saveOrder(token, dv ? { ...f, links: f.links.filter((l) => l.url.trim() !== dv) } : f); onSaved(r.order); } catch (x) { setErr((x as Error).message); setBusy(false); }
   };
   const field = (k: keyof OrderForm, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <div>
@@ -458,8 +462,8 @@ function OrderEditor({ token, stages, nextRef, initial, packages, prices, onSave
         {field("eventType", "Event type", { placeholder: "Wedding, Baby shoot…" })}
         {field("eventDate", "Event date", { type: "date" })}
       </Section>
-      <PackageFields f={f} setF={setF} packages={packages} prices={prices} />
-      <Section id="gallery" title="Photo gallery & progress" hint={f.driveUrl ? "Drive folder linked" : "No photo folder yet"}>
+      <PackageFields f={f} setF={setF} packages={packages} prices={prices} withLinks={false} />
+      <Section id="gallery" title="Photos, links & progress" hint={[f.driveUrl ? "Photo folder linked" : "No photo folder", f.links.length ? `${f.links.length} link${f.links.length > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ")}>
         {field("driveUrl", "Photos Google Drive folder link (the customer sees these photos on the site, never the Drive link)", { placeholder: "https://drive.google.com/drive/folders/…" })}
         <div>
           <label htmlFor="of-drive-unlock" className="label">Customer sees the photos after paying</label>
@@ -467,6 +471,7 @@ function OrderEditor({ token, stages, nextRef, initial, packages, prices, onSave
             {unlockOptions(f.payPlan).map((o) => <option key={o.v} value={o.v}>{o.t}</option>)}
           </select>
         </div>
+        <LinksField f={f as unknown as DetailsForm} setF={setF} />
         {field("paid", "Paid so far (₹)", { inputMode: "decimal" })}
         <div>
           <label htmlFor="of-stage" className="label">Progress stage</label>
@@ -624,7 +629,7 @@ function GalleryPicks({ token, order }: { token: string; order: AdminOrder }) {
 function Deliveries({ order }: { order: AdminOrder }) {
         const deliveries = [
           ...(order.driveUrl ? [{ label: "Photos", url: order.driveUrl, level: order.driveUnlock || 2, kind: "photos" as const }] : []),
-          ...(order.links || []).filter((l) => l.url).map((l) => ({ label: l.label || "Link", url: l.url, level: l.unlock || 2, kind: "link" as const })),
+          ...(order.links || []).filter((l) => l.url && l.url.trim() !== (order.driveUrl || "").trim()).map((l) => ({ label: l.label || "Link", url: l.url, level: l.unlock || 2, kind: "link" as const })),
         ];
         if (!deliveries.length) return <p className="text-[14px] text-mute">Add the Google Drive photo folder (Edit → Photo gallery) or links to send delivery guides here.</p>;
         return (
@@ -689,7 +694,35 @@ const discountForm = (o: AdminOrder): DetailsForm["discount"] => (o.discount && 
 const planOf = (o: AdminOrder): DetailsForm["deliveryPlan"] => ({ booking: o.deliveryPlan?.booking || "", photos: o.deliveryPlan?.photos || "", video: o.deliveryPlan?.video || "", album: o.deliveryPlan?.album || "" });
 
 /** Package, additional items, message to the customer and delivery plan — used when creating an order and when editing details. */
-function PackageFields({ f, setF, packages, prices }: { f: DetailsForm; setF: React.Dispatch<React.SetStateAction<any>>; packages: PackageConcept[]; prices: ItemPrice[] }) { // eslint-disable-line @typescript-eslint/no-explicit-any
+/** Extra links (video, album review, reel…) with their release rule. Shared by the package editor and the merged "Photos, links & progress" section. */
+function LinksField({ f, setF }: { f: DetailsForm; setF: React.Dispatch<React.SetStateAction<any>> }) { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const drive = (f as unknown as { driveUrl?: string }).driveUrl?.trim();
+  return (
+    <>
+      <fieldset className="grid gap-3" data-testid="admin-links">
+        <legend className="label">Other links — video, album review, reel… (optional)</legend>
+        {f.links.map((l, i) => (
+          <div key={i} className="grid grid-cols-[110px_1fr_auto] items-end gap-2" data-testid="admin-link-row">
+            <div><label htmlFor={`ln-label-${i}`} className="sr-only">Link name</label><input id={`ln-label-${i}`} className="field-box" placeholder="Name" value={l.label} onChange={(e) => setF((p: DetailsForm) => ({ ...p, links: p.links.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) }))} /></div>
+            <div><label htmlFor={`ln-url-${i}`} className="sr-only">Link address</label><input id={`ln-url-${i}`} className="field-box" inputMode="url" placeholder="https://…" value={l.url} onChange={(e) => setF((p: DetailsForm) => ({ ...p, links: p.links.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)) }))} /></div>
+            <button type="button" className="link-line pb-3 text-[13px]" onClick={() => setF((p: DetailsForm) => ({ ...p, links: p.links.filter((_, j) => j !== i) }))} aria-label={`Remove link ${i + 1}`}>Remove</button>
+            <div className="col-span-3"><label htmlFor={`ln-unlock-${i}`} className="sr-only">Release rule for this link</label>
+              <select id={`ln-unlock-${i}`} className="field-box" value={l.unlock || 2} onChange={(e) => setF((p: DetailsForm) => ({ ...p, links: p.links.map((x, j) => (j === i ? { ...x, unlock: Number(e.target.value) } : x)) }))}>
+                {unlockOptions(f.payPlan).map((o) => <option key={o.v} value={o.v}>Visible after {o.t}</option>)}
+              </select></div>
+          </div>
+        ))}
+        {drive && f.links.some((l) => l.url.trim() === drive) && <p className="text-[13px] text-flame-strong" data-testid="admin-link-dup">One link is the same as the photo folder — it is removed when you save (the gallery already shows those photos).</p>}
+        <select aria-label="Add a link" className="field-box" value="" data-testid="admin-link-add" onChange={(e) => { const v = e.target.value; if (v) setF((p: DetailsForm) => ({ ...p, links: [...p.links, { label: v === "Other" ? "" : v, url: "" }] })); }}>
+          <option value="">+ Add a link…</option>
+          {["Video", "Album review", "Highlight video", "Reel", "Other"].map((x) => <option key={x} value={x}>{x}</option>)}
+        </select>
+      </fieldset>
+    </>
+  );
+}
+
+function PackageFields({ f, setF, packages, prices, withLinks = true }: { f: DetailsForm; setF: React.Dispatch<React.SetStateAction<any>>; packages: PackageConcept[]; prices: ItemPrice[]; withLinks?: boolean }) { // eslint-disable-line @typescript-eslint/no-explicit-any
   const setItem = (i: number, patch: Partial<DetailsForm["items"][number]>) => setF((p: DetailsForm) => ({ ...p, items: p.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) }));
   const num = (v: string) => { const n = Number(String(v).replace(/[,\s₹]/g, "")); return Number.isFinite(n) ? n : 0; };
   const gross = num(f.packageTotal);
@@ -826,26 +859,11 @@ function PackageFields({ f, setF, packages, prices }: { f: DetailsForm; setF: Re
       </fieldset>
       </Section>
 
+      {withLinks && (
       <Section id="links" title="Links for the customer" hint={f.links.length ? `${f.links.length} link${f.links.length > 1 ? "s" : ""}` : "None yet — video, album review, reel…"}>
-      <fieldset className="grid gap-3" data-testid="admin-links">
-        <legend className="label">Links for the customer — video, album review, reel… (all optional)</legend>
-        {f.links.map((l, i) => (
-          <div key={i} className="grid grid-cols-[110px_1fr_auto] items-end gap-2" data-testid="admin-link-row">
-            <div><label htmlFor={`ln-label-${i}`} className="sr-only">Link name</label><input id={`ln-label-${i}`} className="field-box" placeholder="Name" value={l.label} onChange={(e) => setF((p: DetailsForm) => ({ ...p, links: p.links.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) }))} /></div>
-            <div><label htmlFor={`ln-url-${i}`} className="sr-only">Link address</label><input id={`ln-url-${i}`} className="field-box" inputMode="url" placeholder="https://…" value={l.url} onChange={(e) => setF((p: DetailsForm) => ({ ...p, links: p.links.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)) }))} /></div>
-            <button type="button" className="link-line pb-3 text-[13px]" onClick={() => setF((p: DetailsForm) => ({ ...p, links: p.links.filter((_, j) => j !== i) }))} aria-label={`Remove link ${i + 1}`}>Remove</button>
-            <div className="col-span-3"><label htmlFor={`ln-unlock-${i}`} className="sr-only">Release rule for this link</label>
-              <select id={`ln-unlock-${i}`} className="field-box" value={l.unlock || 2} onChange={(e) => setF((p: DetailsForm) => ({ ...p, links: p.links.map((x, j) => (j === i ? { ...x, unlock: Number(e.target.value) } : x)) }))}>
-                {unlockOptions(f.payPlan).map((o) => <option key={o.v} value={o.v}>Visible after {o.t}</option>)}
-              </select></div>
-          </div>
-        ))}
-        <select aria-label="Add a link" className="field-box" value="" data-testid="admin-link-add" onChange={(e) => { const v = e.target.value; if (v) setF((p: DetailsForm) => ({ ...p, links: [...p.links, { label: v === "Other" ? "" : v, url: "" }] })); }}>
-          <option value="">+ Add a link…</option>
-          {["Video", "Album review", "Highlight video", "Reel", "Other"].map((x) => <option key={x} value={x}>{x}</option>)}
-        </select>
-      </fieldset>
+        <LinksField f={f} setF={setF} />
       </Section>
+      )}
 
       <Section id="message" title="Message for the customer" hint={f.customerNote || "Nothing yet"}>
       <div>
