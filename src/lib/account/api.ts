@@ -47,6 +47,10 @@ export type Order = {
   driveUnlockText?: string;
   reviewNote: string;
   driveUrl: string;
+  /** The photos are a Drive folder shown as an in-site gallery (the Drive link itself is never sent to the customer). */
+  hasGallery?: boolean;
+  selectionCount?: number;
+  selectionSentAt?: string;
   /** 10 / 50 / 30 / 10 payment split, paid in order against the running total. */
   milestones?: Milestone[];
   /** Percent split of the four payment stages (totals 100; the standard split is 10/50/30/10). */
@@ -108,6 +112,12 @@ export type ProofInput = { token: string; utr: string; amount?: number; image: {
 export const submitProof = (p: ProofInput) => call<{ order: Order }>("submitProof", p);
 export const albumReview = (token: string, decision: "approve" | "comment", comment = "") => call<{ order: Order }>("albumReview", { token, decision, comment });
 export const fetchStatus = (token: string) => call<{ order: Order }>("status", { token });
+
+/** One photo in the customer's in-site gallery. `t` is the base image address; add `=w480`, `=w1600` or `=s0` (original) for a size. */
+export type GalleryFile = { id: string; name: string; set: string; w: number; h: number; t: string };
+export const fetchGallery = (token: string) => call<{ files: GalleryFile[]; picks: string[]; sentAt: string }>("gallery", { token });
+export const saveGallery = (token: string, picks: string[], submit = false) => call<{ picks: string[]; sentAt: string }>("gallerySave", { token, picks, submit });
+export const photoUrl = (f: GalleryFile, size: number | "full") => (f.t ? `${f.t}=${size === "full" ? "s0" : `w${size}`}` : "");
 
 /** "20 Nov 2026, 5:30 pm" in Indian time. */
 export const fmtDateTime = (iso: string) => (iso ? new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true }) : "");

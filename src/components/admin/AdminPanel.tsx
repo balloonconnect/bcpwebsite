@@ -10,7 +10,7 @@ import { ShootsTab, FinanceTab } from "./OpsAdmin";
 import NotificationBell from "./NotificationBell";
 import { fmtDateTime, inr } from "@/lib/account/api";
 import { buildOrderPdf, deliveryMessage, deliveryState, docFileName, downloadBlob, whatsappLink, whatsappMessage, type DocKind } from "@/lib/account/documents";
-import { GOOGLE_CLIENT_ID, STATUS_TEXT, decide, deleteOrder, markNotesSeen, getCatalog, getProof, listOrders, recordCash, saveDetails, saveOrder, setStage, type AdminOrder, type DetailsForm, type OrderForm } from "@/lib/admin/api";
+import { GOOGLE_CLIENT_ID, STATUS_TEXT, decide, deleteOrder, galleryPicks, markNotesSeen, getCatalog, getProof, listOrders, recordCash, saveDetails, saveOrder, setStage, type AdminOrder, type DetailsForm, type OrderForm } from "@/lib/admin/api";
 
 const KEY = "bcp-admin-idtoken";
 const store = {
@@ -364,6 +364,7 @@ function Detail({ token, order, stages, packages, prices, onChange, onEdit, onDe
           <PackageAndDocs token={token} order={order} packages={packages} prices={prices} onChange={onChange} />
         </Section>
         <Section id="delivery" title="Photos & delivery" hint={order.driveUrl ? "Photo folder linked" : "No photo folder yet"}>
+          <GalleryPicks token={token} order={order} />
           <Deliveries order={order} />
         </Section>
       </div>
@@ -575,6 +576,46 @@ function PackageAndDocs({ token, order, packages, prices, onChange }: { token: s
       </div>
       {err && <p role="alert" className="mt-3 text-[13px] text-flame-strong">{err}</p>}
       {editing && <DetailsEditor key={editing} token={token} order={order} openWithItem={editing === "item"} packages={packages} prices={prices} onSaved={(o) => { onChange({ ...order, ...o }); setEditing(""); }} onCancel={() => setEditing("")} />}
+    </div>
+  );
+}
+
+/** The photos the customer picked in their in-site gallery, with file names so they can be found in the Drive folder. */
+function GalleryPicks({ token, order }: { token: string; order: AdminOrder }) {
+  const folder = /\/folders\//.test(order.driveUrl || "");
+  const [data, setData] = useState<{ picks: { id: string; name: string; set: string; t: string }[]; missing: number; sentAt: string; total: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [copied, setCopied] = useState(false);
+  if (!order.driveUrl) return <p className="text-[14px] text-mute" data-testid="admin-gallery-none">Paste the Google Drive <em>folder</em> link under Edit → Photo gallery. The customer then views, selects and downloads the photos on the site and never sees the Drive link.</p>;
+  if (!folder) return <p className="text-[14px] text-mute" data-testid="admin-gallery-file">This is a single-file Drive link, so the customer opens it as a normal link. Use a <em>folder</em> link to give them the in-site gallery.</p>;
+  const load = async () => { setBusy(true); setErr(""); try { setData(await galleryPicks(token, order.reference)); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
+  const names = data ? data.picks.map((p) => p.name).join("\n") : "";
+  return (
+    <div data-testid="admin-gallery">
+      <p className="text-[12px] uppercase tracking-label text-mute">In-site gallery</p>
+      <p className="mt-2 text-[14px]">The customer sees every photo in the folder{(order.selectionCount || 0) > 0 ? <> · <span data-testid="admin-gallery-count">{order.selectionCount} selected</span>{order.selectionSentAt ? ` · sent ${fmtDateTime(order.selectionSentAt)}` : " (not sent yet)"}</> : " · nothing selected yet"}.</p>
+      <div className="mt-3 flex flex-wrap gap-3">
+        <button type="button" className="btn-ghost !min-h-[40px] !px-4" disabled={busy} onClick={load} data-testid="admin-gallery-load">{busy ? "Loading…" : data ? "Refresh selection" : "View selection"}</button>
+        {data && data.picks.length > 0 && <button type="button" className="btn-ghost !min-h-[40px] !px-4" onClick={() => { try { void navigator.clipboard.writeText(names); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* ignore */ } }} data-testid="admin-gallery-copy">{copied ? "Copied" : "Copy file names"}</button>}
+      </div>
+      {err && <p role="alert" className="mt-2 text-[13px] text-flame-strong">{err}</p>}
+      {data && (
+        <div className="mt-4" data-testid="admin-gallery-picks">
+          <p className="text-[13px] text-mute">{data.picks.length} of {data.total} photos selected{data.missing > 0 ? ` · ${data.missing} no longer in the folder` : ""}</p>
+          {data.picks.length > 0 && (
+            <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
+              {data.picks.map((p) => (
+                <li key={p.id} className="text-[11px] text-mute">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {p.t && <img src={`${p.t}=w240`} alt={p.name} loading="lazy" referrerPolicy="no-referrer" className="aspect-square w-full rounded-[3px] object-cover" />}
+                  <span className="mt-1 block truncate" title={p.name}>{p.set ? `${p.set} / ` : ""}{p.name}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </div>
   );
 }

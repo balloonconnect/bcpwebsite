@@ -298,3 +298,83 @@ test("phones get Save QR (and Share QR where supported) for the exact amount, un
   await page.getByTestId("acct-after-pay").click();
   await expect(page.getByTestId("acct-proof-form")).toBeInViewport();
 });
+
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+const GFILES = [
+  { id: "IMG0000000001aaaa", name: "IMG_001.jpg", set: "", w: 6000, h: 4000, t: "https://lh3.googleusercontent.com/aaa" },
+  { id: "IMG0000000002bbbb", name: "IMG_002.jpg", set: "", w: 4000, h: 6000, t: "https://lh3.googleusercontent.com/bbb" },
+  { id: "IMG0000000003cccc", name: "M_001.jpg", set: "Mehendi", w: 6000, h: 4000, t: "https://lh3.googleusercontent.com/ccc" },
+];
+async function mockGallery(page: Page, o: Order) {
+  const calls: { action: string; picks?: string[]; submit?: boolean }[] = [];
+  await mockApi(page, o);
+  await page.route("https://lh3.googleusercontent.com/**", (r) => r.fulfill({ status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: PNG }));
+  await page.route("https://script.google.com/**", async (route) => {
+    const b = JSON.parse(route.request().postData() || "{}");
+    const reply = (j: unknown) => route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(j) });
+    if (b.action === "gallery") { calls.push(b); return reply({ ok: true, data: { files: GFILES, picks: ["IMG0000000002bbbb"], sentAt: "" } }); }
+    if (b.action === "gallerySave") { calls.push(b); return reply({ ok: true, data: { picks: b.picks, sentAt: b.submit ? "2026-12-21T10:00:00.000Z" : "" } }); }
+    return route.fallback();
+  });
+  return calls;
+}
+const galleryOrder = () => order({ status: "APPROVED", paid: 12000, balance: 0, hasGallery: true, photosUnlocked: true, driveUrl: "" });
+
+test("customer opens the in-site gallery, selects favourites (auto-saved) and sends the selection; no Drive link is shown", async ({ page }) => {
+  const calls = await mockGallery(page, galleryOrder());
+  await login(page);
+  await expect(page.getByTestId("acct-photos")).toHaveCount(0);
+  await expect(page.locator('a[href*="drive.google.com"]')).toHaveCount(0);
+  await page.getByTestId("acct-gallery").click();
+  await expect(page.getByTestId("gallery")).toBeVisible();
+  await expect(page.getByTestId("gallery-count")).toContainText("3 photos");
+  await expect(page.getByTestId("gallery-photo")).toHaveCount(3);
+  await expect(page.getByTestId("gallery-selected")).toContainText("1 selected");
+  // sets: Mehendi tab filters
+  await page.getByRole("button", { name: "Mehendi", exact: true }).click();
+  await expect(page.getByTestId("gallery-photo")).toHaveCount(1);
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await page.getByTestId("gallery-heart").first().click();
+  await expect(page.getByTestId("gallery-selected")).toContainText("2 selected");
+  await expect.poll(() => calls.some((c) => c.action === "gallerySave" && !c.submit && c.picks?.length === 2)).toBe(true);
+  await expect(page.getByTestId("gallery-count")).toContainText("Selection saved");
+  await page.getByTestId("gallery-only").click();
+  await expect(page.getByTestId("gallery-photo")).toHaveCount(2);
+  await page.getByTestId("gallery-send").click();
+  await expect(page.getByTestId("gallery-note")).toContainText("Sent to the studio");
+  expect(calls.some((c) => c.action === "gallerySave" && c.submit === true && c.picks?.length === 2)).toBe(true);
+  await expect(page.getByTestId("gallery-send")).toContainText("Send again");
+  await page.getByTestId("gallery-close").click();
+  await expect(page.getByTestId("gallery")).toHaveCount(0);
+});
+
+test("gallery viewer: next photo, select, download one photo and a zip of the selection", async ({ page }) => {
+  await mockGallery(page, galleryOrder());
+  await login(page);
+  await page.getByTestId("acct-gallery").click();
+  await page.getByTestId("gallery-photo").first().click();
+  await expect(page.getByTestId("gallery-viewer-title")).toContainText("IMG_001.jpg · 1 / 3");
+  await page.getByTestId("gallery-next").click();
+  await expect(page.getByTestId("gallery-viewer-title")).toContainText("IMG_002.jpg");
+  await expect(page.getByTestId("gallery-viewer-heart")).toHaveAttribute("aria-pressed", "true");
+  const [one] = await Promise.all([page.waitForEvent("download"), page.getByTestId("gallery-viewer-download").click()]);
+  expect(one.suggestedFilename()).toBe("IMG_002.jpg");
+  await page.getByTestId("gallery-viewer-close").click();
+  const [zip] = await Promise.all([page.waitForEvent("download"), page.getByTestId("gallery-download-selected").click()]);
+  expect(zip.suggestedFilename()).toBe("Selected-photos.zip");
+  await expect(page.getByTestId("gallery-note")).toContainText("downloading");
+});
+
+test("gallery shows a friendly error and stays closed-able when the photos cannot load", async ({ page }) => {
+  await mockApi(page, galleryOrder());
+  await page.route("https://script.google.com/**", async (route) => {
+    const b = JSON.parse(route.request().postData() || "{}");
+    if (b.action === "gallery") return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ ok: false, error: "gallery_unavailable", message: "The photo gallery could not be loaded right now. Please try again in a moment." }) });
+    return route.fallback();
+  });
+  await login(page);
+  await page.getByTestId("acct-gallery").click();
+  await expect(page.getByTestId("gallery-error")).toContainText("could not be loaded");
+  await page.getByTestId("gallery-close").click();
+  await expect(page.getByTestId("gallery")).toHaveCount(0);
+});

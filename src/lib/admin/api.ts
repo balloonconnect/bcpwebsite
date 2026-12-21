@@ -21,6 +21,8 @@ export type AdminOrder = Order & {
   /** What the customer wrote (album approval / change requests), oldest first, and how many the admin hasn't read. */
   customerNotes?: { at: string; kind: "approve" | "changes" | "selection"; text: string }[];
   unreadNotes?: number;
+  selectionCount?: number;
+  selectionSentAt?: string;
   ledger: { at: string; amount: number; utr: string; by: string; note?: string; mode?: string; pct?: number }[];
   deliveryBlockers?: string[];
   albumApprovedAt?: string;
@@ -97,6 +99,8 @@ export const deleteExpense = (idToken: string, id: string) => call<{ id: string 
 
 export const deleteOrder = (idToken: string, ref: string, confirm: string) => call<{ deleted: string; backupTo: string[]; emailed: boolean; emailStatus: string; driveUrl: string; files: number }>("admin.deleteOrder", { idToken, ref, confirm });
 
+export type GalleryPick = { id: string; name: string; set: string; t: string };
+export const galleryPicks = (idToken: string, ref: string) => call<{ picks: GalleryPick[]; missing: number; sentAt: string; total: number }>("admin.galleryPicks", { idToken, ref });
 export const markNotesSeen = (idToken: string, ref: string) => call<{ ref: string }>("admin.markNotesSeen", { idToken, ref });
 
 export const deletePayment = (idToken: string, ref: string, p: { at: string; amount: number; utr: string }) => call<{ order: AdminOrder }>("admin.deletePayment", { idToken, ref, ...p });

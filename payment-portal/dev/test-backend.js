@@ -19,7 +19,7 @@ function fresh(extra = {}) {
   const g = createGas({
     props: Object.assign({ GOOGLE_CLIENT_ID: CLIENT_ID, ADMIN_EMAILS: 'Owner@Example.com', SITE_URL: 'https://portal.test', RESEND_API_KEY: 're_test', MAIL_FROM: 'BCP <photos@bcp.test>', OWNER_EMAIL: 'owner@example.com' }, extra.props),
     adminTokens: { GOOD: goodAdmin, OTHER: otherUser, WRONGAUD: wrongAud },
-    driveSharing: extra.driveSharing, resendFail: extra.resendFail, gmailFail: extra.gmailFail, driveFail: extra.driveFail,
+    driveSharing: extra.driveSharing, galleryFolders: extra.galleryFolders, driveRestFail: extra.driveRestFail, resendFail: extra.resendFail, gmailFail: extra.gmailFail, driveFail: extra.driveFail,
   });
   g.setup();
   g.addOrder({ Reference: 'BCP-2026-0148', CustomerName: 'Priya <b>Raman</b>', Phone: '98765 43210', Email: 'priya@example.com', EventType: 'Baby Shoot', EventDate: new Date('2026-10-12T00:00:00+05:30'), Total: 12000, Paid: 5000, Status: '', DriveUrl: DRIVE });
@@ -169,7 +169,7 @@ t('approval releases the link to the customer, clears the balance and emails the
   const r = g.call({ action: 'admin.decide', idToken: 'GOOD', ref: 'BCP-2026-0148', decision: 'approve', verified: true, driveUrl: ' ' + DRIVE + ' ', note: 'Thanks!' });
   assert.equal(r.ok, true); assert.equal(r.data.order.status, 'APPROVED'); assert.equal(r.data.order.verifiedAmount, 7000);
   const cust = g.call({ action: 'status', token }).data.order;
-  assert.equal(cust.status, 'APPROVED'); assert.equal(cust.driveUrl, DRIVE); assert.equal(cust.balance, 0); assert.equal(cust.paid, 12000);
+  assert.equal(cust.status, 'APPROVED'); assert.equal(cust.driveUrl, ''); assert.equal(cust.hasGallery, true); assert.equal(cust.balance, 0); assert.equal(cust.paid, 12000);
   assert.equal(g.outbox.length, 2); assert.deepEqual(g.outbox[1].payload.to, ['priya@example.com']);
   assert.ok(!g.outbox[1].payload.html.includes('drive.google.com'), 'email must not contain the drive link');
   assert.ok(g.readOrder('BCP-2026-0148').CustomerEmailStatus.startsWith('sent'));
@@ -243,7 +243,7 @@ t('the customer can pay again after a partial payment; the final payment unlocks
   const fin = decide(g, {});
   assert.equal(fin.data.order.status, 'APPROVED');
   const cust = g.call({ action: 'status', token }).data.order;
-  assert.equal(cust.driveUrl, DRIVE); assert.equal(cust.balance, 0); assert.equal(cust.paid, 12000);
+  assert.equal(cust.driveUrl, ''); assert.equal(cust.hasGallery, true); assert.equal(cust.balance, 0); assert.equal(cust.paid, 12000);
   assert.equal(g.readOrder('BCP-2026-0148').Paid, 12000);
   assert.equal(g.call({ action: 'submitProof', token, utr: '19999', image: IMG }).error, 'already_approved');
 });
@@ -261,7 +261,7 @@ t('completing the payment needs a Drive link (from the sheet or the form)', () =
   const base = { action: 'admin.decide', idToken: 'GOOD', ref: 'BCP-2026-0150', decision: 'approve', verified: true };
   assert.equal(g.call({ ...base, driveUrl: '' }).error, 'invalid_drive_url');
   const ok = g.call({ ...base, driveUrl: DRIVE });
-  assert.equal(ok.data.order.status, 'APPROVED'); assert.equal(g.call({ action: 'status', token: t3 }).data.order.driveUrl, DRIVE);
+  assert.equal(ok.data.order.status, 'APPROVED'); assert.equal(g.call({ action: 'status', token: t3 }).data.order.hasGallery, true);
 });
 t('a partial approval does not need a Drive link, and a rejected partial payment changes nothing', () => {
   const g = fresh(); const t3 = login(g, 'BCP-2026-0150', '9000000002').data.token;
@@ -373,12 +373,12 @@ t('photos stay locked until the 50% photo-delivery milestone is paid', () => {
   g.call({ action: 'admin.saveOrder', idToken: 'GOOD', existing: true, reference: 'BCP-2026-0148', customerName: 'Priya', phone: '9876543210', eventType: 'Baby Shoot', eventDate: '2026-10-12', total: 12000, paid: 7200, stage: '', driveUrl: DRIVE });
   const o = login(g).data.order;
   assert.equal(o.photosUnlocked, true);
-  assert.ok(o.driveUrl.includes('drive.google.com'));
+  assert.equal(o.hasGallery, true);
   assert.equal(o.status, 'PARTIALLY_PAID');
 });
 t('Lock delivery off releases the link straight away', () => {
   const g = fresh({ props: { LOCK_DELIVERY: 'off' } });
-  assert.ok(login(g).data.order.driveUrl.includes('drive.google.com'));
+  assert.equal(login(g).data.order.hasGallery, true);
 });
 t('a proof under review shows as Proof pending on the right milestone', () => {
   const g = fresh(); const { token } = login(g).data;
@@ -618,7 +618,7 @@ t('links unlock by the payment rule the admin chose; the customer sees them only
   assert.equal(o.driveUrl, ''); // 10%+50%+30% = 90% not paid yet
   g.call({ action: 'admin.recordCash', idToken: 'GOOD', ref: 'BCP-2026-0148', amount: 5800 }); // paid 10800 = 90%
   o = login(g).data.order;
-  assert.equal(o.links[1].url, 'https://youtu.be/abc'); assert.equal(o.links[2].url, ''); assert.equal(o.driveUrl, DRIVE);
+  assert.equal(o.links[1].url, 'https://youtu.be/abc'); assert.equal(o.links[2].url, ''); assert.equal(o.hasGallery, true);
   g.call({ action: 'admin.recordCash', idToken: 'GOOD', ref: 'BCP-2026-0148', amount: 1200 });
   assert.equal(login(g).data.order.links[2].url, 'https://example.com/album');
   assert.equal(g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0148', packageTotal: 12000, links: [{ label: 'x', url: 'javascript:alert(1)' }] }).error, 'invalid_link');
@@ -630,7 +630,7 @@ t('omitting links keeps them; the photos link can be set with its rule from deta
   assert.equal(g.call({ action: 'admin.orders', idToken: 'GOOD' }).data.orders.find((x) => x.reference === 'BCP-2026-0149').links.length, 1);
   const r = g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0149', packageTotal: 8000, driveUrl: DRIVE, driveUnlock: 1 });
   assert.equal(r.data.order.driveUrl, DRIVE); assert.equal(r.data.order.driveUnlock, 1);
-  assert.equal(g.call({ action: 'lookup', ref: 'BCP-2026-0149' }).data.order.driveUrl, DRIVE);
+  assert.equal(g.call({ action: 'lookup', ref: 'BCP-2026-0149' }).data.order.hasGallery, true);
 });
 t('payments show date and time, percent of total and mode (UPI or cash) to admin and customer', () => {
   const g = fresh();
@@ -842,6 +842,63 @@ t('every order the admin API returns carries the event date for the edit form', 
   const iso = (r) => r.data.order.eventDateRaw;
   assert.equal(iso(g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0148', packageTotal: 12000 })), '2026-10-12');
   assert.equal(iso(g.call({ action: 'admin.recordCash', idToken: 'GOOD', ref: 'BCP-2026-0148', amount: 100 })), '2026-10-12');
+});
+
+console.log('In-site photo gallery');
+const FOLDER = '1AbCdEfGhIjKlMnOpQrStUv';
+const GAL = { [FOLDER]: { files: [
+  { id: 'IMG0000000001aaaa', name: 'IMG_001.jpg', thumbnailLink: 'https://lh3.googleusercontent.com/abc=s220', imageMediaMetadata: { width: 6000, height: 4000 } },
+  { id: 'IMG0000000002bbbb', name: 'IMG_002.jpg', thumbnailLink: 'https://lh3.googleusercontent.com/def=s220', imageMediaMetadata: { width: 4000, height: 6000, rotation: 1 } },
+], folders: [{ id: 'SUB000000000001', name: 'Mehendi' }] }, SUB000000000001: { files: [{ id: 'IMG0000000003cccc', name: 'M_001.jpg', thumbnailLink: 'https://lh3.googleusercontent.com/ghi=s220' }], folders: [] } };
+const unlockGallery = (g) => g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0148', packageTotal: 12000, driveUnlock: 1 });
+t('a Drive folder link becomes an in-site gallery: the customer never receives the Drive link', () => {
+  const g = fresh({ galleryFolders: GAL });
+  let o = login(g).data.order;
+  assert.equal(o.hasGallery, false, 'locked until the unlock level is paid (60% needed, 41.7% paid)');
+  assert.equal(g.call({ action: 'gallery', token: login(g).data.token }).error, 'gallery_locked');
+  unlockGallery(g);
+  const { token, order } = login(g).data;
+  assert.equal(order.hasGallery, true); assert.equal(order.driveUrl, '');
+  assert.ok(!JSON.stringify(g.call({ action: 'status', token })).includes('drive.google.com'), 'no Drive link anywhere in the customer response');
+  const r = g.call({ action: 'gallery', token });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.data.files.length, 3);
+  assert.equal(r.data.files[0].t, 'https://lh3.googleusercontent.com/abc'); assert.equal(r.data.files[0].w, 6000);
+  assert.equal(r.data.files[1].w, 6000, 'rotated photos swap width and height');
+  assert.equal(r.data.files[2].set, 'Mehendi'); assert.equal(r.data.files[0].set, '');
+  assert.deepEqual(r.data.picks, []);
+});
+t('gallery needs a valid customer token and reports Drive failures clearly', () => {
+  const g = fresh({ galleryFolders: GAL }); unlockGallery(g);
+  assert.equal(g.call({ action: 'gallery', token: 'nope' }).ok, false);
+  const g2 = fresh({ galleryFolders: GAL, driveRestFail: 500 }); unlockGallery(g2);
+  assert.equal(g2.call({ action: 'gallery', token: login(g2).data.token }).error, 'gallery_unavailable');
+  assert.equal(g.call({ action: 'gallery', token: login(g, 'BCP-2026-0149', '9000000001').data.token }).error, 'gallery_locked', 'an order without a photo folder has no gallery');
+});
+t('the customer saves a selection, sends it to the studio, and admin sees file names, a note and an email', () => {
+  const g = fresh({ galleryFolders: GAL }); unlockGallery(g);
+  const { token } = login(g).data;
+  let r = g.call({ action: 'gallerySave', token, picks: ['IMG0000000001aaaa', 'IMG0000000003cccc', 'IMG0000000001aaaa', 'bad id!'] });
+  assert.equal(r.ok, true); assert.deepEqual(r.data.picks, ['IMG0000000001aaaa', 'IMG0000000003cccc']); assert.equal(r.data.sentAt, '');
+  assert.deepEqual(g.call({ action: 'gallery', token }).data.picks, ['IMG0000000001aaaa', 'IMG0000000003cccc']);
+  assert.equal(g.call({ action: 'gallerySave', token, picks: [], submit: true }).error, 'nothing_selected');
+  const before = g.outbox.length;
+  r = g.call({ action: 'gallerySave', token, picks: ['IMG0000000001aaaa', 'IMG0000000003cccc'], submit: true });
+  assert.equal(r.ok, true); assert.ok(r.data.sentAt);
+  assert.equal(g.outbox.length, before + 1); assert.ok(/Photo selection/.test(g.outbox[g.outbox.length - 1].payload.subject) && /Selected 2 photos/.test(g.outbox[g.outbox.length - 1].payload.text));
+  const o = g.call({ action: 'admin.orders', idToken: 'GOOD' }).data.orders.find((x) => x.reference === 'BCP-2026-0148');
+  assert.equal(o.unreadNotes, 1); assert.equal(o.customerNotes[0].kind, 'selection'); assert.equal(o.selectionCount, 2);
+  assert.equal(g.call({ action: 'admin.galleryPicks', idToken: 'OTHER', ref: 'BCP-2026-0148' }).error, 'forbidden');
+  const p = g.call({ action: 'admin.galleryPicks', idToken: 'GOOD', ref: 'BCP-2026-0148' });
+  assert.equal(p.ok, true); assert.deepEqual(p.data.picks.map((x) => x.name), ['IMG_001.jpg', 'M_001.jpg']); assert.equal(p.data.total, 3); assert.equal(p.data.missing, 0);
+  assert.equal(g.call({ action: 'gallerySave', token, picks: Array.from({ length: 1001 }, (_, i) => 'ID' + String(i).padStart(12, '0')) }).error, 'too_many');
+});
+t('a single-file Drive link keeps working as a plain link (no gallery)', () => {
+  const g = fresh(); g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0148', packageTotal: 12000, driveUnlock: 1 });
+  const sv = g.call({ action: 'admin.saveOrder', idToken: 'GOOD', existing: true, reference: 'BCP-2026-0148', customerName: 'Priya', phone: '9876543210', eventType: 'Baby Shoot', eventDate: '2026-10-12', packageTotal: 12000, paid: 5000, driveUnlock: 1, driveUrl: 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUv/view' });
+  assert.equal(sv.ok, true, JSON.stringify(sv));
+  const o = login(g).data.order;
+  assert.equal(o.hasGallery, false); assert.ok(o.driveUrl.includes('/file/d/'));
 });
 
 console.log(`\n${passed} backend checks passed`);

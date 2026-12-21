@@ -112,6 +112,7 @@ function createGas(opts = {}) {
     },
     MailApp: { sendEmail: (to, subject, body, o = {}) => { if (opts.gmailFail) throw new Error('Service invoked too many times'); outbox.push({ via: 'gmail', payload: { to: String(to).split(','), subject, text: body, html: o.htmlBody, attachments: (o.attachments || []).map((b) => ({ filename: b.getName(), content: b.getBytes() })) } }); } },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = v; } }) },
+    ScriptApp: { getOAuthToken: () => 'oauth-token' },
     CacheService: { getScriptCache: () => cacheApi },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     ContentService: { MimeType: { JSON: 'application/json' }, createTextOutput: (s) => ({ _s: s, setMimeType() { return this; }, getContent() { return this._s; } }) },
@@ -122,6 +123,16 @@ function createGas(opts = {}) {
         if (url.startsWith('https://oauth2.googleapis.com/tokeninfo')) {
           const tok = decodeURIComponent(url.split('id_token=')[1]);
           return adminTokens[tok] ? resp(200, adminTokens[tok]) : resp(400, { error: 'invalid_token' });
+        }
+        if (url.startsWith('https://www.googleapis.com/drive/v3/files?')) {
+          if (opts.driveRestFail) return resp(opts.driveRestFail, { error: 'forced' });
+          const sp = new URL(url).searchParams;
+          const q = sp.get('q') || '';
+          const parent = (/'([^']+)' in parents/.exec(q) || [])[1];
+          const node = (opts.galleryFolders || {})[parent] || { files: [], folders: [] };
+          const wantFolders = q.includes("mimeType='application/vnd.google-apps.folder'");
+          if (o.headers.Authorization !== 'Bearer oauth-token') return resp(401, { error: 'no token' });
+          return resp(200, { files: wantFolders ? (node.folders || []) : (node.files || []) });
         }
         if (url === 'https://api.resend.com/emails') {
           const payload = JSON.parse(o.payload);

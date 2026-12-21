@@ -7,6 +7,7 @@ import { EASE, SplitText } from "../AnimationWrapper";
 import { site, waLink } from "@/data/catalog";
 import { ApiError, PORTAL, albumReview, fetchStatus, fmtDateTime, inr, lookupOrder, submitProof, upiLink, type Order } from "@/lib/account/api";
 import UpiQr from "./UpiQr";
+import Gallery from "./Gallery";
 import { buildOrderPdf, docFileName, downloadBlob, type DocKind } from "@/lib/account/documents";
 import { makeQrPng, qrFileName } from "@/lib/account/qrImage";
 import { prepareImage } from "@/lib/account/image";
@@ -194,6 +195,7 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
   const steps = deriveProgress(order);
   const due = order.balance > 0 && order.status !== "PENDING";
   const [checking, setChecking] = useState(false);
+  const [galleryOpen, setGalleryOpen] = useState(false);
 
   return (
     <div data-testid="acct-order">
@@ -221,11 +223,18 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
                 {checking ? tr("Checking…") : tr("Check status now")}
               </button>
             )}
-            {order.driveUrl && order.photosUnlocked !== false && (
+            {order.hasGallery && order.photosUnlocked !== false && (
+              <div className="mt-6">
+                <button type="button" className="btn-primary" onClick={() => setGalleryOpen(true)} data-testid="acct-gallery">{tr("Open your photo gallery")}</button>
+                <p className="mt-2 text-[13px] text-mute">{tr("View, select your favourites and download your photos right here.")}{order.selectionSentAt ? ` ${tr("Your selection was sent to the studio.")}` : ""}</p>
+              </div>
+            )}
+            {!order.hasGallery && order.driveUrl && order.photosUnlocked !== false && (
               <a className="btn-primary mt-6" href={order.driveUrl} target="_blank" rel="noopener noreferrer" data-testid="acct-photos">
                 {tr("View & download photos")} <ExternalLink className="h-4 w-4" aria-hidden />
               </a>
             )}
+            {galleryOpen && <Gallery token={token} title={`${order.customerName} · ${order.packageName || order.eventType}`} onClose={() => setGalleryOpen(false)} />}
             {order.links && order.links.length > 0 && (
               <div className="mt-6" data-testid="acct-links">
                 <p className="eyebrow">{tr("Your links")}</p>
@@ -429,8 +438,8 @@ function StatusText({ order }: { order: Order }) {
     NOT_SUBMITTED: order.balance > 0 ? fill("Your balance of {amt} is due. Pay with the QR code and tell us on WhatsApp so we can verify it.", { amt: inr(order.balance) }) : tr("Nothing is due. Your photo link will appear here when it is ready."),
     PENDING: tr("We are checking the payment you submitted. This page updates by itself."),
     NEEDS_CORRECTION: tr("Please check your payment details and send your proof again."),
-    PARTIALLY_PAID: order.driveUrl ? fill("We have verified {paid} of {total}. Your photos are unlocked.", { paid: inr(order.paid), total: inr(order.total) }) : fill("We have verified {paid} of {total}. Your photos unlock once the Photo delivery payment is verified.", { paid: inr(order.paid), total: inr(order.total) }),
-    APPROVED: order.driveUrl ? tr("Thank you! Open the folder to view and download all your photos.") : tr("Thank you! Your photo link is being prepared and will appear here shortly."),
+    PARTIALLY_PAID: (order.driveUrl || order.hasGallery) ? fill("We have verified {paid} of {total}. Your photos are unlocked.", { paid: inr(order.paid), total: inr(order.total) }) : fill("We have verified {paid} of {total}. Your photos unlock once the Photo delivery payment is verified.", { paid: inr(order.paid), total: inr(order.total) }),
+    APPROVED: (order.driveUrl || order.hasGallery) ? tr(order.hasGallery ? "Thank you! Open your photo gallery to view, select and download all your photos." : "Thank you! Open the folder to view and download all your photos.") : tr("Thank you! Your photo link is being prepared and will appear here shortly."),
   };
   return (
     <>

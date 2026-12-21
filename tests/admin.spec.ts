@@ -38,6 +38,7 @@ async function setup(page: Page, orders: O[]) {
       const i = list.findIndex((x) => x.reference === b.ref); if (i >= 0) list.splice(i, 1);
       return reply({ ok: true, data: { deleted: b.ref, backupTo: ["owner@example.com"], emailed: true, emailStatus: "", driveUrl: "https://drive.google.com/drive/folders/BACKUP1", files: 1 } });
     }
+    if (b.action === "admin.galleryPicks") return reply({ ok: true, data: { picks: [{ id: "IMG0000000001aaaa", name: "IMG_001.jpg", set: "", t: "https://lh3.googleusercontent.com/aaa" }, { id: "IMG0000000003cccc", name: "M_001.jpg", set: "Mehendi", t: "" }], missing: 1, sentAt: "2026-12-21T10:00:00.000Z", total: 120 } });
     if (b.action === "admin.markNotesSeen") return reply({ ok: true, data: { ref: b.ref } });
     if (b.action === "admin.deletePayment") {
       const o = list.find((x) => x.reference === b.ref) as O | undefined;
@@ -607,4 +608,25 @@ test("order detail leads with the numbers and what needs attention; sections col
   await page.getByTestId("admin-edit").click();
   await expect(page.getByTestId("sec-customer")).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByTestId("sec-stages")).toHaveAttribute("aria-expanded", "false");
+});
+
+test("admin sees what the customer selected in the in-site gallery and can copy the file names; a single-file link explains itself", async ({ page }) => {
+  await page.route("https://lh3.googleusercontent.com/**", (r) => r.fulfill({ status: 200, contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") }));
+  const calls = await setup(page, [mk({ driveUrl: "https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUv", selectionCount: 3, selectionSentAt: "2026-12-21T10:00:00.000Z" }), mk({ reference: "BCP-2026-0150", customerName: "Single File", driveUrl: "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUv/view" }), mk({ reference: "BCP-2026-0151", customerName: "No Drive" })]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
+  await page.getByTestId("admin-row").first().click();
+  await openSections(page);
+  await expect(page.getByTestId("admin-gallery-count")).toContainText("3 selected");
+  await page.getByTestId("admin-gallery-load").click();
+  await expect(page.getByTestId("admin-gallery-picks")).toContainText("2 of 120 photos selected");
+  await expect(page.getByTestId("admin-gallery-picks")).toContainText("1 no longer in the folder");
+  await expect(page.getByTestId("admin-gallery-picks")).toContainText("Mehendi / M_001.jpg");
+  expect(calls.some((c) => c.action === "admin.galleryPicks" && c.ref === "BCP-2026-0148")).toBe(true);
+  await page.getByTestId("admin-row").nth(1).click();
+  await openSections(page);
+  await expect(page.getByTestId("admin-gallery-file")).toContainText("single-file");
+  await page.getByTestId("admin-row").nth(2).click();
+  await openSections(page);
+  await expect(page.getByTestId("admin-gallery-none")).toContainText("folder");
 });

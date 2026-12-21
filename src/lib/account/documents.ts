@@ -288,8 +288,8 @@ export function deliveryMessage(o: Order, item: { label: string; url: string; le
   const link = `${site.url}/account/?ref=${encodeURIComponent(o.reference)}`;
   const st = deliveryState(o, item.level);
   if (st.unlocked) {
-    const tap = item.kind === "photos" ? "*View & download photos*" : `*${item.label}* under "Your links"`;
-    return `🌟 *${site.artist}*\n\nHi ${name}, your *${item.label}* for booking ${o.reference} is ready! 🎉\n\n*How to open it*\n1️⃣ Tap this link to open your portal:\n${link}\n2️⃣ Sign in with your booking reference *${o.reference}* (or the mobile number you booked with).\n3️⃣ On your status page, tap ${tap}.\n${item.kind === "photos" ? "4️⃣ Open the folder to view and download all your photos (tap ⋮ › Download for the whole folder).\n" : ""}\nNeed help? Just reply here and we will guide you.\n\nThank you for choosing us!${SIGN()}`;
+    const tap = item.kind === "photos" ? "*Open your photo gallery*" : `*${item.label}* under "Your links"`;
+    return `🌟 *${site.artist}*\n\nHi ${name}, your *${item.label}* for booking ${o.reference} is ready! 🎉\n\n*How to open it*\n1️⃣ Tap this link to open your portal:\n${link}\n2️⃣ Sign in with your booking reference *${o.reference}* (or the mobile number you booked with).\n3️⃣ On your status page, tap ${tap}.\n${item.kind === "photos" ? "4️⃣ Browse your photos, tap the ♥ on your favourites, then tap *Send selection to studio*. You can also download any photo or all of them.\n" : ""}\nNeed help? Just reply here and we will guide you.\n\nThank you for choosing us!${SIGN()}`;
   }
   return `🌟 *${site.artist}*\n\nHi ${name}, your *${item.label}* for booking ${o.reference} is almost ready.\n\nIt opens in your portal once ${st.needPct}% of the package (${rs(st.needAmount)}) is paid. Received so far: ${rs(o.paid)} — ${rs(st.short)} more to go.\n\nPay by UPI and share the proof here:\n${link}\n\nWe will send the ${item.label} as soon as the payment is verified.${SIGN()}`;
 }

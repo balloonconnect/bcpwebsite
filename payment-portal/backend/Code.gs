@@ -62,7 +62,7 @@ var HEADERS = [
   'CustomerEmailStatus', 'WhatsAppStatus', 'PaymentAmount', 'PaymentLog'
 ];
 // Optional columns: added by setupPortal(); the API works without them (older sheets keep working).
-var OPTIONAL_HEADERS = ['Stage', 'AlbumApprovedAt', 'AlbumComment', 'CopyNotice', 'PackageName', 'PackageDetails', 'Items', 'CustomerNote', 'DeliveryPlan', 'Discount', 'Links', 'DriveUnlock', 'Allocation', 'PayPlan', 'NoteLog', 'NoteSeen', 'PaymentAudit'];
+var OPTIONAL_HEADERS = ['Stage', 'AlbumApprovedAt', 'AlbumComment', 'CopyNotice', 'PackageName', 'PackageDetails', 'Items', 'CustomerNote', 'DeliveryPlan', 'Discount', 'Links', 'DriveUnlock', 'Allocation', 'PayPlan', 'NoteLog', 'NoteSeen', 'PaymentAudit', 'Picks'];
 // Project stages, in order. A blank Stage means "Booked".
 var STAGES = ['Booked', 'Shoot done', 'Copy files', 'Culling', 'Editing', 'Instagram prep', 'Album design', 'Customer review', 'Delivered'];
 // Default payment split on every order. Photos unlock once the first two are paid.
@@ -135,6 +135,9 @@ var ROUTES = {
   'admin.deleteOrder': actionAdminDeleteOrder_,
   'admin.markNotesSeen': actionAdminMarkNotesSeen_,
   'admin.deletePayment': actionAdminDeletePayment_,
+  'admin.galleryPicks': actionAdminGalleryPicks_,
+  gallery: actionGallery_,
+  gallerySave: actionGallerySave_,
   albumReview: actionAlbumReview_
 };
 
@@ -1251,14 +1254,14 @@ function notifyOwnerComment_(o, kind, text) {
   if (!to.length) return 'not_configured';
   var pub = publicOrder_(o);
   var adminLink = siteUrl_() ? siteUrl_() + '/admin/' : '';
-  var what = kind === 'approve' ? 'approved the album' : 'asked for changes to the album';
+  var what = kind === 'approve' ? 'approved the album' : kind === 'selection' ? 'sent their photo selection' : 'asked for changes to the album';
   var html = emailShell_(
-    kind === 'approve' ? 'Customer approved the album' : 'Customer comment — changes requested',
+    kind === 'approve' ? 'Customer approved the album' : kind === 'selection' ? 'Customer sent their photo selection' : 'Customer comment — changes requested',
     '<p style="margin:0 0 12px"><b>' + esc_(pub.customerName) + '</b> (' + esc_(pub.reference) + ') ' + what + '.</p>' +
     (text ? '<p style="margin:0 0 12px;padding:12px 14px;background:#f6f4f0;border-radius:8px;white-space:pre-wrap">' + esc_(text) + '</p>' : '<p style="margin:0 0 12px;color:#5c5f68">No comment was written.</p>') +
     '<p style="margin:0;color:#5c5f68">' + esc_(String(o.Phone || '')) + (o.Email ? ' · ' + esc_(String(o.Email)) : '') + ' · ' + esc_(stamp_()) + '</p>',
     'Open admin', adminLink);
-  return sendEmail_(to, (kind === 'approve' ? 'Album approved — ' : 'Changes requested — ') + pub.reference + ' · ' + pub.customerName, html, pub.customerName + ' (' + pub.reference + ') ' + what + (text ? ': ' + text : '.') + (adminLink ? ' ' + adminLink : ''));
+  return sendEmail_(to, (kind === 'approve' ? 'Album approved — ' : kind === 'selection' ? 'Photo selection — ' : 'Changes requested — ') + pub.reference + ' · ' + pub.customerName, html, pub.customerName + ' (' + pub.reference + ') ' + what + (text ? ': ' + text : '.') + (adminLink ? ' ' + adminLink : ''));
 }
 
 function notifyFilesCopied_(o) {
@@ -1325,6 +1328,9 @@ function publicOrder_(o) {
   var pcts = payPlanOf_(o);
   var ms = milestones_(total, paid, pendingAmt, extras, plan, pcts);
   var photosUnlocked = !lockDelivery_() || paid >= ms[driveUnlockOf_(o) - 1].upTo - 1e-9;
+  var driveLink = photosUnlocked && paid > 0 ? cleanDriveUrl_(o.DriveUrl) : '';
+  var hasGallery = !!(driveLink && driveFolderId_(driveLink));
+  var picks = picksOf_(o);
   return {
     reference: String(o.Reference || '').trim(),
     packageName: String(o.PackageName || '').trim(),
@@ -1361,7 +1367,11 @@ function publicOrder_(o) {
     // The gallery link is held back until the photo-delivery milestone is paid (when Lock delivery is on).
     driveUnlockText: unlockText_(pcts, driveUnlockOf_(o)),
     payPlan: pcts,
-    driveUrl: photosUnlocked && paid > 0 ? cleanDriveUrl_(o.DriveUrl) : ''
+    // A photo FOLDER is shown as an in-site gallery, so its Drive link is never sent to the customer.
+    driveUrl: hasGallery ? '' : driveLink,
+    hasGallery: hasGallery,
+    selectionCount: picks.ids.length,
+    selectionSentAt: picks.at
   };
 }
 
@@ -1642,6 +1652,134 @@ function checkDriveShare_(url) {
   } catch (e3) {
     return 'unverified';
   }
+}
+
+
+/* ─────────────────────────────── In-site photo gallery ─────────────────────────────── */
+// The studio pastes a Google Drive FOLDER link on the order. The customer then views, selects and downloads
+// those photos on the site itself and never sees (or needs access to) the Drive link. The script owns the
+// folder, so it lists the images through the Drive API and hands out their thumbnail links.
+
+var GALLERY_MAX_FILES = 1500;
+var GALLERY_MAX_PICKS = 1000;
+
+function driveFolderId_(url) {
+  var m = /\/folders\/([A-Za-z0-9_-]{10,})/.exec(String(url || ''));
+  return m ? m[1] : '';
+}
+
+function driveList_(query, fields) {
+  var out = [];
+  var pageToken = '';
+  do {
+    var url = 'https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(query) +
+      '&fields=' + encodeURIComponent('nextPageToken,files(' + fields + ')') +
+      '&pageSize=1000&orderBy=name_natural&supportsAllDrives=true&includeItemsFromAllDrives=true' +
+      (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
+    var resp = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+    if (resp.getResponseCode() !== 200) throw new ApiError('gallery_unavailable', 'The photo gallery could not be loaded right now. Please try again in a moment.');
+    var body = JSON.parse(resp.getContentText());
+    out = out.concat(body.files || []);
+    pageToken = body.nextPageToken || '';
+  } while (pageToken && out.length < GALLERY_MAX_FILES);
+  return out;
+}
+
+// Images in the folder, plus images in its sub-folders (each sub-folder becomes a named set, e.g. "Mehendi").
+function galleryFiles_(folderId) {
+  var fields = 'id,name,thumbnailLink,imageMediaMetadata(width,height,rotation)';
+  var imgQ = function (id) { return "'" + id + "' in parents and trashed=false and mimeType contains 'image/'"; };
+  var shape = function (f, set) {
+    var md = f.imageMediaMetadata || {};
+    var w = Number(md.width) || 0, h = Number(md.height) || 0;
+    if (md.rotation === 1 || md.rotation === 3 || md.rotation === 90 || md.rotation === 270) { var t = w; w = h; h = t; }
+    return { id: f.id, name: String(f.name || ''), set: set, w: w, h: h, t: String(f.thumbnailLink || '').replace(/=[sw]\d+(-[a-z0-9-]+)?$/i, '') };
+  };
+  var all = driveList_(imgQ(folderId), fields).map(function (f) { return shape(f, ''); });
+  var subs = driveList_("'" + folderId + "' in parents and trashed=false and mimeType='application/vnd.google-apps.folder'", 'id,name').slice(0, 20);
+  subs.forEach(function (sf) {
+    driveList_(imgQ(sf.id), fields).forEach(function (f) { all.push(shape(f, String(sf.name || ''))); });
+  });
+  return all.slice(0, GALLERY_MAX_FILES);
+}
+
+function picksOf_(o) {
+  try {
+    var p = JSON.parse(String(o.Picks || '') || '{}');
+    return { ids: Array.isArray(p.ids) ? p.ids.filter(function (x) { return typeof x === 'string'; }).slice(0, GALLERY_MAX_PICKS) : [], at: String(p.at || '') };
+  } catch (e) { return { ids: [], at: '' }; }
+}
+
+function galleryOrder_(token) {
+  var ref = verifyToken_(token);
+  var found = findOrder_(ref);
+  if (!found) throw new ApiError('not_found', 'We could not find this order any more.');
+  var pub = publicOrder_(found.order);
+  if (!pub.hasGallery) throw new ApiError('gallery_locked', 'Your photos are not unlocked yet.');
+  return { found: found, ref: ref, folderId: driveFolderId_(cleanDriveUrl_(found.order.DriveUrl)) };
+}
+
+function actionGallery_(body) {
+  var g = galleryOrder_(body.token);
+  var files = galleryFiles_(g.folderId);
+  var picks = picksOf_(g.found.order);
+  var known = {};
+  files.forEach(function (f) { known[f.id] = true; });
+  return { files: files, picks: picks.ids.filter(function (id) { return known[id]; }), sentAt: picks.at };
+}
+
+function actionGallerySave_(body) {
+  var g = galleryOrder_(body.token);
+  var raw = Array.isArray(body.picks) ? body.picks : [];
+  var seen = {};
+  var ids = [];
+  raw.forEach(function (id) {
+    id = String(id || '');
+    if (/^[A-Za-z0-9_-]{10,80}$/.test(id) && !seen[id]) { seen[id] = true; ids.push(id); }
+  });
+  if (ids.length > GALLERY_MAX_PICKS) throw new ApiError('too_many', 'You can select up to ' + GALLERY_MAX_PICKS + ' photos.');
+  var submit = body.submit === true;
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  var order;
+  var text = '';
+  try {
+    ensureOptionalColumns_();
+    var found = findOrder_(g.ref);
+    if (!found) throw new ApiError('not_found', 'We could not find this order any more.');
+    var prev = picksOf_(found.order);
+    var at = prev.at;
+    var patch = {};
+    if (submit) {
+      if (!ids.length) throw new ApiError('nothing_selected', 'Select at least one photo first.');
+      at = new Date().toISOString();
+      text = 'Selected ' + ids.length + ' photo' + (ids.length === 1 ? '' : 's');
+      patch.NoteLog = (String(found.order.NoteLog || '') ? String(found.order.NoteLog) + '\n' : '') + at + '|selection|' + text;
+    }
+    patch.Picks = JSON.stringify({ ids: ids, at: at });
+    updateRow_(found, patch);
+    order = findOrder_(g.ref).order;
+  } finally {
+    lock.releaseLock();
+  }
+  if (submit) { try { notifyOwnerComment_(order, 'selection', text); } catch (e) { /* the customer's selection is already saved */ } }
+  var p = picksOf_(order);
+  return { picks: p.ids, sentAt: p.at };
+}
+
+// What the customer chose, with file names, so the studio can find them in the Drive folder.
+function actionAdminGalleryPicks_(body) {
+  requireAdmin_(body);
+  var found = findOrder_(normRef_(body.ref));
+  if (!found) throw new ApiError('not_found', 'Order not found.');
+  var picks = picksOf_(found.order);
+  var folderId = driveFolderId_(cleanDriveUrl_(found.order.DriveUrl));
+  if (!folderId) throw new ApiError('no_folder', 'This order has no Google Drive photo folder link.');
+  var files = galleryFiles_(folderId);
+  var byId = {};
+  files.forEach(function (f) { byId[f.id] = f; });
+  var chosen = picks.ids.filter(function (id) { return byId[id]; }).map(function (id) { var f = byId[id]; return { id: f.id, name: f.name, set: f.set, t: f.t }; });
+  return { picks: chosen, missing: picks.ids.length - chosen.length, sentAt: picks.at, total: files.length };
 }
 
 /* ─────────────────────────────────── Email (Resend) ─────────────────────────── */
