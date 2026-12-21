@@ -234,7 +234,7 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
                 {tr("View & download photos")} <ExternalLink className="h-4 w-4" aria-hidden />
               </a>
             )}
-            {galleryOpen && <Gallery token={token} title={`${order.customerName} · ${order.packageName || order.eventType}`} onClose={() => setGalleryOpen(false)} />}
+            {galleryOpen && <Gallery token={token} title={order.customerName} eventType={order.eventType} onClose={() => setGalleryOpen(false)} />}
             {order.links && order.links.length > 0 && (
               <div className="mt-6" data-testid="acct-links">
                 <p className="eyebrow">{tr("Your links")}</p>

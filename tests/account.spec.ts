@@ -340,10 +340,13 @@ test("customer opens the in-site gallery, selects favourites (auto-saved) and se
   await expect(page.getByTestId("gallery-count")).toContainText("Selection saved");
   await page.getByTestId("gallery-only").click();
   await expect(page.getByTestId("gallery-photo")).toHaveCount(2);
+  await page.getByTestId("gallery-review").click();
   await page.getByTestId("gallery-send").click();
   await expect(page.getByTestId("gallery-note")).toContainText("Sent to the studio");
   expect(calls.some((c) => c.action === "gallerySave" && c.submit === true && c.picks?.length === 2)).toBe(true);
+  await page.getByTestId("gallery-review").click();
   await expect(page.getByTestId("gallery-send")).toContainText("Send again");
+  await page.getByTestId("gallery-dlg-review-close").click();
   await page.getByTestId("gallery-close").click();
   await expect(page.getByTestId("gallery")).toHaveCount(0);
 });
@@ -360,7 +363,9 @@ test("gallery viewer: next photo, select, download one photo and a zip of the se
   const [one] = await Promise.all([page.waitForEvent("download"), page.getByTestId("gallery-viewer-download").click()]);
   expect(one.suggestedFilename()).toBe("IMG_002.jpg");
   await page.getByTestId("gallery-viewer-close").click();
-  const [zip] = await Promise.all([page.waitForEvent("download"), page.getByTestId("gallery-download-selected").click()]);
+  await page.getByTestId("gallery-download").click();
+  await page.getByTestId("gallery-download-selected").click();
+  const [zip] = await Promise.all([page.waitForEvent("download"), page.getByTestId("gallery-download-go").click()]);
   expect(zip.suggestedFilename()).toBe("Selected-photos.zip");
   await expect(page.getByTestId("gallery-note")).toContainText("downloading");
 });
@@ -377,4 +382,22 @@ test("gallery shows a friendly error and stays closed-able when the photos canno
   await expect(page.getByTestId("gallery-error")).toContainText("could not be loaded");
   await page.getByTestId("gallery-close").click();
   await expect(page.getByTestId("gallery")).toHaveCount(0);
+});
+
+test("gallery follows the BCP design: logo header, cover, toolbar, contact and share dialogs", async ({ page }) => {
+  await mockGallery(page, galleryOrder());
+  await login(page);
+  await page.getByTestId("acct-gallery").click();
+  await expect(page.getByTestId("gallery").locator("img[src*='bcp-logo']").first()).toBeVisible();
+  await expect(page.getByTestId("gallery-hero")).toBeVisible();
+  await expect(page.getByTestId("gallery-actions")).toContainText("Favorites");
+  await page.getByTestId("gallery-share").click();
+  await expect(page.getByTestId("gallery-qr")).toBeVisible();
+  await page.getByTestId("gallery-dlg-share-close").click();
+  await page.getByTestId("gallery-download").click();
+  await expect(page.getByTestId("gallery-size-original")).toHaveAttribute("aria-checked", "true");
+  await page.getByTestId("gallery-dlg-download-close").click();
+  await page.locator("[data-testid=gallery-contact]:visible, [data-testid=gallery-contact-m]:visible").first().click();
+  await expect(page.getByTestId("gallery-dlg-contact")).toContainText("70942 95334");
+  await expect(page.getByTestId("gallery-dlg-contact")).toContainText("balloonconnectcbe@gmail.com");
 });
