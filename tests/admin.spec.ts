@@ -39,6 +39,7 @@ async function setup(page: Page, orders: O[]) {
       return reply({ ok: true, data: { deleted: b.ref, backupTo: ["owner@example.com"], emailed: true, emailStatus: "", driveUrl: "https://drive.google.com/drive/folders/BACKUP1", files: 1 } });
     }
     if (b.action === "admin.galleryPicks") return reply({ ok: true, data: { picks: [{ id: "IMG0000000001aaaa", name: "IMG_001.jpg", set: "", t: "https://lh3.googleusercontent.com/aaa" }, { id: "IMG0000000003cccc", name: "M_001.jpg", set: "Mehendi", t: "" }], missing: 1, sentAt: "2026-12-21T10:00:00.000Z", total: 120 } });
+    if (b.action === "admin.saveChecklist") return reply({ ok: true, data: { ref: b.ref, checklist: (b.checklist || []).map((c: O) => ({ t: c.t, d: !!c.d, at: c.d ? "2026-12-21T10:00:00.000Z" : "" })) } });
     if (b.action === "admin.markNotesSeen") return reply({ ok: true, data: { ref: b.ref } });
     if (b.action === "admin.deletePayment") {
       const o = list.find((x) => x.reference === b.ref) as O | undefined;
@@ -581,7 +582,7 @@ test("bell on the admin home counts customer requests and payments to review, op
   const items = page.getByTestId("admin-bell-item");
   await expect(items).toHaveCount(3);
   await expect(items.first()).toContainText("Bala");
-  await expect(items.first()).toContainText("photo selection");
+  await expect(items.first()).toContainText("album selection");
   await expect(page.getByTestId("admin-bell-panel")).toContainText("Payment to review");
   await items.nth(2).click();
   await expect(page.getByTestId("admin-detail")).toContainText("Bala");
@@ -617,7 +618,7 @@ test("admin sees what the customer selected in the in-site gallery and can copy 
   await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-row").first().click();
   await openSections(page);
-  await expect(page.getByTestId("admin-gallery-count")).toContainText("3 selected");
+  await expect(page.getByTestId("admin-gallery-count")).toContainText("3 in album selection");
   await page.getByTestId("admin-gallery-load").click();
   await expect(page.getByTestId("admin-gallery-picks")).toContainText("2 of 120 photos selected");
   await expect(page.getByTestId("admin-gallery-picks")).toContainText("1 no longer in the folder");
@@ -658,4 +659,24 @@ test("the same Drive link in 'Other links' is flagged and not shown twice", asyn
   await page.getByTestId("admin-row").first().click();
   await openSections(page);
   await expect(page.getByTestId("admin-delivery-row")).toHaveCount(1);
+});
+
+test("admin ticks the delivery checklist (saved straight away), fills it from the package, and downloads the album selection as Word", async ({ page }) => {
+  await setup(page, [mk({ driveUrl: "https://drive.google.com/drive/folders/ABC", packageDetails: ["30 edited photos"], guests: [{ name: "Ravi", phone: "9876500000", at: "2026-12-21T10:00:00.000Z", visits: 2 }] })]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
+  await page.getByTestId("admin-row").first().click();
+  await openSections(page);
+  await page.getByTestId("admin-check-seed").click();
+  await expect(page.getByTestId("admin-check").first()).toBeVisible();
+  await expect(page.getByTestId("admin-checklist")).toContainText("30 edited photos");
+  await page.getByTestId("admin-check").first().click();
+  await expect(page.getByTestId("admin-check").first()).toBeChecked();
+  await page.getByTestId("admin-check-text").fill("Teaser delivered");
+  await page.getByTestId("admin-check-add").click();
+  await expect(page.getByTestId("admin-checklist")).toContainText("Teaser delivered");
+  await expect(page.getByTestId("admin-guests")).toContainText("Ravi");
+  await page.getByTestId("admin-gallery-load").click();
+  const [doc] = await Promise.all([page.waitForEvent("download"), page.getByTestId("admin-gallery-doc").click()]);
+  expect(doc.suggestedFilename()).toMatch(/album-selection\.docx$/);
 });

@@ -14,6 +14,7 @@ const config: Config = {
         accent: "#4D1224",
         blush: "#C77B8C", // accent-light
         flame: "#F55A3A", // highlight
+        brand: "#F07818", // BCP logo orange
         "flame-strong": "#C42000",
       },
       fontFamily: {

@@ -885,7 +885,7 @@ t('the customer saves a selection, sends it to the studio, and admin sees file n
   const before = g.outbox.length;
   r = g.call({ action: 'gallerySave', token, picks: ['IMG0000000001aaaa', 'IMG0000000003cccc'], submit: true });
   assert.equal(r.ok, true); assert.ok(r.data.sentAt);
-  assert.equal(g.outbox.length, before + 1); assert.ok(/Photo selection/.test(g.outbox[g.outbox.length - 1].payload.subject) && /Selected 2 photos/.test(g.outbox[g.outbox.length - 1].payload.text));
+  assert.equal(g.outbox.length, before + 1); assert.ok(/Album selection/.test(g.outbox[g.outbox.length - 1].payload.subject) && /Selected 2 photos/.test(g.outbox[g.outbox.length - 1].payload.text));
   const o = g.call({ action: 'admin.orders', idToken: 'GOOD' }).data.orders.find((x) => x.reference === 'BCP-2026-0148');
   assert.equal(o.unreadNotes, 1); assert.equal(o.customerNotes[0].kind, 'selection'); assert.equal(o.selectionCount, 2);
   assert.equal(g.call({ action: 'admin.galleryPicks', idToken: 'OTHER', ref: 'BCP-2026-0148' }).error, 'forbidden');
@@ -899,6 +899,53 @@ t('a single-file Drive link keeps working as a plain link (no gallery)', () => {
   assert.equal(sv.ok, true, JSON.stringify(sv));
   const o = login(g).data.order;
   assert.equal(o.hasGallery, false); assert.ok(o.driveUrl.includes('/file/d/'));
+});
+
+
+console.log('Share link, guests, checklist');
+t('friends and family open the gallery with a name and mobile number; the owner sees who visited', () => {
+  const g = fresh({ galleryFolders: GAL }); unlockGallery(g);
+  const { token } = login(g).data;
+  assert.equal(g.call({ action: 'shareLink', token: 'nope' }).ok, false);
+  const a = g.call({ action: 'shareLink', token }); assert.equal(a.ok, true, JSON.stringify(a));
+  assert.match(a.data.share, /^[A-Za-z0-9]{16,40}$/);
+  assert.equal(g.call({ action: 'shareLink', token }).data.share, a.data.share, 'the same link every time');
+  assert.equal(g.call({ action: 'guestGallery', share: 'bad', name: 'Ravi', phone: '9876500000' }).error, 'invalid_link');
+  assert.equal(g.call({ action: 'guestGallery', share: a.data.share, name: '', phone: '9876500000' }).error, 'invalid_name');
+  assert.equal(g.call({ action: 'guestGallery', share: a.data.share, name: 'Ravi', phone: '123' }).error, 'invalid_phone');
+  const r = g.call({ action: 'guestGallery', share: a.data.share, name: 'Ravi', phone: '98765 00000' });
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.data.files.length, 3); assert.ok(/^Priya/.test(r.data.title));
+  assert.ok(!('picks' in r.data), 'guests never see the album selection');
+  g.call({ action: 'guestGallery', share: a.data.share, name: 'Ravi K', phone: '9876500000' });
+  const o = g.call({ action: 'admin.orders', idToken: 'GOOD' }).data.orders.find((x) => x.reference === 'BCP-2026-0148');
+  assert.equal(o.guests.length, 1); assert.equal(o.guests[0].visits, 2); assert.equal(o.guests[0].name, 'Ravi K');
+  assert.ok(!JSON.stringify(login(g).data.order).includes(a.data.share), 'the share token is not in the customer order');
+});
+t('a share link stops working while the gallery is locked', () => {
+  const g = fresh({ galleryFolders: GAL }); unlockGallery(g);
+  const share = g.call({ action: 'shareLink', token: login(g).data.token }).data.share;
+  g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0148', packageTotal: 12000, driveUnlock: 4 });
+  assert.equal(g.call({ action: 'guestGallery', share, name: 'Ravi', phone: '9876500000' }).error, 'gallery_locked');
+});
+t('delivery checklist: admin saves ticks, the customer sees them, completion time is kept', () => {
+  const g = fresh({ galleryFolders: GAL });
+  assert.equal(g.call({ action: 'admin.saveChecklist', idToken: 'OTHER', ref: 'BCP-2026-0148', checklist: [] }).error, 'forbidden');
+  let r = g.call({ action: 'admin.saveChecklist', idToken: 'GOOD', ref: 'BCP-2026-0148', checklist: [{ t: 'Photos edited', d: true }, { t: 'Album designed', d: false }, { t: '  ', d: true }] });
+  assert.equal(r.ok, true); assert.equal(r.data.checklist.length, 2); assert.ok(r.data.checklist[0].at);
+  const at = r.data.checklist[0].at;
+  r = g.call({ action: 'admin.saveChecklist', idToken: 'GOOD', ref: 'BCP-2026-0148', checklist: [{ t: 'Photos edited', d: true }, { t: 'Album designed', d: true }] });
+  assert.equal(r.data.checklist[0].at, at, 'an item that stays ticked keeps its time');
+  const c = login(g).data.order.checklist; assert.deepEqual(c.map((x) => [x.t, x.d]), [['Photos edited', true], ['Album designed', true]]);
+});
+t('the album-selection email lists the file names and attaches a Word file; a link equal to the photo folder is not shown to the customer', () => {
+  const g = fresh({ galleryFolders: GAL }); unlockGallery(g);
+  g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0148', packageTotal: 12000, driveUnlock: 1, driveUrl: 'https://drive.google.com/drive/folders/' + FOLDER, links: [{ label: 'Photos', url: 'https://drive.google.com/drive/folders/' + FOLDER + '?usp=sharing', unlock: 1 }, { label: 'Reel', url: 'https://example.com/reel', unlock: 1 }] });
+  const { token, order } = login(g).data;
+  assert.deepEqual(order.links.map((l) => l.label), ['Reel']);
+  g.call({ action: 'gallerySave', token, picks: ['IMG0000000001aaaa', 'IMG0000000003cccc'], submit: true });
+  const m = g.outbox[g.outbox.length - 1].payload;
+  assert.ok(/IMG_001\.jpg/.test(m.html) && /M_001\.jpg/.test(m.html), 'names in the email');
+  assert.ok(m.attachments && m.attachments.some((a) => /album-selection\.doc$/.test(a.filename)), 'Word list attached');
 });
 
 console.log(`\n${passed} backend checks passed`);

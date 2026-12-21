@@ -306,13 +306,15 @@ const GFILES = [
   { id: "IMG0000000003cccc", name: "M_001.jpg", set: "Mehendi", w: 6000, h: 4000, t: "https://lh3.googleusercontent.com/ccc" },
 ];
 async function mockGallery(page: Page, o: Order) {
-  const calls: { action: string; picks?: string[]; submit?: boolean }[] = [];
+  const calls: { action: string; picks?: string[]; submit?: boolean; share?: string; name?: string; phone?: string }[] = [];
   await mockApi(page, o);
   await page.route("https://lh3.googleusercontent.com/**", (r) => r.fulfill({ status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: PNG }));
   await page.route("https://script.google.com/**", async (route) => {
     const b = JSON.parse(route.request().postData() || "{}");
     const reply = (j: unknown) => route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(j) });
     if (b.action === "gallery") { calls.push(b); return reply({ ok: true, data: { files: GFILES, picks: ["IMG0000000002bbbb"], sentAt: "" } }); }
+    if (b.action === "shareLink") return reply({ ok: true, data: { share: "SHARE1234567890ABCDEF" } });
+    if (b.action === "guestGallery") { calls.push(b); return b.share === "SHARE1234567890ABCDEF" ? reply({ ok: true, data: { files: GFILES, title: "Priya Raman", eventType: "Baby Shoot" } }) : reply({ ok: false, error: "invalid_link", message: "This gallery link is not valid any more. Please ask for a new one." }); }
     if (b.action === "gallerySave") { calls.push(b); return reply({ ok: true, data: { picks: b.picks, sentAt: b.submit ? "2026-12-21T10:00:00.000Z" : "" } }); }
     return route.fallback();
   });
@@ -338,15 +340,18 @@ test("customer opens the in-site gallery, selects favourites (auto-saved) and se
   await expect(page.getByTestId("gallery-selected")).toContainText("2 selected");
   await expect.poll(() => calls.some((c) => c.action === "gallerySave" && !c.submit && c.picks?.length === 2)).toBe(true);
   await expect(page.getByTestId("gallery-count")).toContainText("Selection saved");
-  await page.getByTestId("gallery-only").click();
-  await expect(page.getByTestId("gallery-photo")).toHaveCount(2);
-  await page.getByTestId("gallery-review").click();
+  await page.getByTestId("gallery-selection").click();
+  await expect(page.getByTestId("gallery-album-list").locator("li")).toHaveCount(2);
+  await page.getByTestId("gallery-album-remove").first().click();
+  await expect(page.getByTestId("gallery-album-list").locator("li")).toHaveCount(1);
+  await page.getByTestId("gallery-dlg-album-close").click();
+  await page.getByTestId("gallery-heart").first().click();
+  await page.getByTestId("gallery-selection").click();
   await page.getByTestId("gallery-send").click();
-  await expect(page.getByTestId("gallery-note")).toContainText("Sent to the studio");
-  expect(calls.some((c) => c.action === "gallerySave" && c.submit === true && c.picks?.length === 2)).toBe(true);
-  await page.getByTestId("gallery-review").click();
   await expect(page.getByTestId("gallery-send")).toContainText("Send again");
-  await page.getByTestId("gallery-dlg-review-close").click();
+  expect(calls.some((c) => c.action === "gallerySave" && c.submit === true && c.picks?.length === 2)).toBe(true);
+  await page.getByTestId("gallery-dlg-album-close").click();
+  await expect(page.getByTestId("gallery-selected")).toContainText("Sent to studio");
   await page.getByTestId("gallery-close").click();
   await expect(page.getByTestId("gallery")).toHaveCount(0);
 });
@@ -360,13 +365,18 @@ test("gallery viewer: next photo, select, download one photo and a zip of the se
   await page.getByTestId("gallery-next").click();
   await expect(page.getByTestId("gallery-viewer-title")).toContainText("IMG_002.jpg");
   await expect(page.getByTestId("gallery-viewer-heart")).toHaveAttribute("aria-pressed", "true");
-  const [one] = await Promise.all([page.waitForEvent("download"), page.getByTestId("gallery-viewer-download").click()]);
+  await page.getByTestId("gallery-viewer-download").click();
+  await expect(page.getByTestId("gallery-viewer-menu")).toContainText("For social media");
+  const [one] = await Promise.all([page.waitForEvent("download"), page.getByTestId("gallery-viewer-dl-original").click()]);
   expect(one.suggestedFilename()).toBe("IMG_002.jpg");
+  await page.getByTestId("gallery-viewer-download").click();
+  const [soc] = await Promise.all([page.waitForEvent("download"), page.getByTestId("gallery-viewer-dl-social").click()]);
+  expect(soc.suggestedFilename()).toBe("IMG_002-social.jpg");
   await page.getByTestId("gallery-viewer-close").click();
   await page.getByTestId("gallery-download").click();
   await page.getByTestId("gallery-download-selected").click();
   const [zip] = await Promise.all([page.waitForEvent("download"), page.getByTestId("gallery-download-go").click()]);
-  expect(zip.suggestedFilename()).toBe("Selected-photos.zip");
+  expect(zip.suggestedFilename()).toBe("Album-selection.zip");
   await expect(page.getByTestId("gallery-note")).toContainText("downloading");
 });
 
@@ -390,7 +400,7 @@ test("gallery follows the BCP design: logo header, cover, toolbar, contact and s
   await page.getByTestId("acct-gallery").click();
   await expect(page.getByTestId("gallery").locator("img[src*='bcp-logo']").first()).toBeVisible();
   await expect(page.getByTestId("gallery-hero")).toBeVisible();
-  await expect(page.getByTestId("gallery-actions")).toContainText("Favorites");
+  await expect(page.getByTestId("gallery-actions")).toContainText("Album selection");
   await page.getByTestId("gallery-share").click();
   await expect(page.getByTestId("gallery-qr")).toBeVisible();
   await page.getByTestId("gallery-dlg-share-close").click();
@@ -400,4 +410,41 @@ test("gallery follows the BCP design: logo header, cover, toolbar, contact and s
   await page.locator("[data-testid=gallery-contact]:visible, [data-testid=gallery-contact-m]:visible").first().click();
   await expect(page.getByTestId("gallery-dlg-contact")).toContainText("70942 95334");
   await expect(page.getByTestId("gallery-dlg-contact")).toContainText("balloonconnectcbe@gmail.com");
+});
+
+test("sharing: the customer gets a friends-and-family link; a guest must give name and number, then the gallery opens without picking tools", async ({ page }) => {
+  const calls = await mockGallery(page, galleryOrder());
+  await login(page);
+  await page.getByTestId("acct-gallery-share").click();
+  await expect(page.getByTestId("gallery-dlg-share")).toBeVisible();
+  await expect(page.getByTestId("gallery-qr")).toBeVisible();
+  await page.getByTestId("gallery-dlg-share-close").click();
+  await page.getByTestId("gallery-close").click();
+  // a visitor opens the shared link
+  await page.goto("/gallery/?g=SHARE1234567890ABCDEF");
+  await expect(page.getByTestId("guest-form")).toBeVisible();
+  await expect(page.getByRole("button", { name: /skip/i })).toHaveCount(0);
+  await page.getByTestId("guest-submit").click();
+  await expect(page.getByTestId("guest-error")).toBeVisible();
+  await page.getByLabel("Your name").fill("Ravi");
+  await page.getByLabel("Mobile number").fill("98765 00000");
+  await page.getByTestId("guest-submit").click();
+  await expect(page.getByTestId("gallery")).toBeVisible();
+  await expect(page.getByTestId("gallery-photo")).toHaveCount(3);
+  await expect(page.getByTestId("gallery-heart")).toHaveCount(0);
+  await expect(page.getByTestId("gallery-selection")).toHaveCount(0);
+  expect(calls.find((c) => c.action === "guestGallery")).toMatchObject({ share: "SHARE1234567890ABCDEF", name: "Ravi", phone: "9876500000" });
+});
+
+test("a gallery link without a key asks for the link again", async ({ page }) => {
+  await page.goto("/gallery/");
+  await expect(page.getByTestId("guest-nolink")).toBeVisible();
+});
+
+test("customer sees the delivery checklist with what is done", async ({ page }) => {
+  await mockApi(page, order({ checklist: [{ t: "Photos edited", d: true, at: "2026-12-20T10:00:00.000Z" }, { t: "Album delivered", d: false, at: "" }] }));
+  await login(page);
+  await expect(page.getByTestId("acct-checklist-progress")).toContainText("1 of 2 done");
+  await expect(page.getByTestId("acct-check-item")).toHaveCount(2);
+  await expect(page.getByTestId("acct-check-item").first()).toHaveAttribute("data-done", "1");
 });

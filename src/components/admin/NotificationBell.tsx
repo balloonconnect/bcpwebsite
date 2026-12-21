@@ -7,7 +7,7 @@ import type { AdminOrder } from "@/lib/admin/api";
 
 export type BellItem = { id: string; ref: string; kind: "comment" | "payment"; title: string; text: string; at: string; unread: boolean };
 
-const noteTitle = (k: string) => (k === "approve" ? "Approved the album" : k === "selection" ? "Submitted their photo selection" : "Asked for changes");
+const noteTitle = (k: string) => (k === "approve" ? "Approved the album" : k === "selection" ? "Sent their album selection" : "Asked for changes");
 
 /** Everything that needs the studio's attention, newest first: customer comments / approvals / selections and payment proofs waiting for review. */
 export function bellItems(orders: AdminOrder[]): BellItem[] {

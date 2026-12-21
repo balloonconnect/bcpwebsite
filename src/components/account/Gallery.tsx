@@ -5,7 +5,7 @@ import Image from "next/image";
 import QRCode from "qrcode";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Download, Heart, LayoutGrid, Link2, Loader2, Mail, MessageCircle, Monitor, Phone, Send, Share2, UserPlus, X } from "lucide-react";
 import { site, telLink, waLink } from "@/data/catalog";
-import { ApiError, fetchGallery, fmtDateTime, photoUrl, saveGallery, type GalleryFile } from "@/lib/account/api";
+import { ApiError, fetchGallery, fmtDateTime, guestGallery, photoUrl, saveGallery, shareLink, type GalleryFile } from "@/lib/account/api";
 import { downloadBlob } from "@/lib/account/documents";
 import { useLang } from "@/lib/i18n";
 
@@ -18,26 +18,27 @@ async function fetchBytes(url: string): Promise<Uint8Array> {
 }
 const safeName = (n: string) => n.replace(/[\\/:*?"<>|]+/g, "_") || "photo.jpg";
 
-type Dlg = "" | "contact" | "share" | "download" | "review";
+type Dlg = "" | "contact" | "share" | "download" | "album";
+export type GuestAccess = { share: string; name: string; phone: string };
 const SOCIAL = 2048; // "for social media" size (longest edge, px)
 
 function Dialog({ label, eyebrow, title, sub, onClose, children, testid }: { label: string; eyebrow: string; title: string; sub?: string; onClose: () => void; children: React.ReactNode; testid: string }) {
   return (
-    <div className="fixed inset-0 z-20 flex items-end justify-center bg-ink/45 p-3 sm:items-center sm:p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} data-testid={`${testid}-scrim`}>
-      <div role="dialog" aria-modal="true" aria-label={label} className="relative max-h-[92vh] w-full max-w-[580px] overflow-y-auto rounded-[22px] bg-white p-6 shadow-[0_24px_60px_rgba(17,17,17,0.22)] sm:p-8" data-testid={testid}>
-        <button type="button" onClick={onClose} aria-label="Close" className="absolute right-5 top-5 grid h-10 w-10 place-items-center rounded-full bg-blush/25 text-clay" data-testid={`${testid}-close`}><X className="h-[18px] w-[18px]" aria-hidden /></button>
-        <p className="pr-12 text-[11px] font-semibold uppercase tracking-[0.2em] text-clay">{eyebrow}</p>
-        <h2 className="mt-2 pr-12 font-display text-[2rem] leading-[1.1] text-ink sm:text-[2.4rem]">{title}</h2>
+    <div className="fixed inset-0 z-20 flex items-end justify-center bg-ink/50 p-3 sm:items-center sm:p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} data-testid={`${testid}-scrim`}>
+      <div role="dialog" aria-modal="true" aria-label={label} className="relative max-h-[92vh] w-full max-w-[600px] overflow-y-auto rounded-[4px] border border-line bg-paper p-6 shadow-[0_24px_60px_rgba(17,17,17,0.22)] sm:p-8" data-testid={testid}>
+        <button type="button" onClick={onClose} aria-label="Close" className="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full border border-line bg-paper text-ink hover:bg-ink hover:text-paper" data-testid={`${testid}-close`}><X className="h-[18px] w-[18px]" aria-hidden /></button>
+        <p className="eyebrow pr-12 !text-[12px]">{eyebrow}</p>
+        <h2 className="mt-2 pr-12 font-display text-[1.9rem] leading-[1.1] text-ink sm:text-[2.3rem]">{title}</h2>
         {sub && <p className="mt-2 text-[15px] text-mute">{sub}</p>}
         <div className="mt-6">{children}</div>
       </div>
     </div>
   );
 }
-const btnLight = "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[9px] border border-line bg-white px-4 text-[14px] font-semibold text-clay transition-colors hover:border-clay disabled:opacity-50";
-const btnDark = "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[9px] bg-clay px-4 text-[14px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50";
+const btnLight = "btn-ghost !px-5";
+const btnDark = "btn-primary !px-5";
 
-export default function Gallery({ token, title, eventType = "", onClose }: { token: string; title: string; eventType?: string; onClose: () => void }) {
+export default function Gallery({ token = "", guest, title: titleProp = "", eventType: eventProp = "", startDialog = "", onClose }: { token?: string; guest?: GuestAccess; title?: string; eventType?: string; startDialog?: "" | "share"; onClose?: () => void }) {
   const { t: tr } = useLang();
   const [files, setFiles] = useState<GalleryFile[] | null>(null);
   const [error, setError] = useState("");
@@ -45,29 +46,43 @@ export default function Gallery({ token, title, eventType = "", onClose }: { tok
   const [sentAt, setSentAt] = useState("");
   const [saveState, setSaveState] = useState<"" | "saving" | "saved" | "error">("");
   const [set, setSet] = useState("");
-  const [only, setOnly] = useState(false);
-  const [open, setOpen] = useState(-1);
+    const [open, setOpen] = useState(-1);
   const [busy, setBusy] = useState("");
   const [sending, setSending] = useState(false);
   const [note, setNote] = useState("");
-  const [dlg, setDlg] = useState<Dlg>("");
+  const [dlg, setDlg] = useState<Dlg>(startDialog);
+  const [title, setTitle] = useState(titleProp);
+  const [eventType, setEventType] = useState(eventProp);
+  const [share, setShare] = useState(guest?.share || "");
+  const [viewerMenu, setViewerMenu] = useState(false);
   const [dlSize, setDlSize] = useState<"original" | "social">("original");
   const [dlScope, setDlScope] = useState<"all" | "picks">("all");
+  const isGuest = !!guest;
   const [qr, setQr] = useState("");
   const [copied, setCopied] = useState(false);
   const top = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
-  const shareUrl = typeof window !== "undefined" ? `${window.location.origin}/account/` : site.url + "/account/";
+  const shareUrl = `${typeof window !== "undefined" ? window.location.origin : site.url}/gallery/${share ? `?g=${share}` : ""}`;
   const loaded = useRef(false);
   const dirty = useRef(false);
 
   useEffect(() => {
     let live = true;
-    fetchGallery(token)
-      .then((d) => { if (!live) return; setFiles(d.files); setPicks(d.picks); setSentAt(d.sentAt); loaded.current = true; })
-      .catch((e) => { if (live) setError((e as ApiError).message); });
+    const load = guest
+      ? guestGallery(guest.share, guest.name, guest.phone).then((d) => { if (!live) return; setFiles(d.files); setTitle(d.title); setEventType(d.eventType); })
+      : fetchGallery(token).then((d) => { if (!live) return; setFiles(d.files); setPicks(d.picks); setSentAt(d.sentAt); loaded.current = true; });
+    load.catch((e) => { if (live) setError((e as ApiError).message); });
     return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
+
+  // the friends-and-family link (guests already have it from the address)
+  useEffect(() => {
+    if (guest || share || !token) return;
+    let live = true;
+    shareLink(token).then((d) => { if (live) setShare(d.share); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [guest, share, token]);
 
   // lock page scroll behind the gallery
   useEffect(() => { const prev = document.body.style.overflow; document.body.style.overflow = "hidden"; return () => { document.body.style.overflow = prev; }; }, []);
@@ -82,19 +97,21 @@ export default function Gallery({ token, title, eventType = "", onClose }: { tok
 
   const pickSet = useMemo(() => new Set(picks), [picks]);
   const sets = useMemo(() => Array.from(new Set((files || []).map((f) => f.set))), [files]);
-  const shown = useMemo(() => (files || []).filter((f) => (!set || f.set === set) && (!only || pickSet.has(f.id))), [files, set, only, pickSet]);
+  const shown = useMemo(() => (files || []).filter((f) => (!set || f.set === set)), [files, set]);
   const toggle = useCallback((id: string) => { dirty.current = true; setNote(""); setPicks((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])); }, []);
 
   const sendSelection = async () => {
     setSending(true); setNote("");
-    try { const r = await saveGallery(token, picks, true); dirty.current = false; setSentAt(r.sentAt); setDlg(""); setNote(tr("Sent to the studio. You can still change your selection and send it again.")); }
+    try { const r = await saveGallery(token, picks, true); dirty.current = false; setSentAt(r.sentAt); setNote(tr("Sent to the studio. You can still change your selection and send it again.")); }
     catch (e) { setNote((e as Error).message); } finally { setSending(false); }
   };
 
-  const saveOne = async (f: GalleryFile) => {
+  const saveOne = async (f: GalleryFile, size: number | "full" = "full") => {
+    setViewerMenu(false);
     setBusy(f.id);
-    try { downloadBlob(new Blob([await fetchBytes(photoUrl(f, "full")) as BlobPart], { type: "image/jpeg" }), safeName(f.name)); }
-    catch { window.open(photoUrl(f, "full"), "_blank", "noopener"); }
+    const name = size === "full" ? safeName(f.name) : safeName(f.name).replace(/(\.[^.]*)?$/, `-social$1`);
+    try { downloadBlob(new Blob([await fetchBytes(photoUrl(f, size)) as BlobPart], { type: "image/jpeg" }), name); }
+    catch { window.open(photoUrl(f, size), "_blank", "noopener"); }
     setBusy("");
   };
 
@@ -123,13 +140,13 @@ export default function Gallery({ token, title, eventType = "", onClose }: { tok
   const touchX = useRef(0);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { if (dlg) setDlg(""); else if (open >= 0) setOpen(-1); else onClose(); }
+      if (e.key === "Escape") { if (dlg) setDlg(""); else if (viewerMenu) setViewerMenu(false); else if (open >= 0) setOpen(-1); else onClose?.(); }
       if (open >= 0 && e.key === "ArrowRight") setOpen((i) => Math.min(shown.length - 1, i + 1));
       if (open >= 0 && e.key === "ArrowLeft") setOpen((i) => Math.max(0, i - 1));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, dlg, shown.length, onClose]);
+  }, [open, dlg, viewerMenu, shown.length, onClose]);
 
   const cur = open >= 0 ? shown[open] : null;
   const selected = (files || []).filter((f) => pickSet.has(f.id));
@@ -149,7 +166,7 @@ export default function Gallery({ token, title, eventType = "", onClose }: { tok
   const startDownload = async () => {
     const list = dlScope === "picks" ? selected : shown;
     setDlg("");
-    await zipParts(list, dlScope === "picks" ? tr("Selected photos") : tr("All photos"), dlSize === "social" ? SOCIAL : "full");
+    await zipParts(list, dlScope === "picks" ? tr("Album selection") : tr("All photos"), dlSize === "social" ? SOCIAL : "full");
   };
   const shareText = `${title} — ${site.artist}`;
   const channels = [
@@ -158,86 +175,85 @@ export default function Gallery({ token, title, eventType = "", onClose }: { tok
     { label: "Facebook", href: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}` },
     { label: "Viber", href: `viber://forward?text=${encodeURIComponent(`${shareText} ${shareUrl}`)}` },
   ];
-  const logo = <Image src="/brand/bcp-logo-96.png" alt="" width={44} height={44} className="h-11 w-11 shrink-0 rounded-[12px]" />;
+  const logo = <Image src="/brand/bcp-logo-96.png" alt="" width={44} height={44} className="h-11 w-11 shrink-0" />;
+  const pad = "mx-auto w-full max-w-[1100px] px-5 sm:px-8";
 
   return (
-    <div className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain bg-bone text-ink" role="dialog" aria-modal="true" aria-label={tr("Your photo gallery")} data-testid="gallery">
+    <div className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain bg-paper text-ink" role="dialog" aria-modal="true" aria-label={tr("Your photo gallery")} data-testid="gallery">
       <div ref={top} />
-      <header className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-5 py-5 sm:px-10 lg:px-20">
+      <header className={`${pad} flex items-center justify-between gap-3 py-5`}>
         <div className="flex min-w-0 items-center gap-3">
           {logo}
-          <div className="min-w-0">
-            <p className="truncate font-display text-[1.25rem] leading-tight sm:text-[1.45rem]">{site.artist}</p>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-mute">{tr("Photography")}</p>
-          </div>
+          <p className="truncate font-display text-[1.25rem] leading-tight sm:text-[1.5rem]">{site.artist}</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <button type="button" className={`${btnLight} hidden sm:inline-flex`} onClick={() => setDlg("contact")} data-testid="gallery-contact"><MessageCircle className="h-[18px] w-[18px]" aria-hidden /> {tr("Contact studio")}</button>
-          <button type="button" onClick={onClose} aria-label={tr("Close gallery")} className="grid h-11 w-11 place-items-center rounded-full border border-line bg-white" data-testid="gallery-close"><X className="h-5 w-5" aria-hidden /></button>
+          {onClose && <button type="button" onClick={onClose} aria-label={tr("Close gallery")} className="grid h-11 w-11 place-items-center rounded-full border border-line hover:bg-ink hover:text-paper" data-testid="gallery-close"><X className="h-5 w-5" aria-hidden /></button>}
         </div>
       </header>
 
-      {error && <p role="alert" className="mx-auto max-w-[1440px] px-5 py-6 text-[14px] text-flame-strong sm:px-10 lg:px-20" data-testid="gallery-error">{error}</p>}
-      {!files && !error && <p className="mx-auto flex max-w-[1440px] items-center gap-3 px-5 py-8 text-mute sm:px-10 lg:px-20"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> {tr("Loading your photos…")}</p>}
+      {error && <p role="alert" className={`${pad} py-6 text-[14px] text-flame-strong`} data-testid="gallery-error">{error}</p>}
+      {!files && !error && <p className={`${pad} flex items-center gap-3 py-8 text-mute`}><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> {tr("Loading your photos…")}</p>}
 
       {files && (
         <>
-          <section className="mx-auto max-w-[1440px] px-5 sm:px-10 lg:px-20" aria-label={title}>
-            <div className="grid overflow-hidden rounded-[20px] bg-clay lg:grid-cols-[548px_1fr]">
-              <div className="order-2 flex flex-col items-start justify-center gap-5 px-7 py-9 sm:px-[52px] sm:py-[50px] lg:order-1 lg:min-h-[420px]">
-                <p className="text-[12px] font-semibold uppercase tracking-[0.2em] text-blush">{eventWord ? `${eventWord} ${tr("gallery")}` : tr("Your gallery")}</p>
-                <h1 className="font-display text-[2.6rem] leading-[0.99] tracking-[-0.03em] text-white sm:text-[4rem] lg:text-[5.6rem]">{title}</h1>
-                <button type="button" className="inline-flex min-h-[44px] items-center gap-2 rounded-[9px] bg-blush/30 px-4 text-[14px] font-semibold text-white transition-colors hover:bg-blush/45" onClick={() => grid.current?.scrollIntoView({ behavior: "smooth", block: "start" })} data-testid="gallery-view"><ArrowDown className="h-[18px] w-[18px]" aria-hidden /> {tr("View gallery")}</button>
+          <section className={pad} aria-label={title}>
+            <div className="grid overflow-hidden rounded-[4px] bg-ink lg:grid-cols-[1fr_1.45fr]">
+              <div className="order-2 flex flex-col items-start justify-center gap-5 px-6 py-9 sm:px-10 sm:py-12 lg:order-1 lg:min-h-[380px]">
+                <p className="text-[12px] font-semibold uppercase tracking-label text-brand">{eventWord ? `${eventWord} ${tr("gallery")}` : tr("Your gallery")}</p>
+                <h1 className="font-display text-[2.6rem] leading-[1] tracking-[-0.02em] text-white sm:text-[3.6rem]">{title}</h1>
+                <button type="button" className="inline-flex min-h-[44px] items-center gap-2.5 rounded-[4px] bg-brand px-6 text-[13px] font-semibold uppercase tracking-label text-ink transition-opacity hover:opacity-90" onClick={() => grid.current?.scrollIntoView({ behavior: "smooth", block: "start" })} data-testid="gallery-view"><ArrowDown className="h-[18px] w-[18px]" aria-hidden /> {tr("View gallery")}</button>
               </div>
-              <div className="relative order-1 h-[240px] bg-ink/30 sm:h-[360px] lg:order-2 lg:h-auto">
+              <div className="relative order-1 h-[220px] bg-white/10 sm:h-[340px] lg:order-2 lg:h-auto">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {hero && <img src={photoUrl(hero, 1600)} alt="" referrerPolicy="no-referrer" className="absolute inset-0 h-full w-full object-cover object-bottom" data-testid="gallery-hero" />}
               </div>
             </div>
           </section>
 
-          <section ref={grid} className="mx-auto max-w-[1440px] px-5 pb-12 pt-10 sm:px-10 lg:px-20" aria-label={tr("Photos")}>
+          <section ref={grid} className={`${pad} pb-12 pt-10`} aria-label={tr("Photos")}>
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-clay">{tr("The collection")}</p>
-                <h2 className="mt-1 font-display text-[2rem] leading-[1.1] sm:text-[2.7rem]">{eventWord ? `${eventWord} ${tr("photos")}` : tr("Photos")}</h2>
+                <p className="eyebrow">{tr("The collection")}</p>
+                <h2 className="mt-1 font-display text-[2rem] leading-[1.1] sm:text-[2.6rem]">{eventWord ? `${eventWord} ${tr("photos")}` : tr("Photos")}</h2>
               </div>
               <div className="flex flex-wrap gap-2.5" data-testid="gallery-actions">
-                <button type="button" aria-pressed={only} onClick={() => setOnly((v) => !v)} className={`${btnLight} ${only ? "!border-clay !bg-blush/20" : ""}`} data-testid="gallery-only"><Heart className={`h-[18px] w-[18px] ${only ? "fill-flame-strong text-flame-strong" : ""}`} aria-hidden /> {tr("Favorites")} <span className="font-normal text-mute">{picks.length}</span></button>
+                {!isGuest && <button type="button" className={btnLight} onClick={() => setDlg("album")} data-testid="gallery-selection"><Heart className={`h-[18px] w-[18px] ${picks.length ? "fill-flame-strong text-flame-strong" : ""}`} aria-hidden /> {tr("Album selection")} <span className="font-normal text-mute">{picks.length}</span></button>}
                 <button type="button" className={btnLight} onClick={() => setDlg("share")} data-testid="gallery-share"><Share2 className="h-[18px] w-[18px]" aria-hidden /> {tr("Share")}</button>
-                <button type="button" className={btnLight} onClick={() => setDlg("review")} data-testid="gallery-review"><MessageCircle className="h-[18px] w-[18px]" aria-hidden /> {tr("Review")}</button>
                 <button type="button" className={btnDark} onClick={() => setDlg("download")} disabled={!!busy} data-testid="gallery-download"><Download className="h-[18px] w-[18px]" aria-hidden /> {tr("Download files")} <ChevronDown className="h-3.5 w-3.5" aria-hidden /></button>
               </div>
             </div>
 
             <div className="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-[14px]">
-              <p className="flex items-center gap-2 font-semibold text-clay"><LayoutGrid className="h-4 w-4" aria-hidden /> <span data-testid="gallery-count">{files.length} {tr("photos")}{saveState === "saving" ? ` · ${tr("Saving…")}` : saveState === "saved" ? ` · ${tr("Selection saved")}` : saveState === "error" ? ` · ${tr("Could not save")}` : ""}</span></p>
-              <p className="font-medium text-mute" data-testid="gallery-selected">{picks.length} {tr("selected")}{sentAt ? <span className="ml-2 text-[12px]">· {tr("Last sent")} {fmtDateTime(sentAt)}</span> : null}</p>
+              <p className="flex items-center gap-2 font-semibold"><LayoutGrid className="h-4 w-4" aria-hidden /> <span data-testid="gallery-count">{files.length} {tr("photos")}{saveState === "saving" ? ` · ${tr("Saving…")}` : saveState === "saved" ? ` · ${tr("Selection saved")}` : saveState === "error" ? ` · ${tr("Could not save")}` : ""}</span></p>
+              {!isGuest && <p className="font-medium text-mute" data-testid="gallery-selected">{picks.length} {tr("selected")}{sentAt ? <span className="ml-2 text-[12px]">· {tr("Sent to studio")} {fmtDateTime(sentAt)}</span> : null}</p>}
             </div>
-            {(note || busy) && <p role="status" className="mt-3 rounded-[9px] bg-blush/20 px-4 py-3 text-[13px] text-clay" data-testid="gallery-note">{busy || note}</p>}
+            {(note || busy) && <p role="status" className="mt-3 border border-line bg-bone px-4 py-3 text-[13px]" data-testid="gallery-note">{busy || note}</p>}
 
             {sets.length > 1 && (
               <div className="mt-5 flex flex-wrap gap-2 text-[12px] uppercase tracking-label">
                 {[["", tr("All")], ...sets.filter(Boolean).map((x) => [x, x])].map(([id, label]) => (
-                  <button key={id} type="button" aria-pressed={set === id} onClick={() => setSet(id)} className={`rounded-full border px-3.5 py-2 ${set === id ? "border-clay bg-clay text-white" : "border-line bg-white"}`}>{label}</button>
+                  <button key={id} type="button" aria-pressed={set === id} onClick={() => setSet(id)} className={`rounded-full border px-3.5 py-2 ${set === id ? "border-ink bg-ink text-paper" : "border-line"}`}>{label}</button>
                 ))}
               </div>
             )}
 
             <div className="mt-6" data-testid="gallery-grid">
-              {shown.length === 0 ? <p className="py-10 text-center text-mute">{only ? tr("You haven't selected any photos yet. Tap the heart on a photo to select it.") : tr("No photos here yet.")}</p> : (
-                <ul className="flex flex-wrap gap-2 after:[flex-grow:1000000] after:content-[''] sm:gap-4">
+              {shown.length === 0 ? <p className="py-10 text-center text-mute">{tr("No photos here yet.")}</p> : (
+                <ul className="flex flex-wrap gap-2 after:[flex-grow:1000000] after:content-[''] sm:gap-3">
                   {shown.map((f, i) => {
                     const ar = f.w && f.h ? f.w / f.h : 1.5;
                     return (
-                      <li key={f.id} className="group relative overflow-hidden rounded-[12px] bg-ink/[0.06]" style={{ flexGrow: ar * 100, flexBasis: `${ar * 200}px`, aspectRatio: `${ar}`, maxWidth: "100%" }}>
+                      <li key={f.id} className="group relative overflow-hidden rounded-[4px] bg-ink/[0.06]" style={{ flexGrow: ar * 100, flexBasis: `${ar * 180}px`, aspectRatio: `${ar}`, maxWidth: "100%" }}>
                         <button type="button" onClick={() => setOpen(i)} className="block h-full w-full" aria-label={`${tr("Open photo")} ${f.name}`} data-testid="gallery-photo">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           {f.t && <img src={photoUrl(f, 640)} alt={f.name} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />}
                         </button>
-                        <button type="button" onClick={() => toggle(f.id)} aria-pressed={pickSet.has(f.id)} aria-label={`${pickSet.has(f.id) ? tr("Remove from selection") : tr("Select")} ${f.name}`} className={`absolute right-2 top-2 grid h-10 w-10 place-items-center rounded-full bg-white/90 shadow transition-opacity ${pickSet.has(f.id) ? "opacity-100" : "opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"}`} data-testid="gallery-heart">
-                          <Heart className={`h-5 w-5 ${pickSet.has(f.id) ? "fill-flame-strong text-flame-strong" : "text-ink"}`} aria-hidden />
-                        </button>
+                        {!isGuest && (
+                          <button type="button" onClick={() => toggle(f.id)} aria-pressed={pickSet.has(f.id)} aria-label={`${pickSet.has(f.id) ? tr("Remove from album selection") : tr("Add to album selection")} ${f.name}`} className={`absolute right-2 top-2 grid h-10 w-10 place-items-center rounded-full bg-white/90 shadow transition-opacity ${pickSet.has(f.id) ? "opacity-100" : "opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"}`} data-testid="gallery-heart">
+                            <Heart className={`h-5 w-5 ${pickSet.has(f.id) ? "fill-flame-strong text-flame-strong" : "text-ink"}`} aria-hidden />
+                          </button>
+                        )}
                       </li>
                     );
                   })}
@@ -246,26 +262,26 @@ export default function Gallery({ token, title, eventType = "", onClose }: { tok
             </div>
           </section>
 
-          <footer className="bg-blush/20">
-            <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-5 py-6 sm:px-10 lg:px-20">
+          <footer className="border-t border-line bg-bone">
+            <div className={`${pad} flex items-center justify-between gap-3 py-6`}>
               <div className="flex min-w-0 items-center gap-3">
-                <Image src="/brand/bcp-logo-96.png" alt="" width={28} height={28} className="h-7 w-7 rounded-[8px]" />
-                <p className="truncate font-display text-[1.2rem] text-clay">{site.artist}</p>
+                <Image src="/brand/bcp-logo-96.png" alt="" width={28} height={28} className="h-7 w-7" />
+                <p className="truncate font-display text-[1.2rem]">{site.artist}</p>
               </div>
               <button type="button" className={btnLight} onClick={() => top.current?.scrollIntoView({ behavior: "smooth" })}><ArrowUp className="h-[18px] w-[18px]" aria-hidden /> <span className="hidden sm:inline">{tr("Back to top")}</span><span className="sm:hidden">{tr("Top")}</span></button>
             </div>
-            <div className="mx-auto max-w-[1440px] px-5 pb-6 sm:px-10 sm:hidden"><button type="button" className={`${btnLight} w-full`} onClick={() => setDlg("contact")} data-testid="gallery-contact-m"><MessageCircle className="h-[18px] w-[18px]" aria-hidden /> {tr("Contact studio")}</button></div>
+            <div className={`${pad} pb-6 sm:hidden`}><button type="button" className={`${btnLight} w-full`} onClick={() => setDlg("contact")} data-testid="gallery-contact-m"><MessageCircle className="h-[18px] w-[18px]" aria-hidden /> {tr("Contact studio")}</button></div>
           </footer>
         </>
       )}
 
       {dlg === "contact" && (
         <Dialog testid="gallery-dlg-contact" label={tr("Contact studio")} eyebrow={tr("Contact the studio")} title={site.artist} sub={tr("Photography by Vignesh Kannan")} onClose={() => setDlg("")}>
-          <div className="grid gap-3 rounded-[14px] bg-blush/20 p-4 text-[15px]">
-            <a className="flex items-center gap-3" href={telLink}><Phone className="h-[17px] w-[17px] text-clay" aria-hidden /> {site.phone}</a>
-            <a className="flex items-center gap-3 break-all" href={`mailto:${site.email}`}><Mail className="h-[17px] w-[17px] shrink-0 text-clay" aria-hidden /> {site.email}</a>
+          <div className="grid gap-3 border border-line bg-bone p-4 text-[15px]">
+            <a className="flex items-center gap-3" href={telLink}><Phone className="h-[17px] w-[17px]" aria-hidden /> {site.phone}</a>
+            <a className="flex items-center gap-3 break-all" href={`mailto:${site.email}`}><Mail className="h-[17px] w-[17px] shrink-0" aria-hidden /> {site.email}</a>
           </div>
-          <p className="mb-3 mt-6 text-[11px] font-semibold uppercase tracking-[0.18em] text-clay">{tr("Message the studio")}</p>
+          <p className="label mb-3 mt-6">{tr("Message the studio")}</p>
           <div className="grid grid-cols-2 gap-2.5">
             <a className={btnLight} href={waLink(`Hi Balloon Connect Photography, about our gallery: ${title}`)} target="_blank" rel="noreferrer"><MessageCircle className="h-[17px] w-[17px]" aria-hidden /> WhatsApp</a>
             <a className={btnLight} href={site.instagram} target="_blank" rel="noreferrer"><Send className="h-[17px] w-[17px]" aria-hidden /> Instagram</a>
@@ -275,13 +291,13 @@ export default function Gallery({ token, title, eventType = "", onClose }: { tok
       )}
 
       {dlg === "share" && (
-        <Dialog testid="gallery-dlg-share" label={tr("Share gallery")} eyebrow={title} title={tr("Share gallery")} sub={tr("Send the gallery link or open it on another device. They sign in with the booking reference and mobile number.")} onClose={() => setDlg("")}>
-          <button type="button" className={`${btnDark} w-full`} onClick={copyLink} data-testid="gallery-copy-link"><Link2 className="h-[17px] w-[17px]" aria-hidden /> {copied ? tr("Link copied") : tr("Copy link")}</button>
-          <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            {channels.map((c) => <a key={c.label} className={`${btnLight} !px-2`} href={c.href} target="_blank" rel="noreferrer">{c.label}</a>)}
+        <Dialog testid="gallery-dlg-share" label={tr("Share gallery")} eyebrow={title} title={tr("Share gallery")} sub={tr("Send this link to friends and relatives. They enter their name and mobile number and the gallery opens.")} onClose={() => setDlg("")}>
+          <button type="button" className={`${btnDark} w-full`} onClick={copyLink} disabled={!isGuest && !share} data-testid="gallery-copy-link"><Link2 className="h-[17px] w-[17px]" aria-hidden /> {copied ? tr("Link copied") : tr("Copy link")}</button>
+          <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {channels.map((c) => <a key={c.label} className={`${btnLight} !px-2 ${!isGuest && !share ? "pointer-events-none opacity-40" : ""}`} href={c.href} target="_blank" rel="noreferrer">{c.label}</a>)}
           </div>
-          <div className="mt-5 flex items-center gap-5 rounded-[14px] bg-blush/20 p-4">
-            <div className="grid h-[132px] w-[132px] shrink-0 place-items-center rounded-[10px] bg-white">{qr && /* eslint-disable-next-line @next/next/no-img-element */ <img src={qr} alt={tr("QR code for the gallery link")} className="h-[112px] w-[112px]" data-testid="gallery-qr" />}</div>
+          <div className="mt-5 flex items-center gap-5 border border-line bg-bone p-4">
+            <div className="grid h-[132px] w-[132px] shrink-0 place-items-center bg-white">{qr && /* eslint-disable-next-line @next/next/no-img-element */ <img src={qr} alt={tr("QR code for the gallery link")} className="h-[112px] w-[112px]" data-testid="gallery-qr" />}</div>
             <div><p className="font-semibold">{tr("Open on another device")}</p><p className="mt-1 text-[14px] text-mute">{tr("Scan with your phone camera.")}</p></div>
           </div>
         </Dialog>
@@ -289,36 +305,41 @@ export default function Gallery({ token, title, eventType = "", onClose }: { tok
 
       {dlg === "download" && (
         <Dialog testid="gallery-dlg-download" label={tr("Download files")} eyebrow={title} title={tr("Download files")} sub={tr("Choose a size for your photos.")} onClose={() => setDlg("")}>
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-clay">{tr("Select size")}</p>
+          <p className="label mb-2">{tr("Select size")}</p>
           <div role="radiogroup" aria-label={tr("Select size")} className="grid gap-2.5">
             {([["original", tr("Original size"), tr("Full quality")], ["social", tr("For social media"), `${SOCIAL}px`]] as const).map(([id, label, hint]) => (
-              <button key={id} type="button" role="radio" aria-checked={dlSize === id} onClick={() => setDlSize(id)} className={`flex items-center gap-3 rounded-[12px] border px-4 py-4 text-left ${dlSize === id ? "border-clay bg-blush/20" : "border-line bg-white"}`} data-testid={`gallery-size-${id}`}>
-                <span className={`grid h-[19px] w-[19px] place-items-center rounded-full border-2 ${dlSize === id ? "border-clay" : "border-mute"}`}>{dlSize === id && <span className="h-[9px] w-[9px] rounded-full bg-clay" />}</span>
+              <button key={id} type="button" role="radio" aria-checked={dlSize === id} onClick={() => setDlSize(id)} className={`flex items-center gap-3 rounded-[4px] border px-4 py-4 text-left ${dlSize === id ? "border-ink bg-bone" : "border-line"}`} data-testid={`gallery-size-${id}`}>
+                <span className={`grid h-[19px] w-[19px] place-items-center rounded-full border-2 ${dlSize === id ? "border-ink" : "border-mute"}`}>{dlSize === id && <span className="h-[9px] w-[9px] rounded-full bg-ink" />}</span>
                 <span className="font-semibold">{label}</span><span className="ml-auto text-[13px] text-mute">{hint}</span>
               </button>
             ))}
           </div>
-          <p className="mb-2 mt-6 text-[11px] font-semibold uppercase tracking-[0.18em] text-clay">{tr("Which photos")}</p>
+          <p className="label mb-2 mt-6">{tr("Which photos")}</p>
           <div role="radiogroup" aria-label={tr("Which photos")} className="grid gap-2.5 sm:grid-cols-2">
-            <button type="button" role="radio" aria-checked={dlScope === "all"} onClick={() => setDlScope("all")} className={`rounded-[12px] border px-4 py-3 text-left ${dlScope === "all" ? "border-clay bg-blush/20" : "border-line bg-white"}`} data-testid="gallery-download-all"><span className="font-semibold">{tr("All photos")}</span><span className="block text-[13px] text-mute">{shown.length} {tr("files")}</span></button>
-            <button type="button" role="radio" aria-checked={dlScope === "picks"} disabled={!picks.length} onClick={() => setDlScope("picks")} className={`rounded-[12px] border px-4 py-3 text-left disabled:opacity-50 ${dlScope === "picks" ? "border-clay bg-blush/20" : "border-line bg-white"}`} data-testid="gallery-download-selected"><span className="font-semibold">{tr("Download selected")}</span><span className="block text-[13px] text-mute">{picks.length} {tr("files")}</span></button>
+            <button type="button" role="radio" aria-checked={dlScope === "all"} onClick={() => setDlScope("all")} className={`rounded-[4px] border px-4 py-3 text-left ${dlScope === "all" ? "border-ink bg-bone" : "border-line"}`} data-testid="gallery-download-all"><span className="font-semibold">{tr("All photos")}</span><span className="block text-[13px] text-mute">{shown.length} {tr("files")}</span></button>
+            {!isGuest && <button type="button" role="radio" aria-checked={dlScope === "picks"} disabled={!picks.length} onClick={() => setDlScope("picks")} className={`rounded-[4px] border px-4 py-3 text-left disabled:opacity-50 ${dlScope === "picks" ? "border-ink bg-bone" : "border-line"}`} data-testid="gallery-download-selected"><span className="font-semibold">{tr("Album selection")}</span><span className="block text-[13px] text-mute">{picks.length} {tr("files")}</span></button>}
           </div>
           <hr className="my-6 border-line" />
           <button type="button" className={`${btnDark} w-full`} disabled={!!busy || (dlScope === "picks" && !picks.length)} onClick={startDownload} data-testid="gallery-download-go"><Monitor className="h-[17px] w-[17px]" aria-hidden /> {tr("Download to my device")}</button>
         </Dialog>
       )}
 
-      {dlg === "review" && (
-        <Dialog testid="gallery-dlg-review" label={tr("Review your selection")} eyebrow={title} title={tr("Review your selection")} sub={`${picks.length} ${tr("selected")}${sentAt ? ` · ${tr("Last sent")} ${fmtDateTime(sentAt)}` : ""}`} onClose={() => setDlg("")}>
-          <p className="text-[15px] text-mute">{tr("Tap the heart on the photos you love. When you are ready, send your selection to the studio — you can change it and send again.")}</p>
-          {selected.length > 0 && (
-            <ul className="mt-4 flex gap-2 overflow-x-auto pb-1">
-              {selected.slice(0, 12).map((f) => <li key={f.id} className="h-16 w-16 shrink-0 overflow-hidden rounded-[8px] bg-ink/[0.06]">{/* eslint-disable-next-line @next/next/no-img-element */}{f.t && <img src={photoUrl(f, 160)} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" />}</li>)}
+      {dlg === "album" && !isGuest && (
+        <Dialog testid="gallery-dlg-album" label={tr("Album selection")} eyebrow={title} title={tr("Album selection")} sub={`${picks.length} ${tr("selected")}${sentAt ? ` · ${tr("Sent to studio")} ${fmtDateTime(sentAt)}` : ""}`} onClose={() => setDlg("")}>
+          <p className="text-[15px] text-mute">{tr("Tap the heart on the photos you want in your album. Send your selection to the studio to start the album design — you can still change it and send it again.")}</p>
+          {selected.length > 0 ? (
+            <ul className="mt-4 grid max-h-[40vh] grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-4" data-testid="gallery-album-list">
+              {selected.map((f) => (
+                <li key={f.id} className="relative aspect-square overflow-hidden rounded-[4px] bg-ink/[0.06]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {f.t && <img src={photoUrl(f, 240)} alt={f.name} referrerPolicy="no-referrer" className="h-full w-full object-cover" />}
+                  <button type="button" onClick={() => toggle(f.id)} aria-label={`${tr("Remove from album selection")} ${f.name}`} className="absolute right-1 top-1 grid h-7 w-7 place-items-center rounded-full bg-white/90 shadow" data-testid="gallery-album-remove"><X className="h-4 w-4" aria-hidden /></button>
+                </li>
+              ))}
             </ul>
-          )}
-          <button type="button" className={`${btnDark} mt-6 w-full`} disabled={!picks.length || sending} onClick={sendSelection} data-testid="gallery-send">{sending ? tr("Sending…") : sentAt ? tr("Send again") : tr("Send selection to studio")}</button>
-          {!picks.length && <p className="mt-3 text-[13px] text-mute">{tr("You haven't selected any photos yet. Tap the heart on a photo to select it.")}</p>}
-          {note && <p role="alert" className="mt-3 text-[13px] text-flame-strong">{note}</p>}
+          ) : <p className="mt-4 border border-line bg-bone p-4 text-[14px]">{tr("You haven't selected any photos yet. Tap the heart on a photo to select it.")}</p>}
+          <button type="button" className={`${btnDark} mt-6 w-full`} disabled={!picks.length || sending} onClick={sendSelection} data-testid="gallery-send">{sending ? tr("Sending…") : sentAt ? tr("Send again") : tr("Send to studio for album design")}</button>
+          {note && <p role="status" className="mt-3 text-[13px] text-mute">{note}</p>}
         </Dialog>
       )}
 
@@ -337,12 +358,22 @@ export default function Gallery({ token, title, eventType = "", onClose }: { tok
             {open < shown.length - 1 && <button type="button" onClick={() => setOpen(open + 1)} aria-label={tr("Next photo")} className="absolute right-2 flex h-12 w-12 items-center justify-center rounded-full bg-white/15" data-testid="gallery-next"><ChevronRight className="h-6 w-6" aria-hidden /></button>}
           </div>
           <div className="flex items-center justify-center gap-4 px-4 py-4">
-            <button type="button" onClick={() => toggle(cur.id)} aria-pressed={pickSet.has(cur.id)} className="flex h-12 items-center gap-2 rounded-full bg-white/10 px-5 text-[14px]" data-testid="gallery-viewer-heart">
-              <Heart className={`h-5 w-5 ${pickSet.has(cur.id) ? "fill-flame-strong text-flame-strong" : ""}`} aria-hidden /> {pickSet.has(cur.id) ? tr("Selected") : tr("Select")}
-            </button>
-            <button type="button" disabled={busy === cur.id} onClick={() => saveOne(cur)} className="flex h-12 items-center gap-2 rounded-full bg-white/10 px-5 text-[14px]" data-testid="gallery-viewer-download">
-              {busy === cur.id ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : <Download className="h-5 w-5" aria-hidden />} {tr("Download")}
-            </button>
+            {!isGuest && (
+              <button type="button" onClick={() => toggle(cur.id)} aria-pressed={pickSet.has(cur.id)} className="flex h-12 items-center gap-2 rounded-full bg-white/10 px-5 text-[14px]" data-testid="gallery-viewer-heart">
+                <Heart className={`h-5 w-5 ${pickSet.has(cur.id) ? "fill-flame-strong text-flame-strong" : ""}`} aria-hidden /> {pickSet.has(cur.id) ? tr("In album selection") : tr("Add to album selection")}
+              </button>
+            )}
+            <div className="relative">
+              <button type="button" disabled={busy === cur.id} onClick={() => setViewerMenu((v) => !v)} aria-expanded={viewerMenu} className="flex h-12 items-center gap-2 rounded-full bg-white/10 px-5 text-[14px]" data-testid="gallery-viewer-download">
+                {busy === cur.id ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : <Download className="h-5 w-5" aria-hidden />} {tr("Download")} <ChevronDown className="h-4 w-4" aria-hidden />
+              </button>
+              {viewerMenu && (
+                <div role="menu" className="absolute bottom-[calc(100%+8px)] left-1/2 z-10 w-[230px] -translate-x-1/2 overflow-hidden rounded-[8px] bg-white text-ink shadow-xl" data-testid="gallery-viewer-menu">
+                  <button type="button" role="menuitem" className="block w-full px-4 py-3 text-left hover:bg-bone" onClick={() => saveOne(cur, "full")} data-testid="gallery-viewer-dl-original"><span className="block text-[14px] font-semibold">{tr("Original size")}</span><span className="block text-[12px] text-mute">{tr("Full quality")}</span></button>
+                  <button type="button" role="menuitem" className="block w-full border-t border-line px-4 py-3 text-left hover:bg-bone" onClick={() => saveOne(cur, SOCIAL)} data-testid="gallery-viewer-dl-social"><span className="block text-[14px] font-semibold">{tr("For social media")}</span><span className="block text-[12px] text-mute">{SOCIAL}px</span></button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

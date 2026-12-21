@@ -62,7 +62,7 @@ var HEADERS = [
   'CustomerEmailStatus', 'WhatsAppStatus', 'PaymentAmount', 'PaymentLog'
 ];
 // Optional columns: added by setupPortal(); the API works without them (older sheets keep working).
-var OPTIONAL_HEADERS = ['Stage', 'AlbumApprovedAt', 'AlbumComment', 'CopyNotice', 'PackageName', 'PackageDetails', 'Items', 'CustomerNote', 'DeliveryPlan', 'Discount', 'Links', 'DriveUnlock', 'Allocation', 'PayPlan', 'NoteLog', 'NoteSeen', 'PaymentAudit', 'Picks'];
+var OPTIONAL_HEADERS = ['Stage', 'AlbumApprovedAt', 'AlbumComment', 'CopyNotice', 'PackageName', 'PackageDetails', 'Items', 'CustomerNote', 'DeliveryPlan', 'Discount', 'Links', 'DriveUnlock', 'Allocation', 'PayPlan', 'NoteLog', 'NoteSeen', 'PaymentAudit', 'Picks', 'ShareToken', 'Guests', 'Checklist'];
 // Project stages, in order. A blank Stage means "Booked".
 var STAGES = ['Booked', 'Shoot done', 'Copy files', 'Culling', 'Editing', 'Instagram prep', 'Album design', 'Customer review', 'Delivered'];
 // Default payment split on every order. Photos unlock once the first two are paid.
@@ -136,6 +136,9 @@ var ROUTES = {
   'admin.markNotesSeen': actionAdminMarkNotesSeen_,
   'admin.deletePayment': actionAdminDeletePayment_,
   'admin.galleryPicks': actionAdminGalleryPicks_,
+  'admin.saveChecklist': actionAdminSaveChecklist_,
+  shareLink: actionShareLink_,
+  guestGallery: actionGuestGallery_,
   gallery: actionGallery_,
   gallerySave: actionGallerySave_,
   albumReview: actionAlbumReview_
@@ -810,7 +813,7 @@ function actionAdminDeleteOrder_(body) {
     try { root.addFolder(box); DriveApp.getRootFolder().removeFolder(box); } catch (e) { /* keep it where it was created */ }
     attachments.forEach(function (a) {
       var ext = String(a.filename || '').split('.').pop().toLowerCase();
-      var mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : ext === 'pdf' ? 'application/pdf' : ext === 'json' ? 'application/json' : ext === 'csv' ? 'text/csv' : 'image/jpeg';
+      var mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : ext === 'pdf' ? 'application/pdf' : ext === 'json' ? 'application/json' : ext === 'csv' ? 'text/csv' : ext === 'doc' ? 'application/msword' : 'image/jpeg';
       box.createFile(Utilities.newBlob(Utilities.base64Decode(a.content), mime, a.filename));
     });
     driveUrl = 'https://drive.google.com/drive/folders/' + box.getId();
@@ -1249,19 +1252,33 @@ function actionAdminMarkNotesSeen_(body) {
 }
 
 // Tells the owners straight away when a customer approves the album or asks for changes.
-function notifyOwnerComment_(o, kind, text) {
+function notifyOwnerComment_(o, kind, text, names) {
   var to = ownerRecipients_();
   if (!to.length) return 'not_configured';
   var pub = publicOrder_(o);
   var adminLink = siteUrl_() ? siteUrl_() + '/admin/' : '';
-  var what = kind === 'approve' ? 'approved the album' : kind === 'selection' ? 'sent their photo selection' : 'asked for changes to the album';
+  var what = kind === 'approve' ? 'approved the album' : kind === 'selection' ? 'sent their album selection' : 'asked for changes to the album';
   var html = emailShell_(
-    kind === 'approve' ? 'Customer approved the album' : kind === 'selection' ? 'Customer sent their photo selection' : 'Customer comment — changes requested',
+    kind === 'approve' ? 'Customer approved the album' : kind === 'selection' ? 'Customer sent their album selection' : 'Customer comment — changes requested',
     '<p style="margin:0 0 12px"><b>' + esc_(pub.customerName) + '</b> (' + esc_(pub.reference) + ') ' + what + '.</p>' +
+    (names && names.length ? '<p style="margin:0 0 12px"><b>Selected for the album (' + names.length + '):</b></p><p style="margin:0 0 12px;padding:12px 14px;background:#f6f4f0;border-radius:8px;font-size:13px;line-height:1.6">' + names.slice(0, 80).map(function (n) { return esc_(n.name); }).join(', ') + (names.length > 80 ? ' … and ' + (names.length - 80) + ' more (see the attached Word file)' : '') + '</p>' : '') +
     (text ? '<p style="margin:0 0 12px;padding:12px 14px;background:#f6f4f0;border-radius:8px;white-space:pre-wrap">' + esc_(text) + '</p>' : '<p style="margin:0 0 12px;color:#5c5f68">No comment was written.</p>') +
     '<p style="margin:0;color:#5c5f68">' + esc_(String(o.Phone || '')) + (o.Email ? ' · ' + esc_(String(o.Email)) : '') + ' · ' + esc_(stamp_()) + '</p>',
     'Open admin', adminLink);
-  return sendEmail_(to, (kind === 'approve' ? 'Album approved — ' : kind === 'selection' ? 'Photo selection — ' : 'Changes requested — ') + pub.reference + ' · ' + pub.customerName, html, pub.customerName + ' (' + pub.reference + ') ' + what + (text ? ': ' + text : '.') + (adminLink ? ' ' + adminLink : ''));
+  var attachments = [];
+  if (names && names.length) {
+    attachments.push({ filename: pub.reference + '-album-selection.doc', content: Utilities.base64Encode(Utilities.newBlob(selectionDocHtml_(pub, names), 'application/msword', 'sel.doc').getBytes()) });
+  }
+  return sendEmail_(to, (kind === 'approve' ? 'Album approved — ' : kind === 'selection' ? 'Album selection — ' : 'Changes requested — ') + pub.reference + ' · ' + pub.customerName, html, pub.customerName + ' (' + pub.reference + ') ' + what + (text ? ': ' + text : '.') + (adminLink ? ' ' + adminLink : ''), attachments);
+}
+
+// A Word-openable list of the photos the customer chose for the album (HTML saved as .doc).
+function selectionDocHtml_(pub, names) {
+  var rows = names.map(function (n, i) { return '<tr><td>' + (i + 1) + '</td><td>' + esc_(n.name) + '</td><td>' + esc_(n.set || '') + '</td></tr>'; }).join('');
+  return '<html><head><meta charset="utf-8"></head><body style="font-family:Calibri,Arial,sans-serif">' +
+    '<h2>Album selection — ' + esc_(pub.customerName) + '</h2>' +
+    '<p>' + esc_(pub.reference) + ' · ' + esc_(pub.eventType || '') + ' · ' + names.length + ' photos · ' + esc_(stamp_()) + '</p>' +
+    '<table border="1" cellspacing="0" cellpadding="4"><tr><th>#</th><th>File name</th><th>Folder</th></tr>' + rows + '</table></body></html>';
 }
 
 function notifyFilesCopied_(o) {
@@ -1341,7 +1358,7 @@ function publicOrder_(o) {
     items: items,
     customerNote: String(o.CustomerNote || '').trim(),
     deliveryPlan: plan,
-    links: linksOf_(o).map(function (l) {
+    links: linksOf_(o).filter(function (l) { return !sameDrive_(l.url, o.DriveUrl); }).map(function (l) {
       var open = !lockDelivery_() || paid >= ms[l.unlock - 1].upTo - 1e-9;
       return { label: l.label, url: open ? l.url : '', locked: !open, unlockText: unlockText_(pcts, l.unlock) };
     }),
@@ -1371,7 +1388,8 @@ function publicOrder_(o) {
     driveUrl: hasGallery ? '' : driveLink,
     hasGallery: hasGallery,
     selectionCount: picks.ids.length,
-    selectionSentAt: picks.at
+    selectionSentAt: picks.at,
+    checklist: checklistOf_(o)
   };
 }
 
@@ -1425,6 +1443,7 @@ function adminOrder_(o, utrRefs) {
   base.driveUrl = cleanDriveUrl_(o.DriveUrl);
   base.driveUnlock = driveUnlockOf_(o);
   base.links = linksOf_(o);
+  base.guests = guestsOf_(o).slice(-100).reverse().map(function (x) { return { name: String(x.n || ''), phone: String(x.p || ''), at: String(x.at || ''), visits: Number(x.v) || 1 }; });
   var notes = notesOf_(o);
   var seen = String(o.NoteSeen || '').replace(/^seen:/, '').trim();
   base.customerNotes = notes;
@@ -1762,7 +1781,16 @@ function actionGallerySave_(body) {
   } finally {
     lock.releaseLock();
   }
-  if (submit) { try { notifyOwnerComment_(order, 'selection', text); } catch (e) { /* the customer's selection is already saved */ } }
+  if (submit) {
+    try {
+      var byId = {};
+      galleryFiles_(g.folderId).forEach(function (f) { byId[f.id] = f; });
+      var names = ids.map(function (id) { return byId[id] ? { name: byId[id].name, set: byId[id].set } : null; }).filter(Boolean);
+      notifyOwnerComment_(order, 'selection', text, names);
+    } catch (e) {
+      try { notifyOwnerComment_(order, 'selection', text); } catch (e2) { /* the customer's selection is already saved */ }
+    }
+  }
   var p = picksOf_(order);
   return { picks: p.ids, sentAt: p.at };
 }
@@ -1780,6 +1808,129 @@ function actionAdminGalleryPicks_(body) {
   files.forEach(function (f) { byId[f.id] = f; });
   var chosen = picks.ids.filter(function (id) { return byId[id]; }).map(function (id) { var f = byId[id]; return { id: f.id, name: f.name, set: f.set, t: f.t }; });
   return { picks: chosen, missing: picks.ids.length - chosen.length, sentAt: picks.at, total: files.length };
+}
+
+/* ───────────── Delivery checklist, share link and guest visitors ───────────── */
+
+// True when a link points at the same Drive folder/file as the order's photo link (so it is not listed twice).
+function sameDrive_(url, driveUrl) {
+  var a = String(url || '').trim(), b = String(driveUrl || '').trim();
+  if (!a || !b) return false;
+  if (a === b) return true;
+  var fa = driveFolderId_(a), fb = driveFolderId_(b);
+  return !!(fa && fb && fa === fb);
+}
+
+function cleanChecklist_(raw, prev) {
+  var list = raw;
+  if (typeof list === 'string') { try { list = JSON.parse(list || '[]'); } catch (e) { list = []; } }
+  if (!Array.isArray(list)) return [];
+  var before = {};
+  (prev || []).forEach(function (x) { before[x.t] = x; });
+  var now = new Date().toISOString();
+  var out = [];
+  list.slice(0, 40).forEach(function (x) {
+    var t = String((x && x.t) || '').replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, 120);
+    if (!t) return;
+    var done = !!(x && (x.d === true || x.d === 1 || x.d === '1'));
+    var was = before[t];
+    out.push({ t: t, d: done, at: done ? ((was && was.d && was.at) || now) : '' });
+  });
+  return out;
+}
+
+function checklistOf_(o) {
+  try {
+    var l = JSON.parse(String(o.Checklist || '') || '[]');
+    return Array.isArray(l) ? l.slice(0, 40).map(function (x) { return { t: String(x.t || ''), d: !!x.d, at: String(x.at || '') }; }) : [];
+  } catch (e) { return []; }
+}
+
+function actionAdminSaveChecklist_(body) {
+  requireAdmin_(body);
+  var ref = normRef_(body.ref);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    ensureOptionalColumns_();
+    var found = findOrder_(ref);
+    if (!found) throw new ApiError('not_found', 'Order not found.');
+    var list = cleanChecklist_(body.checklist, checklistOf_(found.order));
+    updateRow_(found, { Checklist: JSON.stringify(list) });
+    return { ref: ref, checklist: list };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function guestsOf_(o) {
+  try {
+    var g = JSON.parse(String(o.Guests || '') || '[]');
+    return Array.isArray(g) ? g.slice(0, 300) : [];
+  } catch (e) { return []; }
+}
+
+// The customer's private friends-and-family link: created the first time it is asked for.
+function actionShareLink_(body) {
+  var g = galleryOrder_(body.token);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    ensureOptionalColumns_();
+    var found = findOrder_(g.ref);
+    if (!found) throw new ApiError('not_found', 'We could not find this order any more.');
+    var tok = String(found.order.ShareToken || '').trim();
+    if (!/^[A-Za-z0-9]{16,40}$/.test(tok)) {
+      tok = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 28);
+      updateRow_(found, { ShareToken: tok });
+    }
+    return { share: tok };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function findByShare_(tok) {
+  tok = String(tok || '').trim();
+  if (!/^[A-Za-z0-9]{16,40}$/.test(tok)) return null;
+  var data = readAll_();
+  var idx = data.headers.indexOf('ShareToken');
+  var refIdx = data.headers.indexOf('Reference');
+  if (idx === -1) return null;
+  for (var i = 0; i < data.rows.length; i++) {
+    if (String(data.rows[i][idx] || '').trim() === tok) return findOrder_(normRef_(data.rows[i][refIdx]));
+  }
+  return null;
+}
+
+// Friends and family: name + mobile number, then they see the gallery (view and download only).
+function actionGuestGallery_(body) {
+  var name = String(body.name || '').replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, 60);
+  var phone = String(body.phone || '').replace(/\D/g, '');
+  if (name.length < 2) throw new ApiError('invalid_name', 'Please enter your name.');
+  if (phone.length < 10 || phone.length > 15) throw new ApiError('invalid_phone', 'Please enter a valid mobile number.');
+  var found = findByShare_(body.share);
+  if (!found) throw new ApiError('invalid_link', 'This gallery link is not valid any more. Please ask for a new one.');
+  var pub = publicOrder_(found.order);
+  if (!pub.hasGallery) throw new ApiError('gallery_locked', 'This gallery is not open yet.');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    ensureOptionalColumns_();
+    var again = findOrder_(normRef_(found.order.Reference));
+    var guests = guestsOf_(again.order);
+    var p10 = phone.slice(-10);
+    var hit = null;
+    guests.forEach(function (x) { if (String(x.p) === p10) hit = x; });
+    var at = new Date().toISOString();
+    if (hit) { hit.n = name; hit.at = at; hit.v = (hit.v || 1) + 1; }
+    else guests.push({ n: name, p: p10, at: at, v: 1 });
+    updateRow_(again, { Guests: JSON.stringify(guests.slice(-300)) });
+  } finally {
+    lock.releaseLock();
+  }
+  var folderId = driveFolderId_(cleanDriveUrl_(found.order.DriveUrl));
+  return { files: galleryFiles_(folderId), title: pub.customerName, eventType: pub.eventType };
 }
 
 /* ─────────────────────────────────── Email (Resend) ─────────────────────────── */

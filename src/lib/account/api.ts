@@ -51,6 +51,8 @@ export type Order = {
   hasGallery?: boolean;
   selectionCount?: number;
   selectionSentAt?: string;
+  /** What the studio has done / still has to do for this package (ticked by the studio). */
+  checklist?: { t: string; d: boolean; at: string }[];
   /** 10 / 50 / 30 / 10 payment split, paid in order against the running total. */
   milestones?: Milestone[];
   /** Percent split of the four payment stages (totals 100; the standard split is 10/50/30/10). */
@@ -117,6 +119,8 @@ export const fetchStatus = (token: string) => call<{ order: Order }>("status", {
 export type GalleryFile = { id: string; name: string; set: string; w: number; h: number; t: string };
 export const fetchGallery = (token: string) => call<{ files: GalleryFile[]; picks: string[]; sentAt: string }>("gallery", { token });
 export const saveGallery = (token: string, picks: string[], submit = false) => call<{ picks: string[]; sentAt: string }>("gallerySave", { token, picks, submit });
+export const shareLink = (token: string) => call<{ share: string }>("shareLink", { token });
+export const guestGallery = (share: string, name: string, phone: string) => call<{ files: GalleryFile[]; title: string; eventType: string }>("guestGallery", { share, name, phone });
 export const photoUrl = (f: GalleryFile, size: number | "full") => (f.t ? `${f.t}=${size === "full" ? "s0" : `w${size}`}` : "");
 
 /** "20 Nov 2026, 5:30 pm" in Indian time. */

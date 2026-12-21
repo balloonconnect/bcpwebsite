@@ -195,7 +195,7 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
   const steps = deriveProgress(order);
   const due = order.balance > 0 && order.status !== "PENDING";
   const [checking, setChecking] = useState(false);
-  const [galleryOpen, setGalleryOpen] = useState(false);
+  const [galleryOpen, setGalleryOpen] = useState<"" | "open" | "share">("");
 
   return (
     <div data-testid="acct-order">
@@ -225,8 +225,11 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
             )}
             {order.hasGallery && order.photosUnlocked !== false && (
               <div className="mt-6">
-                <button type="button" className="btn-primary" onClick={() => setGalleryOpen(true)} data-testid="acct-gallery">{tr("Open your photo gallery")}</button>
-                <p className="mt-2 text-[13px] text-mute">{tr("View, select your favourites and download your photos right here.")}{order.selectionSentAt ? ` ${tr("Your selection was sent to the studio.")}` : ""}</p>
+                <div className="flex flex-wrap gap-3">
+                  <button type="button" className="btn-primary" onClick={() => setGalleryOpen("open")} data-testid="acct-gallery">{tr("Open your photo gallery")}</button>
+                  <button type="button" className="btn-ghost" onClick={() => setGalleryOpen("share")} data-testid="acct-gallery-share">{tr("Share with friends & family")}</button>
+                </div>
+                <p className="mt-2 text-[13px] text-mute">{tr("View, choose your album photos and download your photos right here.")}{order.selectionSentAt ? ` ${tr("Your album selection was sent to the studio.")}` : ""}</p>
               </div>
             )}
             {!order.hasGallery && order.driveUrl && order.photosUnlocked !== false && (
@@ -234,7 +237,7 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
                 {tr("View & download photos")} <ExternalLink className="h-4 w-4" aria-hidden />
               </a>
             )}
-            {galleryOpen && <Gallery token={token} title={order.customerName} eventType={order.eventType} onClose={() => setGalleryOpen(false)} />}
+            {galleryOpen && <Gallery token={token} title={order.customerName} eventType={order.eventType} startDialog={galleryOpen === "share" ? "share" : ""} onClose={() => setGalleryOpen("")} />}
             {order.links && order.links.length > 0 && (
               <div className="mt-6" data-testid="acct-links">
                 <p className="eyebrow">{tr("Your links")}</p>
@@ -284,6 +287,26 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
               <p className="mt-2 whitespace-pre-line text-[15px]">{order.customerNote}</p>
             </section>
           )}
+
+          {order.checklist && order.checklist.length > 0 && (() => {
+            const done = order.checklist.filter((c) => c.d).length;
+            const pct = Math.round((done / order.checklist.length) * 100);
+            return (
+              <section aria-labelledby="acct-checklist" data-testid="acct-checklist">
+                <h2 id="acct-checklist" className="eyebrow">{tr("Delivery checklist")}</h2>
+                <p className="mt-3 text-[15px]" data-testid="acct-checklist-progress">{done} {tr("of")} {order.checklist.length} {tr("done")}</p>
+                <div className="mt-2 h-1.5 w-full bg-bone" aria-hidden><div className="h-full bg-brand transition-all" style={{ width: `${pct}%` }} /></div>
+                <ul className="mt-4 divide-y divide-line border-y border-line text-[15px]">
+                  {order.checklist.map((c, i) => (
+                    <li key={i} className="flex items-start gap-3 py-3" data-testid="acct-check-item" data-done={c.d ? "1" : "0"}>
+                      <span className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border ${c.d ? "border-ink bg-ink text-paper" : "border-line"}`} aria-hidden>{c.d && <Check className="h-3 w-3" />}</span>
+                      <span className={c.d ? "" : "text-mute"}>{c.t}{c.d && c.at ? <span className="block text-[12px] text-mute">{tr("Done")} {fmtDateTime(c.at)}</span> : null}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })()}
 
           {(order.packageName || (order.packageDetails && order.packageDetails.length > 0) || (order.discount && order.discount.amount > 0)) && (
             <section aria-labelledby="acct-package" data-testid="acct-package">
@@ -458,7 +481,7 @@ function Row({ k, v, strong, testId }: { k: string; v: string; strong?: boolean;
   return (
     <div className="flex justify-between gap-6 py-3">
       <dt className="text-mute">{k}</dt>
-      <dd className={strong ? "font-display text-[1.25rem]" : ""} data-testid={testId}>{v || "—"}</dd>
+      <dd className={strong ? "text-[1.15rem] font-semibold" : ""} data-testid={testId}>{v || "—"}</dd>
     </div>
   );
 }

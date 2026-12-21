@@ -22,6 +22,7 @@ export type AdminOrder = Order & {
   customerNotes?: { at: string; kind: "approve" | "changes" | "selection"; text: string }[];
   unreadNotes?: number;
   selectionCount?: number;
+  guests?: { name: string; phone: string; at: string; visits: number }[];
   selectionSentAt?: string;
   ledger: { at: string; amount: number; utr: string; by: string; note?: string; mode?: string; pct?: number }[];
   deliveryBlockers?: string[];
@@ -104,3 +105,6 @@ export const galleryPicks = (idToken: string, ref: string) => call<{ picks: Gall
 export const markNotesSeen = (idToken: string, ref: string) => call<{ ref: string }>("admin.markNotesSeen", { idToken, ref });
 
 export const deletePayment = (idToken: string, ref: string, p: { at: string; amount: number; utr: string }) => call<{ order: AdminOrder }>("admin.deletePayment", { idToken, ref, ...p });
+
+export type CheckItem = { t: string; d: boolean; at?: string };
+export const saveChecklist = (idToken: string, ref: string, checklist: CheckItem[]) => call<{ ref: string; checklist: { t: string; d: boolean; at: string }[] }>("admin.saveChecklist", { idToken, ref, checklist });

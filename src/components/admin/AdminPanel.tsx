@@ -9,9 +9,10 @@ import { PackagesTab, PricesTab } from "./CatalogAdmin";
 import { ShootsTab, FinanceTab } from "./OpsAdmin";
 import NotificationBell from "./NotificationBell";
 import GlobalSearch from "./GlobalSearch";
+import { selectionDocx } from "@/lib/admin/selectionDoc";
 import { fmtDateTime, inr } from "@/lib/account/api";
 import { buildOrderPdf, deliveryMessage, deliveryState, docFileName, downloadBlob, whatsappLink, whatsappMessage, type DocKind } from "@/lib/account/documents";
-import { GOOGLE_CLIENT_ID, STATUS_TEXT, decide, deleteOrder, galleryPicks, markNotesSeen, getCatalog, getProof, listOrders, recordCash, saveDetails, saveOrder, setStage, type AdminOrder, type DetailsForm, type OrderForm } from "@/lib/admin/api";
+import { GOOGLE_CLIENT_ID, STATUS_TEXT, decide, deleteOrder, galleryPicks, markNotesSeen, saveChecklist, getCatalog, getProof, listOrders, recordCash, saveDetails, saveOrder, setStage, type AdminOrder, type DetailsForm, type OrderForm } from "@/lib/admin/api";
 
 const KEY = "bcp-admin-idtoken";
 const store = {
@@ -323,7 +324,7 @@ function Detail({ token, order, stages, packages, prices, onChange, onEdit, onDe
           <ul className="mt-3 space-y-3 text-[14px]">
             {[...order.customerNotes].reverse().map((n, i) => (
               <li key={`${n.at}-${i}`} className="border-l-2 border-flame-strong pl-3">
-                <p className="text-[12px] uppercase tracking-label text-mute">{fmtDateTime(n.at)} · {n.kind === "approve" ? "Approved the album" : n.kind === "selection" ? "Submitted photo selection" : "Asked for changes"}</p>
+                <p className="text-[12px] uppercase tracking-label text-mute">{fmtDateTime(n.at)} · {n.kind === "approve" ? "Approved the album" : n.kind === "selection" ? "Sent album selection" : "Asked for changes"}</p>
                 <p className="mt-1 whitespace-pre-wrap">{n.text || "No comment"}</p>
               </li>
             ))}
@@ -366,6 +367,9 @@ function Detail({ token, order, stages, packages, prices, onChange, onEdit, onDe
         </Section>
         <Section id="docs" title="Package & documents" hint={order.packageName || "No package name set"}>
           <PackageAndDocs token={token} order={order} packages={packages} prices={prices} onChange={onChange} />
+        </Section>
+        <Section id="checklist" title="Delivery checklist" hint={(order.checklist || []).length ? `${(order.checklist || []).filter((c) => c.d).length} of ${(order.checklist || []).length} done` : "Not set up yet"}>
+          <ChecklistEditor token={token} order={order} onChange={onChange} />
         </Section>
         <Section id="delivery" title="Photos & delivery" hint={order.driveUrl ? "Photo folder linked" : "No photo folder yet"}>
           <GalleryPicks token={token} order={order} />
@@ -599,10 +603,11 @@ function GalleryPicks({ token, order }: { token: string; order: AdminOrder }) {
   return (
     <div data-testid="admin-gallery">
       <p className="text-[12px] uppercase tracking-label text-mute">In-site gallery</p>
-      <p className="mt-2 text-[14px]">The customer sees every photo in the folder{(order.selectionCount || 0) > 0 ? <> · <span data-testid="admin-gallery-count">{order.selectionCount} selected</span>{order.selectionSentAt ? ` · sent ${fmtDateTime(order.selectionSentAt)}` : " (not sent yet)"}</> : " · nothing selected yet"}.</p>
+      <p className="mt-2 text-[14px]">The customer sees every photo in the folder{(order.selectionCount || 0) > 0 ? <> · <span data-testid="admin-gallery-count">{order.selectionCount} in album selection</span>{order.selectionSentAt ? ` · sent ${fmtDateTime(order.selectionSentAt)}` : " (not sent yet)"}</> : " · nothing selected yet"}.</p>
       <div className="mt-3 flex flex-wrap gap-3">
         <button type="button" className="btn-ghost !min-h-[40px] !px-4" disabled={busy} onClick={load} data-testid="admin-gallery-load">{busy ? "Loading…" : data ? "Refresh selection" : "View selection"}</button>
         {data && data.picks.length > 0 && <button type="button" className="btn-ghost !min-h-[40px] !px-4" onClick={() => { try { void navigator.clipboard.writeText(names); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* ignore */ } }} data-testid="admin-gallery-copy">{copied ? "Copied" : "Copy file names"}</button>}
+        {data && data.picks.length > 0 && <button type="button" className="btn-ghost !min-h-[40px] !px-4" onClick={() => downloadBlob(selectionDocx({ customer: order.customerName, reference: order.reference, event: order.eventType, sentAt: data.sentAt ? fmtDateTime(data.sentAt) : "" }, data.picks), `${order.reference}-album-selection.docx`)} data-testid="admin-gallery-doc">Download list (Word)</button>}
       </div>
       {err && <p role="alert" className="mt-2 text-[13px] text-flame-strong">{err}</p>}
       {data && (
@@ -621,6 +626,58 @@ function GalleryPicks({ token, order }: { token: string; order: AdminOrder }) {
           )}
         </div>
       )}
+      {(order.guests || []).length > 0 && (
+        <div className="mt-5" data-testid="admin-guests">
+          <p className="text-[12px] uppercase tracking-label text-mute">Friends &amp; family who opened the shared link ({order.guests!.length})</p>
+          <ul className="mt-2 divide-y divide-line border-y border-line text-[13px]">
+            {order.guests!.map((g, i) => (
+              <li key={i} className="flex items-center justify-between gap-3 py-2"><span className="min-w-0 truncate">{g.name} · {g.phone}</span><span className="shrink-0 text-mute">{g.visits > 1 ? `${g.visits} visits · ` : ""}{fmtDateTime(g.at)}</span></li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const STANDARD_CHECKS = ["Booking confirmed", "Photos culled and edited", "Photo gallery delivered", "Album selection received", "Album design shared for approval", "Album approved and sent to print", "Album delivered"];
+
+/** What the studio has done for this package. Ticks save straight away and the customer sees them on their page. */
+function ChecklistEditor({ token, order, onChange }: { token: string; order: AdminOrder; onChange: (o: AdminOrder) => void }) {
+  const items = order.checklist || [];
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const save = async (next: { t: string; d: boolean }[]) => {
+    setBusy(true); setErr("");
+    try { const r = await saveChecklist(token, order.reference, next); onChange({ ...order, checklist: r.checklist }); }
+    catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  const seed = () => {
+    const have = new Set(items.map((x) => x.t));
+    const extra = (order.packageDetails || []).filter((l) => !have.has(l) && !STANDARD_CHECKS.includes(l));
+    void save([...items, ...[...STANDARD_CHECKS.filter((x) => !have.has(x)), ...extra].map((t) => ({ t, d: false }))]);
+  };
+  return (
+    <div data-testid="admin-checklist">
+      <p className="text-[13px] text-mute">The customer sees this list and what is done on their page.</p>
+      {items.length > 0 && (
+        <ul className="mt-3 divide-y divide-line border-y border-line text-[14px]">
+          {items.map((c, i) => (
+            <li key={i} className="flex items-center gap-3 py-2.5">
+              <input type="checkbox" className="h-5 w-5 shrink-0 accent-ink" checked={c.d} disabled={busy} onChange={() => void save(items.map((x, j) => ({ t: x.t, d: j === i ? !x.d : x.d })))} aria-label={c.t} data-testid="admin-check" />
+              <span className={`min-w-0 flex-1 ${c.d ? "text-mute line-through" : ""}`}>{c.t}</span>
+              <button type="button" className="link-line shrink-0 text-[12px]" disabled={busy} onClick={() => void save(items.filter((_, j) => j !== i).map((x) => ({ t: x.t, d: x.d })))} aria-label={`Remove ${c.t}`}>Remove</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <input className="field-box !h-11 min-w-[200px] flex-1" placeholder="Add a step, e.g. Teaser video delivered" maxLength={120} value={text} onChange={(e) => setText(e.target.value)} aria-label="Add a checklist step" data-testid="admin-check-text" />
+        <button type="button" className="btn-ghost !min-h-[44px] !px-4" disabled={busy || !text.trim()} onClick={() => { const t = text.trim(); setText(""); void save([...items.map((x) => ({ t: x.t, d: x.d })), { t, d: false }]); }} data-testid="admin-check-add">Add</button>
+        <button type="button" className="btn-ghost !min-h-[44px] !px-4" disabled={busy} onClick={seed} data-testid="admin-check-seed">{items.length ? "Add standard steps" : "Fill from package"}</button>
+      </div>
+      {err && <p role="alert" className="mt-2 text-[13px] text-flame-strong">{err}</p>}
     </div>
   );
 }
