@@ -273,7 +273,7 @@ test("customer sees cash payments and the studio's extra links", async ({ page }
   await expect(page.getByTestId("acct-cash")).toContainText("Paid at studio");
   await expect(page.getByTestId("acct-cash")).toContainText("2026");
   await expect(page.getByTestId("acct-links").getByRole("link", { name: /Video/ })).toHaveAttribute("href", "https://youtu.be/abc");
-  await expect(page.getByTestId("acct-links").getByRole("link", { name: /Album review/ })).toBeVisible();
+  await expect(page.getByTestId("acct-links").getByRole("link", { name: /Album review/ })).toHaveCount(0);
 });
 
 test("phones get Save QR (and Share QR where supported) for the exact amount, under the QR", async ({ page }, info) => {
@@ -468,4 +468,15 @@ test("customer sees the delivery checklist with what is done", async ({ page }) 
   await expect(page.getByTestId("acct-checklist-progress")).toContainText("1 of 2 done");
   await expect(page.getByTestId("acct-check-item")).toHaveCount(2);
   await expect(page.getByTestId("acct-check-item").first()).toHaveAttribute("data-done", "1");
+});
+
+test("portal hides the Photos and album links; the album review link appears in the gallery", async ({ page }) => {
+  await mockGallery(page, { ...galleryOrder(), links: [{ label: "Photos", url: "https://drive.google.com/drive/folders/ABC1234567" }, { label: "Album review", url: "https://example.com/album" }, { label: "Reel", url: "https://example.com/reel" }] } as Order);
+  await login(page);
+  const links = page.getByTestId("acct-links");
+  await expect(links.getByRole("link", { name: /Reel/ })).toBeVisible();
+  await expect(links.getByRole("link", { name: /Photos/ })).toHaveCount(0);
+  await expect(links.getByRole("link", { name: /Album review/ })).toHaveCount(0);
+  await page.getByTestId("acct-gallery").click();
+  await expect(page.getByTestId("gallery-album-review")).toHaveAttribute("href", "https://example.com/album");
 });

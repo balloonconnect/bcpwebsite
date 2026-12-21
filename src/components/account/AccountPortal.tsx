@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy, ExternalLink, Loader2, Lock } from "lucide-react";
 import { EASE, SplitText } from "../AnimationWrapper";
 import { site, waLink } from "@/data/catalog";
-import { ApiError, PORTAL, albumReview, fetchStatus, fmtDateTime, inr, lookupOrder, submitProof, upiLink, type Order } from "@/lib/account/api";
+import { ApiError, PORTAL, albumReview, isAlbumLink, isPhotoLink, fetchStatus, fmtDateTime, inr, lookupOrder, submitProof, upiLink, type Order } from "@/lib/account/api";
 import UpiQr from "./UpiQr";
 import Gallery from "./Gallery";
 import { buildOrderPdf, docFileName, downloadBlob, type DocKind } from "@/lib/account/documents";
@@ -196,6 +196,7 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
   const due = order.balance > 0 && order.status !== "PENDING";
   const [checking, setChecking] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState<"" | "open" | "share">("");
+  const otherLinks = (order.links || []).filter((l) => !isAlbumLink(l.label) && !isPhotoLink(l));
 
   return (
     <div data-testid="acct-order">
@@ -237,12 +238,12 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
                 {tr("View & download photos")} <ExternalLink className="h-4 w-4" aria-hidden />
               </a>
             )}
-            {galleryOpen && <Gallery token={token} title={order.customerName} eventType={order.eventType} startDialog={galleryOpen === "share" ? "share" : ""} onClose={() => setGalleryOpen("")} />}
-            {order.links && order.links.length > 0 && (
+            {galleryOpen && <Gallery token={token} title={order.customerName} eventType={order.eventType} albumLinks={(order.links || []).filter((l) => isAlbumLink(l.label))} startDialog={galleryOpen === "share" ? "share" : ""} onClose={() => setGalleryOpen("")} />}
+            {otherLinks.length > 0 && (
               <div className="mt-6" data-testid="acct-links">
                 <p className="eyebrow">{tr("Your links")}</p>
                 <ul className="mt-3 flex flex-wrap gap-3">
-                  {order.links.map((l, i) => (
+                  {otherLinks.map((l, i) => (
                     <li key={i}>{l.locked || !l.url ? <span className="btn-ghost !min-h-[44px] !px-4 opacity-60" data-testid="acct-link-locked">{l.label} · {tr("Unlocks after")} {l.unlockText}</span> : <a className="btn-ghost !min-h-[44px] !px-4" href={l.url} target="_blank" rel="noopener noreferrer">{l.label} <ExternalLink className="ml-1 inline h-4 w-4" aria-hidden /></a>}</li>
                   ))}
                 </ul>

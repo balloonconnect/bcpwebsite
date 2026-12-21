@@ -133,3 +133,7 @@ export function upiLink(order: Pick<Order, "reference" | "balance">, amount = or
 }
 
 export const proofLink = (reference: string) => `${PORTAL.proofUrl}?ref=${encodeURIComponent(reference)}`;
+
+/** Album-review links are shown inside the photo gallery; photo links never (the gallery is the photo view). */
+export const isAlbumLink = (label: string) => /album|review/i.test(label || "");
+export const isPhotoLink = (l: { label: string; url?: string }) => /^photos?$/i.test((l.label || "").trim()) || /drive\.google\.com\/drive\/folders\//.test(l.url || "");

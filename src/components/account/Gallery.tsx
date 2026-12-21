@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import QRCode from "qrcode";
-import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Download, Expand, Heart, LayoutGrid, Link2, Loader2, Mail, MessageCircle, Monitor, Phone, Send, Share2, UserPlus, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowUp, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Download, Expand, Heart, LayoutGrid, Link2, Loader2, Mail, MessageCircle, Monitor, Phone, Send, Share2, UserPlus, X, ZoomIn, ZoomOut } from "lucide-react";
 import { site, telLink, waLink } from "@/data/catalog";
 import { ApiError, fetchGallery, fmtDateTime, guestGallery, photoUrl, saveGallery, shareLink, type GalleryFile } from "@/lib/account/api";
 import { downloadBlob } from "@/lib/account/documents";
@@ -38,7 +38,7 @@ function Dialog({ label, eyebrow, title, sub, onClose, children, testid }: { lab
 const btnLight = "btn-ghost !px-5";
 const btnDark = "btn-primary !px-5 hover:!border-brand hover:!bg-brand hover:!text-ink";
 
-export default function Gallery({ token = "", guest, title: titleProp = "", eventType: eventProp = "", startDialog = "", onClose }: { token?: string; guest?: GuestAccess; title?: string; eventType?: string; startDialog?: "" | "share"; onClose?: () => void }) {
+export default function Gallery({ token = "", guest, title: titleProp = "", eventType: eventProp = "", albumLinks = [], startDialog = "", onClose }: { albumLinks?: { label: string; url: string; locked?: boolean; unlockText?: string }[]; token?: string; guest?: GuestAccess; title?: string; eventType?: string; startDialog?: "" | "share"; onClose?: () => void }) {
   const { t: tr } = useLang();
   const [files, setFiles] = useState<GalleryFile[] | null>(null);
   const [error, setError] = useState("");
@@ -215,6 +215,9 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
               <p className="flex items-center gap-2 text-[14px] font-semibold"><LayoutGrid className="h-4 w-4" aria-hidden /> <span data-testid="gallery-count">{files.length} {tr("photos")}{saveState === "saving" ? ` · ${tr("Saving…")}` : saveState === "saved" ? ` · ${tr("Selection saved")}` : saveState === "error" ? ` · ${tr("Could not save")}` : ""}</span></p>
               <div className="flex flex-wrap gap-2.5" data-testid="gallery-actions">
                 {!isGuest && <button type="button" className={btnLight} onClick={() => setDlg("album")} data-testid="gallery-selection"><Heart className={`h-[18px] w-[18px] ${picks.length ? "fill-flame-strong text-flame-strong" : ""}`} aria-hidden /> {tr("Album selection")} <span className="font-normal text-mute">{picks.length}</span></button>}
+                {albumLinks.map((l, i) => l.locked || !l.url
+                  ? <span key={i} className={`${btnLight} opacity-60`} data-testid="gallery-album-review-locked"><BookOpen className="h-[18px] w-[18px]" aria-hidden /> {tr("Album review")} · {tr("Unlocks after")} {l.unlockText}</span>
+                  : <a key={i} className={btnLight} href={l.url} target="_blank" rel="noopener noreferrer" data-testid="gallery-album-review"><BookOpen className="h-[18px] w-[18px]" aria-hidden /> {l.label && /review/i.test(l.label) ? l.label : tr("Album review")}</a>)}
                 <button type="button" className={btnLight} onClick={() => setDlg("share")} data-testid="gallery-share"><Share2 className="h-[18px] w-[18px]" aria-hidden /> {tr("Share")}</button>
                 <button type="button" className={btnDark} onClick={() => setDlg("download")} disabled={!!busy} data-testid="gallery-download"><Download className="h-[18px] w-[18px]" aria-hidden /> {tr("Download files")} <ChevronDown className="h-3.5 w-3.5" aria-hidden /></button>
               </div>
