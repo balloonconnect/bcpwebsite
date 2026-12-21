@@ -436,6 +436,8 @@ test("sharing: the customer gets a friends-and-family link; a guest must give na
   await login(page);
   await page.getByTestId("acct-gallery-share").click();
   await expect(page.getByTestId("gallery-dlg-share")).toBeVisible();
+  await expect(page.getByTestId("gallery-copy-link")).toBeVisible();
+  await expect(page.getByTestId("gallery-dlg-share").getByRole("link")).toHaveCount(0);
   await expect(page.getByTestId("gallery-qr")).toBeVisible();
   await page.getByTestId("gallery-dlg-share-close").click();
   await page.getByTestId("gallery-close").click();

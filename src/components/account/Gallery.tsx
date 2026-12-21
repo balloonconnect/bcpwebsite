@@ -175,13 +175,6 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
     setDlg("");
     await zipParts(list, dlScope === "picks" ? tr("Album selection") : tr("All photos"), dlSize === "social" ? SOCIAL : "full");
   };
-  const shareText = `${title} — ${site.artist}`;
-  const channels = [
-    { label: "WhatsApp", href: `https://wa.me/?text=${encodeURIComponent(`${shareText} ${shareUrl}`)}` },
-    { label: "Telegram", href: `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}` },
-    { label: "Facebook", href: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}` },
-    { label: "Viber", href: `viber://forward?text=${encodeURIComponent(`${shareText} ${shareUrl}`)}` },
-  ];
   const logo = <Image src="/brand/bcp-logo-96.png" alt="" width={44} height={44} className="h-11 w-11 shrink-0" />;
   const pad = "mx-auto w-full max-w-[1100px] px-5 sm:px-8";
 
@@ -307,10 +300,7 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
       {dlg === "share" && (
         <Dialog testid="gallery-dlg-share" label={tr("Share gallery")} eyebrow={title} title={tr("Share gallery")} sub={tr("Send this link to friends and relatives. They enter their name and mobile number and the gallery opens.")} onClose={() => setDlg("")}>
           <button type="button" className={`${btnDark} w-full`} onClick={copyLink} disabled={!isGuest && !share} data-testid="gallery-copy-link"><Link2 className="h-[17px] w-[17px]" aria-hidden /> {copied ? tr("Link copied") : tr("Copy link")}</button>
-          <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            {channels.map((c) => <a key={c.label} className={`${btnLight} !px-2 ${!isGuest && !share ? "pointer-events-none opacity-40" : ""}`} href={c.href} target="_blank" rel="noreferrer">{c.label}</a>)}
-          </div>
-          <div className="mt-5 flex items-center gap-5 border border-line bg-bone p-4">
+          <div className="mt-4 flex items-center gap-5 border border-line bg-bone p-4">
             <div className="grid h-[132px] w-[132px] shrink-0 place-items-center bg-white">{qr && /* eslint-disable-next-line @next/next/no-img-element */ <img src={qr} alt={tr("QR code for the gallery link")} className="h-[112px] w-[112px]" data-testid="gallery-qr" />}</div>
             <div><p className="font-semibold">{tr("Open on another device")}</p><p className="mt-1 text-[14px] text-mute">{tr("Scan with your phone camera.")}</p></div>
           </div>
