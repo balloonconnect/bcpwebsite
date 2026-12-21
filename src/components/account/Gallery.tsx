@@ -46,6 +46,7 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
   const [sentAt, setSentAt] = useState("");
   const [saveState, setSaveState] = useState<"" | "saving" | "saved" | "error">("");
   const [set, setSet] = useState("");
+  const [sort, setSort] = useState<"" | "az" | "za">("");
     const [open, setOpen] = useState(-1);
     useEffect(() => { setZoom(1); }, [open]);
   const [busy, setBusy] = useState("");
@@ -99,7 +100,12 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
 
   const pickSet = useMemo(() => new Set(picks), [picks]);
   const sets = useMemo(() => Array.from(new Set((files || []).map((f) => f.set))), [files]);
-  const shown = useMemo(() => (files || []).filter((f) => (!set || f.set === set)), [files, set]);
+  const shown = useMemo(() => {
+    const list = (files || []).filter((f) => (!set || f.set === set));
+    if (!sort) return list;
+    const cmp = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+    return [...list].sort((a, b) => (sort === "az" ? cmp(a.name, b.name) : cmp(b.name, a.name)));
+  }, [files, set, sort]);
   const toggle = useCallback((id: string) => { dirty.current = true; setNote(""); setPicks((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])); }, []);
 
   const sendSelection = async () => {
@@ -226,8 +232,15 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
             </div>
             {(note || busy) && <p role="status" className="mt-3 border border-line bg-bone px-4 py-3 text-[13px]" data-testid="gallery-note">{busy || note}</p>}
 
+            <div className="mt-6 flex flex-wrap items-center gap-2 text-[12px] uppercase tracking-label" role="group" aria-label={tr("Sort photos")} data-testid="gallery-sort">
+              <span className="mr-1 text-mute">{tr("Sort by name")}</span>
+              {([["", tr("Original")], ["az", "A → Z"], ["za", "Z → A"]] as const).map(([id, label]) => (
+                <button key={id} type="button" aria-pressed={sort === id} onClick={() => setSort(id)} className={`inline-flex min-h-[40px] items-center rounded-full border px-4 transition-colors duration-300 ${sort === id ? "border-ink bg-ink text-paper" : "border-line text-ink hover:border-ink"}`} data-testid={`gallery-sort-${id || "orig"}`}>{label}</button>
+              ))}
+            </div>
+
             {sets.length > 1 && (
-              <div role="tablist" aria-label={tr("Filter by type")} className="no-scrollbar -mx-[var(--gutter)] mt-6 flex gap-2 overflow-x-auto px-[var(--gutter)] pb-1" data-testid="gallery-filters">
+              <div role="tablist" aria-label={tr("Filter by type")} className="no-scrollbar -mx-[var(--gutter)] mt-3 flex gap-2 overflow-x-auto px-[var(--gutter)] pb-1" data-testid="gallery-filters">
                 {[["", tr("All")], ...sets.filter(Boolean).map((x) => [x, x])].map(([id, label]) => {
                   const n = id ? files.filter((f) => f.set === id).length : files.length;
                   return (

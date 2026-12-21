@@ -340,6 +340,11 @@ test("customer opens the in-site gallery, selects favourites (auto-saved) and se
   await expect(page.getByTestId("gallery-selected")).toContainText("2 selected");
   await expect.poll(() => calls.some((c) => c.action === "gallerySave" && !c.submit && c.picks?.length === 2)).toBe(true);
   await expect(page.getByTestId("gallery-count")).toContainText("Selection saved");
+  await page.getByTestId("gallery-sort-za").click();
+  await expect(page.getByTestId("gallery-photo").first()).toHaveAttribute("aria-label", /M_001/);
+  await page.getByTestId("gallery-sort-az").click();
+  await expect(page.getByTestId("gallery-photo").first()).toHaveAttribute("aria-label", /IMG_001/);
+  await page.getByTestId("gallery-sort-orig").click();
   await page.getByTestId("gallery-selection").click();
   await expect(page.getByTestId("gallery-album-list").locator("li")).toHaveCount(2);
   const tiles = await page.getByTestId("gallery-album-list").locator("li").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
