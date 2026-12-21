@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import QRCode from "qrcode";
-import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Download, Expand, Heart, LayoutGrid, Link2, Loader2, Mail, MessageCircle, Monitor, Phone, Send, Share2, UserPlus, X } from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Download, Expand, Heart, LayoutGrid, Link2, Loader2, Mail, MessageCircle, Monitor, Phone, Send, Share2, UserPlus, X, ZoomIn, ZoomOut } from "lucide-react";
 import { site, telLink, waLink } from "@/data/catalog";
 import { ApiError, fetchGallery, fmtDateTime, guestGallery, photoUrl, saveGallery, shareLink, type GalleryFile } from "@/lib/account/api";
 import { downloadBlob } from "@/lib/account/documents";
@@ -47,6 +47,7 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
   const [saveState, setSaveState] = useState<"" | "saving" | "saved" | "error">("");
   const [set, setSet] = useState("");
     const [open, setOpen] = useState(-1);
+    useEffect(() => { setZoom(1); }, [open]);
   const [busy, setBusy] = useState("");
   const [sending, setSending] = useState(false);
   const [note, setNote] = useState("");
@@ -62,6 +63,7 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
   const [copied, setCopied] = useState(false);
   const top = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(1);
   const shareUrl = `${typeof window !== "undefined" ? window.location.origin : site.url}/gallery/${share ? `?g=${share}` : ""}`;
   const loaded = useRef(false);
   const dirty = useRef(false);
@@ -327,12 +329,12 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
         <Dialog testid="gallery-dlg-album" label={tr("Album selection")} eyebrow={title} title={tr("Album selection")} sub={`${picks.length} ${tr("selected")}${sentAt ? ` · ${tr("Sent to studio")} ${fmtDateTime(sentAt)}` : ""}`} onClose={() => setDlg("")}>
           <p className="text-[15px] text-mute">{tr("Tap the heart on the photos you want in your album. Send your selection to the studio to start the album design — you can still change it and send it again.")}</p>
           {selected.length > 0 ? (
-            <ul className="mt-4 grid max-h-[40vh] grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-4" data-testid="gallery-album-list">
+            <ul className="mt-5 grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3" data-testid="gallery-album-list">
               {selected.map((f) => (
-                <li key={f.id} className="relative aspect-square overflow-hidden rounded-[4px] bg-ink/[0.06]">
+                <li key={f.id} className="relative aspect-square overflow-hidden rounded-[4px] bg-bone">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {f.t && <img src={photoUrl(f, 240)} alt={f.name} referrerPolicy="no-referrer" className="h-full w-full object-cover" />}
-                  <button type="button" onClick={() => toggle(f.id)} aria-label={`${tr("Remove from album selection")} ${f.name}`} className="absolute right-1 top-1 grid h-7 w-7 place-items-center rounded-full bg-white/90 shadow" data-testid="gallery-album-remove"><X className="h-4 w-4" aria-hidden /></button>
+                  {f.t && <img src={photoUrl(f, 320)} alt={f.name} referrerPolicy="no-referrer" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />}
+                  <button type="button" onClick={() => toggle(f.id)} aria-label={`${tr("Remove from album selection")} ${f.name}`} className="absolute right-1.5 top-1.5 grid h-8 w-8 place-items-center rounded-full bg-white/95 shadow" data-testid="gallery-album-remove"><X className="h-4 w-4" aria-hidden /></button>
                 </li>
               ))}
             </ul>
@@ -345,16 +347,26 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
       {cur && (
         <div className="fixed inset-0 z-30 flex flex-col bg-black text-white" role="dialog" aria-modal="true" aria-label={cur.name} data-testid="gallery-viewer"
           onTouchStart={(e) => { touchX.current = e.touches[0].clientX; }}
-          onTouchEnd={(e) => { const dx = e.changedTouches[0].clientX - touchX.current; if (Math.abs(dx) > 60) setOpen((i) => Math.max(0, Math.min(shown.length - 1, i + (dx < 0 ? 1 : -1)))); }}>
+          onTouchEnd={(e) => { const dx = e.changedTouches[0].clientX - touchX.current; if (zoom === 1 && Math.abs(dx) > 60) setOpen((i) => Math.max(0, Math.min(shown.length - 1, i + (dx < 0 ? 1 : -1)))); }}>
           <div className="flex items-center justify-between gap-3 px-4 py-3 text-[13px]">
             <span className="truncate" data-testid="gallery-viewer-title">{cur.name} · {open + 1} / {shown.length}</span>
             <button type="button" onClick={() => setOpen(-1)} aria-label={tr("Close photo")} className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10" data-testid="gallery-viewer-close"><X className="h-5 w-5" aria-hidden /></button>
           </div>
-          <div className="relative flex min-h-0 flex-1 items-center justify-center">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img key={cur.id} src={photoUrl(cur, 1600)} alt={cur.name} referrerPolicy="no-referrer" className="max-h-full max-w-full object-contain" data-testid="gallery-viewer-img" />
-            {open > 0 && <button type="button" onClick={() => setOpen(open - 1)} aria-label={tr("Previous photo")} className="absolute left-2 flex h-12 w-12 items-center justify-center rounded-full bg-white/15"><ChevronLeft className="h-6 w-6" aria-hidden /></button>}
-            {open < shown.length - 1 && <button type="button" onClick={() => setOpen(open + 1)} aria-label={tr("Next photo")} className="absolute right-2 flex h-12 w-12 items-center justify-center rounded-full bg-white/15" data-testid="gallery-next"><ChevronRight className="h-6 w-6" aria-hidden /></button>}
+          <div className="relative min-h-0 flex-1">
+            <div className="absolute inset-0 flex overflow-auto" style={{ touchAction: zoom > 1 ? "pan-x pan-y" : "pan-y" }} data-testid="gallery-viewer-pane">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img key={cur.id} src={photoUrl(cur, zoom > 1 ? 2400 : 1600)} alt={cur.name} referrerPolicy="no-referrer" draggable={false}
+                onDoubleClick={() => setZoom((z) => (z > 1 ? 1 : 2.5))}
+                className={`m-auto select-none ${zoom > 1 ? "max-w-none shrink-0 cursor-zoom-out" : "max-h-full max-w-full cursor-zoom-in object-contain"}`}
+                style={zoom > 1 ? { width: `${zoom * 100}%`, height: "auto" } : undefined} data-testid="gallery-viewer-img" />
+            </div>
+            <div className="absolute bottom-3 right-3 flex items-center gap-1 rounded-full bg-black/60 p-1 text-white backdrop-blur" data-testid="gallery-viewer-zoom">
+              <button type="button" onClick={() => setZoom((z) => Math.max(1, +(z - 0.75).toFixed(2)))} disabled={zoom <= 1} aria-label={tr("Zoom out")} className="grid h-10 w-10 place-items-center rounded-full hover:bg-white/15 disabled:opacity-40" data-testid="gallery-zoom-out"><ZoomOut className="h-5 w-5" aria-hidden /></button>
+              <span className="w-12 text-center text-[12px] tabular-nums" data-testid="gallery-zoom-level">{Math.round(zoom * 100)}%</span>
+              <button type="button" onClick={() => setZoom((z) => Math.min(5, +(z + 0.75).toFixed(2)))} disabled={zoom >= 5} aria-label={tr("Zoom in")} className="grid h-10 w-10 place-items-center rounded-full hover:bg-white/15 disabled:opacity-40" data-testid="gallery-zoom-in"><ZoomIn className="h-5 w-5" aria-hidden /></button>
+            </div>
+            {open > 0 && zoom === 1 && <button type="button" onClick={() => setOpen(open - 1)} aria-label={tr("Previous photo")} className="absolute left-2 top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/15"><ChevronLeft className="h-6 w-6" aria-hidden /></button>}
+            {open < shown.length - 1 && zoom === 1 && <button type="button" onClick={() => setOpen(open + 1)} aria-label={tr("Next photo")} className="absolute right-2 top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/15" data-testid="gallery-next"><ChevronRight className="h-6 w-6" aria-hidden /></button>}
           </div>
           <div className="flex items-center justify-center gap-4 px-4 py-4">
             {!isGuest && (

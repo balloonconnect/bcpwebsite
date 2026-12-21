@@ -342,6 +342,8 @@ test("customer opens the in-site gallery, selects favourites (auto-saved) and se
   await expect(page.getByTestId("gallery-count")).toContainText("Selection saved");
   await page.getByTestId("gallery-selection").click();
   await expect(page.getByTestId("gallery-album-list").locator("li")).toHaveCount(2);
+  const tiles = await page.getByTestId("gallery-album-list").locator("li").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
+  for (const [w, h] of tiles) expect(Math.abs(w - h)).toBeLessThanOrEqual(1);
   await page.getByTestId("gallery-album-remove").first().click();
   await expect(page.getByTestId("gallery-album-list").locator("li")).toHaveCount(1);
   await page.getByTestId("gallery-dlg-album-close").click();
@@ -365,6 +367,15 @@ test("gallery viewer: next photo, select, download one photo and a zip of the se
   await page.getByTestId("gallery-next").click();
   await expect(page.getByTestId("gallery-viewer-title")).toContainText("IMG_002.jpg");
   await expect(page.getByTestId("gallery-viewer-heart")).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("gallery-zoom-in").click();
+  await expect(page.getByTestId("gallery-zoom-level")).toHaveText("175%");
+  const zw = await page.getByTestId("gallery-viewer-img").evaluate((e) => e.getBoundingClientRect().width / (e.parentElement as HTMLElement).clientWidth);
+  expect(zw).toBeGreaterThan(1.6);
+  await page.getByTestId("gallery-zoom-out").click();
+  await expect(page.getByTestId("gallery-zoom-level")).toHaveText("100%");
+  await page.getByTestId("gallery-viewer-img").dblclick();
+  await expect(page.getByTestId("gallery-zoom-level")).toHaveText("250%");
+  await page.getByTestId("gallery-zoom-out").click(); await page.getByTestId("gallery-zoom-out").click();
   await page.getByTestId("gallery-viewer-download").click();
   await expect(page.getByTestId("gallery-viewer-menu")).toContainText("For social media");
   const [one] = await Promise.all([page.waitForEvent("download"), page.getByTestId("gallery-viewer-dl-original").click()]);

@@ -240,6 +240,8 @@ export const TA: Record<string, string> = {
   "Browse your photos, add favourites to your album selection and download them in original or social media size.": "உங்கள் புகைப்படங்களைப் பாருங்கள், ஆல்பம் தேர்வில் சேர்த்து, அசல் அல்லது சமூக ஊடக அளவில் பதிவிறக்கவும்.",
   "Filter by type": "வகை வாரியாக",
   "Photo": "புகைப்படம்",
+  "Zoom in": "பெரிதாக்கு",
+  "Zoom out": "சிறிதாக்கு",
   "View gallery": "கேலரியைப் பார்க்க",
   "The collection": "தொகுப்பு",
   "Photos": "புகைப்படங்கள்",
