@@ -7,6 +7,7 @@ import { catalogue, type PackageConcept } from "@/data/pricing";
 import { DEFAULT_ITEM_PRICES, itemLabel, type ItemPrice } from "@/data/itemPrices";
 import { PackagesTab, PricesTab } from "./CatalogAdmin";
 import { ShootsTab, FinanceTab } from "./OpsAdmin";
+import NotificationBell from "./NotificationBell";
 import { fmtDateTime, inr } from "@/lib/account/api";
 import { buildOrderPdf, deliveryMessage, deliveryState, docFileName, downloadBlob, whatsappLink, whatsappMessage, type DocKind } from "@/lib/account/documents";
 import { GOOGLE_CLIENT_ID, STATUS_TEXT, decide, deleteOrder, markNotesSeen, getCatalog, getProof, listOrders, recordCash, saveDetails, saveOrder, setStage, type AdminOrder, type DetailsForm, type OrderForm } from "@/lib/admin/api";
@@ -91,6 +92,18 @@ export default function AdminPanel() {
     setReady(true);
   }, [load]);
 
+  // Quietly re-check for new customer requests every minute while the page is open, so the bell stays current.
+  useEffect(() => {
+    if (!token) return;
+    const tick = async () => {
+      if (document.visibilityState !== "visible") return;
+      try { const d = await listOrders(token); setOrders(d.orders); } catch { /* the next tick tries again */ }
+    };
+    const id = window.setInterval(tick, 60000);
+    document.addEventListener("visibilitychange", tick);
+    return () => { window.clearInterval(id); document.removeEventListener("visibilitychange", tick); };
+  }, [token]);
+
   const onCredential = useCallback((idToken: string) => {
     store.set(idToken);
     setToken(idToken);
@@ -118,7 +131,9 @@ export default function AdminPanel() {
           <div className="mt-10" data-testid="admin-root">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-5">
               <p className="text-[13px] text-mute">Signed in as <span className="text-ink">{admin}</span></p>
-              <div className="flex flex-wrap gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <NotificationBell orders={orders} onOpen={(ref) => { setTab("orders"); setFilter("all"); setQ(""); setForm(null); setSel(ref); window.setTimeout(() => document.querySelector("[data-testid=admin-detail]")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}
+                  onMarkAllRead={async () => { const ids = orders.filter((o) => (o.unreadNotes || 0) > 0).map((o) => o.reference); await Promise.all(ids.map((r) => markNotesSeen(token, r))); setOrders((l) => l.map((o) => (ids.includes(o.reference) ? { ...o, unreadNotes: 0 } : o))); }} />
                 <button type="button" className="btn-primary" onClick={() => { setForm({ ...EMPTY }); setSel(null); }} data-testid="admin-new"><Plus className="h-4 w-4" aria-hidden /> New order</button>
                 <button type="button" className="btn-ghost" onClick={() => load(token)}>Refresh</button>
                 <button type="button" className="link-line self-center" onClick={signOut}>Sign out</button>
@@ -191,6 +206,22 @@ export default function AdminPanel() {
         )}
       </div>
     </div>
+  );
+}
+
+/** A collapsible block. Content stays mounted (just hidden) so form state is never lost when a section is closed. */
+function Section({ id, title, hint, defaultOpen = false, children }: { id: string; title: string; hint?: string; defaultOpen?: boolean; children: React.ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className="border-b border-line" data-testid={`secbox-${id}`}>
+      <h3>
+        <button type="button" className="flex w-full items-center justify-between gap-4 py-4 text-left" aria-expanded={open} aria-controls={`sec-body-${id}`} onClick={() => setOpen((v) => !v)} data-testid={`sec-${id}`}>
+          <span className="min-w-0"><span className="block text-[12px] uppercase tracking-label">{title}</span>{hint && !open && <span className="mt-1 block truncate text-[13px] text-mute">{hint}</span>}</span>
+          <span aria-hidden className="shrink-0 text-[18px] leading-none text-mute">{open ? "−" : "+"}</span>
+        </button>
+      </h3>
+      <div id={`sec-body-${id}`} hidden={!open} className={open ? "grid gap-5 pb-6" : "hidden"}>{children}</div>
+    </section>
   );
 }
 
@@ -270,18 +301,17 @@ function Detail({ token, order, stages, packages, prices, onChange, onEdit, onDe
           </div>
         </div>
       )}
-      <dl className="mt-6 divide-y divide-line border-y border-line text-[15px]">
-        {[["Event", `${order.eventType}${order.eventDate ? ` · ${order.eventDate}` : ""}`], ["Total", inr(order.total)], ["Paid", inr(order.paid)], ["Balance", inr(order.balance)], ["Status", STATUS_TEXT[order.status]]].map(([k, v]) => (
-          <div key={k} className="flex justify-between gap-6 py-3"><dt className="text-mute">{k}</dt><dd>{v}</dd></div>
+      <p className="mt-5 text-[14px] text-mute">{order.eventType}{order.eventDate ? ` · ${order.eventDate}` : ""} · <span className="uppercase tracking-label text-ink">{STATUS_TEXT[order.status]}</span></p>
+      <dl className="mt-4 grid grid-cols-3 divide-x divide-line border-y border-line text-center" data-testid="admin-summary">
+        {[["Total", inr(order.total)], ["Paid", inr(order.paid)], ["Balance", inr(order.balance)]].map(([k, v]) => (
+          <div key={k} className="py-3"><dt className="text-[12px] uppercase tracking-label text-mute">{k}</dt><dd className="mt-1 text-[1.1rem]">{v}</dd></div>
         ))}
       </dl>
 
-      <CashPayment token={token} order={order} onChange={onChange} />
-
-      <PackageAndDocs token={token} order={order} packages={packages} prices={prices} onChange={onChange} />
+      {order.status === "PENDING" && <Review token={token} order={order} onChange={onChange} />}
 
       {order.customerNotes && order.customerNotes.length > 0 && (
-        <div className="mt-8 rounded-[4px] border border-line p-4" data-testid="admin-comments">
+        <div className="mt-6 rounded-[4px] border border-line p-4" data-testid="admin-comments">
           <div className="flex items-center justify-between gap-3">
             <p className="label">Customer comments{(order.unreadNotes || 0) > 0 ? ` · ${order.unreadNotes} new` : ""}</p>
             {(order.unreadNotes || 0) > 0 && <button type="button" className="link-line text-[13px]" onClick={async () => { try { await markNotesSeen(token, order.reference); onChange({ ...order, unreadNotes: 0 }); } catch (e) { setMsg((e as Error).message); } }} data-testid="admin-comments-read">Mark as read</button>}
@@ -289,7 +319,7 @@ function Detail({ token, order, stages, packages, prices, onChange, onEdit, onDe
           <ul className="mt-3 space-y-3 text-[14px]">
             {[...order.customerNotes].reverse().map((n, i) => (
               <li key={`${n.at}-${i}`} className="border-l-2 border-flame-strong pl-3">
-                <p className="text-[12px] uppercase tracking-label text-mute">{fmtDateTime(n.at)} · {n.kind === "approve" ? "Approved the album" : "Asked for changes"}</p>
+                <p className="text-[12px] uppercase tracking-label text-mute">{fmtDateTime(n.at)} · {n.kind === "approve" ? "Approved the album" : n.kind === "selection" ? "Submitted photo selection" : "Asked for changes"}</p>
                 <p className="mt-1 whitespace-pre-wrap">{n.text || "No comment"}</p>
               </li>
             ))}
@@ -297,7 +327,7 @@ function Detail({ token, order, stages, packages, prices, onChange, onEdit, onDe
         </div>
       )}
 
-      <div className="mt-8">
+      <div className="mt-6">
         <label htmlFor="stage" className="label">Progress stage (shown to the customer)</label>
         <select id="stage" className="field-box mt-2" value={order.stage || "Booked"} disabled={stageBusy} onChange={(e) => changeStage(e.target.value)} data-testid="admin-stage">
           {stages.map((s) => <option key={s} value={s}>{s}</option>)}
@@ -311,24 +341,32 @@ function Detail({ token, order, stages, packages, prices, onChange, onEdit, onDe
         )}
       </div>
 
-      {order.milestones && (
-        <ul className="mt-8 divide-y divide-line border-y border-line text-[14px]" aria-label="Payment plan" data-testid="admin-milestones">
-          {order.milestones.map((m) => (
-            <li key={m.key} className="flex justify-between gap-4 py-2.5">
-              <span>{m.pct}% · {m.label}{m.delivers ? <span className="block text-[12px] text-mute">Delivers: {m.delivers}</span> : null}</span>
-              <span className="text-mute">{inr(m.amount)} · {m.status === "paid" ? "Paid" : m.status === "proof_pending" ? "Proof pending" : m.status === "due" ? "Due now" : "Upcoming"}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {order.ledger.some((l) => l.utr !== "CASH") && (
-        <ul className="mt-8 space-y-2 text-[14px] text-mute" aria-label="Verified payments">
-          {order.ledger.filter((l) => l.utr !== "CASH").map((l, i) => <li key={i} className="flex justify-between gap-4"><span>{fmtDateTime(l.at)} · {l.mode || "UPI"} · {l.pct ?? 0}% · UTR …{l.utr} · {l.by}</span><span className="text-ink">{inr(l.amount)}</span></li>)}
-        </ul>
-      )}
-
-      {order.status === "PENDING" && <Review token={token} order={order} onChange={onChange} />}
+      <div className="mt-6 border-t border-line">
+        <Section id="payments" title="Payments" hint={`${inr(order.paid)} paid · ${inr(order.balance)} to go`} defaultOpen>
+          <CashPayment token={token} order={order} onChange={onChange} />
+          {order.milestones && (
+            <ul className="divide-y divide-line border-y border-line text-[14px]" aria-label="Payment plan" data-testid="admin-milestones">
+              {order.milestones.map((m) => (
+                <li key={m.key} className="flex justify-between gap-4 py-2.5">
+                  <span>{m.pct}% · {m.label}{m.delivers ? <span className="block text-[12px] text-mute">Delivers: {m.delivers}</span> : null}</span>
+                  <span className="text-mute">{inr(m.amount)} · {m.status === "paid" ? "Paid" : m.status === "proof_pending" ? "Proof pending" : m.status === "due" ? "Due now" : "Upcoming"}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {order.ledger.some((l) => l.utr !== "CASH") && (
+            <ul className="space-y-2 text-[14px] text-mute" aria-label="Verified payments">
+              {order.ledger.filter((l) => l.utr !== "CASH").map((l, i) => <li key={i} className="flex justify-between gap-4"><span>{fmtDateTime(l.at)} · {l.mode || "UPI"} · {l.pct ?? 0}% · UTR …{l.utr} · {l.by}</span><span className="text-ink">{inr(l.amount)}</span></li>)}
+            </ul>
+          )}
+        </Section>
+        <Section id="docs" title="Package & documents" hint={order.packageName || "No package name set"}>
+          <PackageAndDocs token={token} order={order} packages={packages} prices={prices} onChange={onChange} />
+        </Section>
+        <Section id="delivery" title="Photos & delivery" hint={order.driveUrl ? "Photo folder linked" : "No photo folder yet"}>
+          <Deliveries order={order} />
+        </Section>
+      </div>
     </section>
   );
 }
@@ -412,27 +450,31 @@ function OrderEditor({ token, stages, nextRef, initial, packages, prices, onSave
       <h2 className="font-display text-[1.75rem]">{f.existing ? `Edit ${f.reference}` : "New order"}</h2>
       {!f.existing && field("reference", "Booking reference", { placeholder: nextRef ? `Auto: ${nextRef}` : "Auto-generated", autoCapitalize: "characters" })}
       {!f.existing && <p className="-mt-3 text-[13px] text-mute" data-testid="admin-ref-hint">Leave blank and the next reference{nextRef ? ` (${nextRef})` : ""} is generated automatically. The customer signs in with it and their mobile number.</p>}
-      {field("customerName", "Customer name")}
-      {field("phone", "Mobile number", { type: "tel", inputMode: "tel", placeholder: "98765 43210" })}
-      {field("email", "Email (optional)", { type: "email" })}
-      {field("eventType", "Event type", { placeholder: "Wedding, Baby shoot…" })}
-      {field("eventDate", "Event date", { type: "date" })}
+      <Section id="customer" title="Customer & event" hint={[f.customerName, f.eventType, f.eventDate].filter(Boolean).join(" · ") || "Name, mobile, event"} defaultOpen>
+        {field("customerName", "Customer name")}
+        {field("phone", "Mobile number", { type: "tel", inputMode: "tel", placeholder: "98765 43210" })}
+        {field("email", "Email (optional)", { type: "email" })}
+        {field("eventType", "Event type", { placeholder: "Wedding, Baby shoot…" })}
+        {field("eventDate", "Event date", { type: "date" })}
+      </Section>
       <PackageFields f={f} setF={setF} packages={packages} prices={prices} />
-      {field("paid", "Paid so far (₹)", { inputMode: "decimal" })}
-      <div>
-        <label htmlFor="of-stage" className="label">Progress stage</label>
-        <select id="of-stage" className="field-box mt-2" value={f.stage} onChange={set("stage")}>
-          <option value="">Not set</option>
-          {stages.map((s) => <option key={s} value={s}>{s}</option>)}
-        </select>
-      </div>
-      {field("driveUrl", "Photos Google Drive link (optional)", { placeholder: "https://drive.google.com/…" })}
-      <div>
-        <label htmlFor="of-drive-unlock" className="label">Customer sees the photos link after paying</label>
-        <select id="of-drive-unlock" data-testid="admin-drive-unlock" className="field-box mt-2" value={f.driveUnlock} onChange={(e) => setF((p: OrderForm) => ({ ...p, driveUnlock: Number(e.target.value) }))}>
-          {unlockOptions(f.payPlan).map((o) => <option key={o.v} value={o.v}>{o.t}</option>)}
-        </select>
-      </div>
+      <Section id="gallery" title="Photo gallery & progress" hint={f.driveUrl ? "Drive folder linked" : "No photo folder yet"}>
+        {field("driveUrl", "Photos Google Drive folder link (the customer sees these photos on the site, never the Drive link)", { placeholder: "https://drive.google.com/drive/folders/…" })}
+        <div>
+          <label htmlFor="of-drive-unlock" className="label">Customer sees the photos after paying</label>
+          <select id="of-drive-unlock" data-testid="admin-drive-unlock" className="field-box mt-2" value={f.driveUnlock} onChange={(e) => setF((p: OrderForm) => ({ ...p, driveUnlock: Number(e.target.value) }))}>
+            {unlockOptions(f.payPlan).map((o) => <option key={o.v} value={o.v}>{o.t}</option>)}
+          </select>
+        </div>
+        {field("paid", "Paid so far (₹)", { inputMode: "decimal" })}
+        <div>
+          <label htmlFor="of-stage" className="label">Progress stage</label>
+          <select id="of-stage" className="field-box mt-2" value={f.stage} onChange={set("stage")}>
+            <option value="">Not set</option>
+            {stages.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </div>
+      </Section>
       {err && <p role="alert" className="text-[14px] text-flame-strong" data-testid="admin-form-error">{err}</p>}
       <div className="flex gap-3">
         <button type="submit" className="btn-primary" disabled={busy} data-testid="admin-save">{busy ? "Saving…" : f.existing ? "Save changes" : "Create order"}</button>
@@ -531,14 +573,21 @@ function PackageAndDocs({ token, order, packages, prices, onChange }: { token: s
         <a className="btn-ghost !min-h-[40px] !px-4" href={wa("invoice")} target="_blank" rel="noreferrer" data-testid="admin-wa-invoice">Invoice</a>
         {order.balance > 0 && <a className="btn-ghost !min-h-[40px] !px-4" href={wa("reminder")} target="_blank" rel="noreferrer" data-testid="admin-wa-reminder">Payment reminder</a>}
       </div>
-      {(() => {
+      {err && <p role="alert" className="mt-3 text-[13px] text-flame-strong">{err}</p>}
+      {editing && <DetailsEditor key={editing} token={token} order={order} openWithItem={editing === "item"} packages={packages} prices={prices} onSaved={(o) => { onChange({ ...order, ...o }); setEditing(""); }} onCancel={() => setEditing("")} />}
+    </div>
+  );
+}
+
+/** WhatsApp access guides for each thing the customer receives (photos folder and extra links). */
+function Deliveries({ order }: { order: AdminOrder }) {
         const deliveries = [
           ...(order.driveUrl ? [{ label: "Photos", url: order.driveUrl, level: order.driveUnlock || 2, kind: "photos" as const }] : []),
           ...(order.links || []).filter((l) => l.url).map((l) => ({ label: l.label || "Link", url: l.url, level: l.unlock || 2, kind: "link" as const })),
         ];
-        if (!deliveries.length) return null;
+        if (!deliveries.length) return <p className="text-[14px] text-mute">Add the Google Drive photo folder (Edit → Photo gallery) or links to send delivery guides here.</p>;
         return (
-          <div className="mt-6" data-testid="admin-deliveries">
+          <div data-testid="admin-deliveries">
             <p className="text-[12px] uppercase tracking-label text-mute">Send delivery access on WhatsApp</p>
             <ul className="mt-2 divide-y divide-line border-y border-line text-[14px]">
               {deliveries.map((d, i) => {
@@ -557,11 +606,6 @@ function PackageAndDocs({ token, order, packages, prices, onChange }: { token: s
             <p className="mt-2 text-[12px] text-mute">Once the customer has paid enough, the message is a step-by-step guide to open it in their portal (the Drive link is never pasted); otherwise it says how much more unlocks it.</p>
           </div>
         );
-      })()}
-      {err && <p role="alert" className="mt-3 text-[13px] text-flame-strong">{err}</p>}
-      {editing && <DetailsEditor key={editing} token={token} order={order} openWithItem={editing === "item"} packages={packages} prices={prices} onSaved={(o) => { onChange({ ...order, ...o }); setEditing(""); }} onCancel={() => setEditing("")} />}
-    </div>
-  );
 }
 
 /** Payment stages: the standard 10 / 50 / 30 / 10 split, or four custom percentages that must total 100. */
@@ -644,6 +688,7 @@ function PackageFields({ f, setF, packages, prices }: { f: DetailsForm; setF: Re
   };
   return (
     <>
+      <Section id="package" title="Package & price" hint={`${f.packageName || "No package name"} · ${inr(grandTotal)}`} defaultOpen>
       <div data-testid="admin-picker">
         <label htmlFor="of-pick" className="label">Start from one of our website packages</label>
         <select id="of-pick" className="field-box mt-2" value={pick} onChange={(e) => choose(e.target.value)} data-testid="admin-pick">
@@ -716,6 +761,9 @@ function PackageFields({ f, setF, packages, prices }: { f: DetailsForm; setF: Re
         {extras > 0 && <div className="flex justify-between py-2"><dt className="text-mute">Additional items</dt><dd>{inr(extras)}</dd></div>}
         <div className="flex justify-between py-2"><dt>Order total</dt><dd>{inr(grandTotal)}</dd></div>
       </dl>
+      </Section>
+
+      <Section id="stages" title="Payment stages & delivery plan" hint={`${f.payPlan.map(pctText).join(" / ")}`}>
       <PayPlanField f={f} setF={setF} />
       <p className="-mt-3 text-[13px] text-mute" data-testid="admin-split">Payment plan: {inr(split[0])} booking · {inr(split[1])} photos · {inr(split[2])} video &amp; album layout · {inr(split[3])} album &amp; frame{extras > 0 ? " (incl. additional items)" : ""}</p>
 
@@ -735,8 +783,9 @@ function PackageFields({ f, setF, packages, prices }: { f: DetailsForm; setF: Re
           </div>
         ))}
       </fieldset>
+      </Section>
 
-
+      <Section id="links" title="Links for the customer" hint={f.links.length ? `${f.links.length} link${f.links.length > 1 ? "s" : ""}` : "None yet — video, album review, reel…"}>
       <fieldset className="grid gap-3" data-testid="admin-links">
         <legend className="label">Links for the customer — video, album review, reel… (all optional)</legend>
         {f.links.map((l, i) => (
@@ -755,11 +804,14 @@ function PackageFields({ f, setF, packages, prices }: { f: DetailsForm; setF: Re
           {["Video", "Album review", "Highlight video", "Reel", "Other"].map((x) => <option key={x} value={x}>{x}</option>)}
         </select>
       </fieldset>
+      </Section>
 
+      <Section id="message" title="Message for the customer" hint={f.customerNote || "Nothing yet"}>
       <div>
-        <label htmlFor="of-customerNote" className="label">Message for the customer (shown on their portal)</label>
+        <label htmlFor="of-customerNote" className="sr-only">Message for the customer (shown on their portal)</label>
         <textarea id="of-customerNote" className="field-box mt-2 min-h-[84px]" maxLength={600} value={f.customerNote} onChange={(e) => setF((p: DetailsForm) => ({ ...p, customerNote: e.target.value }))} placeholder="Your video will be ready by 12 Dec." />
       </div>
+      </Section>
     </>
   );
 }

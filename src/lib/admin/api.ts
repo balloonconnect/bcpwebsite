@@ -19,7 +19,7 @@ export type AdminOrder = Order & {
   driveUnlock?: number;
   allocation?: Allocation;
   /** What the customer wrote (album approval / change requests), oldest first, and how many the admin hasn't read. */
-  customerNotes?: { at: string; kind: "approve" | "changes"; text: string }[];
+  customerNotes?: { at: string; kind: "approve" | "changes" | "selection"; text: string }[];
   unreadNotes?: number;
   ledger: { at: string; amount: number; utr: string; by: string; note?: string; mode?: string; pct?: number }[];
   deliveryBlockers?: string[];

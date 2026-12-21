@@ -6,6 +6,17 @@ const mk = (o: O = {}): O => ({
   total: 12000, paid: 5000, balance: 7000, status: "NOT_SUBMITTED", stage: "", utr: "", submittedAt: "", claimedAmount: 0, history: [], reviewNote: "", driveUrl: "", hasProof: false, duplicateUtrRefs: [], ledger: [], ...o,
 });
 
+
+/** Detail and editor blocks are collapsible; open every one so a test can reach its fields. */
+async function openSections(page: Page) {
+  await page.locator('[data-testid^="sec-"]').first().waitFor();
+  for (let i = 0; i < 10; i++) {
+    const closed = page.locator('[data-testid^="sec-"][aria-expanded="false"]');
+    if (!(await closed.count())) break;
+    await closed.first().click();
+  }
+}
+
 async function setup(page: Page, orders: O[]) {
   const calls: O[] = [];
   const list = [...orders];
@@ -89,6 +100,7 @@ test("admin can set the progress stage", async ({ page }) => {
   await page.goto("/admin/");
   await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-row").click();
+  await openSections(page);
   await page.getByTestId("admin-stage").selectOption("Album design");
   await expect(page.getByText("Progress updated.")).toBeVisible();
   expect(calls.find((c) => c.action === "admin.setStage")).toMatchObject({ ref: "BCP-2026-0148", stage: "Album design" });
@@ -99,6 +111,7 @@ test("admin can create an order and validation errors show", async ({ page }) =>
   await page.goto("/admin/");
   await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-new").click();
+  await openSections(page);
   await page.getByLabel("Customer name").fill("Test Customer");
   await page.getByLabel("Mobile number").fill("123");
   await page.getByLabel("Event type").fill("Wedding");
@@ -117,6 +130,7 @@ test("admin reviews a pending payment: needs the verified tick, then approves", 
   await page.goto("/admin/");
   await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-row").click();
+  await openSections(page);
   await expect(page.getByTestId("admin-review")).toBeVisible();
   await page.getByTestId("admin-verified").check();
   await page.getByTestId("admin-approve").click();
@@ -129,6 +143,7 @@ test("admin page is usable on small screens without overflow", async ({ page }) 
   await page.goto("/admin/");
   await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-row").click();
+  await openSections(page);
   await expect(page.getByTestId("admin-detail")).toBeVisible();
   await page.waitForTimeout(700);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
@@ -139,6 +154,7 @@ test("Delivered is blocked with the reasons shown", async ({ page }) => {
   await page.goto("/admin/");
   await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-row").click();
+  await openSections(page);
   await expect(page.getByTestId("admin-blockers")).toContainText("the customer has not approved the album");
   await page.getByTestId("admin-stage").selectOption("Delivered");
   await expect(page.getByText("Cannot mark as Delivered yet: payment is not cleared.")).toBeVisible();
@@ -149,6 +165,7 @@ test("new order shows the auto-generated reference hint", async ({ page }) => {
   await page.goto("/admin/");
   await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-new").click();
+  await openSections(page);
   await expect(page.getByTestId("admin-ref-hint")).toContainText("BCP-NOV26-001");
   await expect(page.getByLabel("Booking reference")).toHaveAttribute("placeholder", "Auto: BCP-NOV26-001");
 });
@@ -158,6 +175,7 @@ test("admin adds extra items, sees the total, and gets quotation / invoice / Wha
   await page.goto("/admin/");
   await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-new").click();
+  await openSections(page);
   await page.getByLabel("Customer name").fill("Test Customer");
   await page.getByLabel("Mobile number").fill("9876543210");
   await page.getByLabel("Event type").fill("Wedding");
@@ -172,6 +190,7 @@ test("admin adds extra items, sees the total, and gets quotation / invoice / Wha
   await expect(page.getByTestId("admin-total-calc")).toContainText("52,000");
   await page.getByTestId("admin-save").click();
   await expect(page.getByTestId("admin-detail")).toContainText("Test Customer");
+  await openSections(page);
   const save = calls.filter((c) => c.action === "admin.saveOrder").pop() as O;
   expect(save.packageTotal).toBe("50000");
   expect(save.items).toEqual([{ name: "Extra album sheet", qty: "4", price: "500" }]);
@@ -191,7 +210,9 @@ test("admin edits package details, adds an additional item, a customer message a
   await page.goto("/admin/");
   await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-row").click();
+  await openSections(page);
   await page.getByTestId("admin-add-request").click();
+  await openSections(page);
   await expect(page.getByTestId("admin-details-form")).toBeVisible();
   await page.getByLabel("Item name").fill("Extra album sheet");
   await page.getByLabel("Quantity").fill("2");
@@ -214,7 +235,9 @@ test("admin picks a website package, adds its add-on and a discount, and sees th
   await page.goto("/admin/");
   await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-row").click();
+  await openSections(page);
   await page.getByTestId("admin-edit-details").click();
+  await openSections(page);
   await page.getByTestId("admin-pick").selectOption({ label: "Baby Shoot Package — ₹5,499" });
   await expect(page.getByLabel("Package name (shown to the customer)")).toHaveValue("Baby Shoot Package");
   await expect(page.getByLabel("Package price (₹)")).toHaveValue("5499");
@@ -250,6 +273,7 @@ test("admin edits the item price list (admin-only) and uses it in an order", asy
   // the order form offers the saved price
   await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-new").click();
+  await openSections(page);
   await page.getByTestId("admin-price-pick").selectOption({ label: "Album Bag — ₹550" });
   await expect(page.getByLabel("Price each")).toHaveValue("550");
 });
@@ -276,6 +300,7 @@ test("admin adds and edits website packages and saves them to the live site", as
   // the new package is offered when building an order
   await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-new").click();
+  await openSections(page);
   await expect(page.getByTestId("admin-pick")).toContainText("Engagement Gold");
 });
 
@@ -293,6 +318,7 @@ test("admin records a cash payment", async ({ page }) => {
   await page.goto("/admin/");
   await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-row").click();
+  await openSections(page);
   await page.getByTestId("admin-cash-open").click();
   await page.getByLabel("Cash received (₹)").fill("99999");
   await page.getByTestId("admin-cash-save").click();
@@ -312,7 +338,9 @@ test("delivery plan can be picked from the package details, links and item sugge
   await page.goto("/admin/");
   await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-row").click();
+  await openSections(page);
   await page.getByTestId("admin-edit-details").click();
+  await openSections(page);
   await page.getByTestId("plan-pick-photos").selectOption("30 edited photos");
   await expect(page.getByLabel("50% · Photo delivery")).toHaveValue("30 edited photos");
   await page.getByTestId("plan-pick-photos").selectOption("Candid photography");
@@ -438,6 +466,7 @@ test("admin deletes an order after typing its reference; backup is emailed", asy
   await page.goto("/admin/");
   await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-row").first().click();
+  await openSections(page);
   await page.getByTestId("admin-delete").click();
   await expect(page.getByTestId("admin-delete-go")).toBeDisabled();
   await page.getByTestId("admin-delete-confirm").fill("BCP-2026-0149");
@@ -455,7 +484,9 @@ test("admin sets custom payment stages (must total 100%); unlock options and spl
   await page.goto("/admin/");
   await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-row").click();
+  await openSections(page);
   await page.getByTestId("admin-edit-details").click();
+  await openSections(page);
   await expect(page.getByTestId("admin-payplan-mode")).toHaveValue("standard");
   await expect(page.getByTestId("admin-split")).toContainText("1,000");
   await page.getByTestId("admin-payplan-mode").selectOption("custom");
@@ -482,6 +513,7 @@ test("admin sees new customer comments on the list, the Orders tab and the order
   await page.getByTestId("admin-tab-orders").click();
   await expect(page.getByTestId("admin-row-comment")).toHaveCount(1);
   await page.getByTestId("admin-row").first().click();
+  await openSections(page);
   await expect(page.getByTestId("admin-comments")).toContainText("Please swap page 3 photo");
   await expect(page.getByTestId("admin-comments")).toContainText("Asked for changes");
   await page.getByTestId("admin-comments-read").click();
@@ -515,6 +547,7 @@ test("admin sends delivery guides on WhatsApp: how to open it when paid enough, 
   await page.goto("/admin/");
   await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-row").click();
+  await openSections(page);
   await expect(page.getByTestId("admin-delivery-row")).toHaveCount(3);
   const hrefs = await page.getByTestId("admin-wa-delivery").evaluateAll((els) => els.map((e) => decodeURIComponent((e as HTMLAnchorElement).href)));
   // Photos (needs 60% = ₹7,200, paid ₹5,000): reminder only, no link leaked
@@ -533,4 +566,45 @@ test("admin sends delivery guides on WhatsApp: how to open it when paid enough, 
   expect(hrefs[2]).not.toContain("example.com/reel");
   await expect(page.getByTestId("admin-wa-delivery").nth(1)).toHaveText("Send guide");
   await expect(page.getByTestId("admin-wa-delivery").first()).toHaveText("Send reminder");
+});
+
+test("bell on the admin home counts customer requests and payments to review, opens the order and clears comments", async ({ page }) => {
+  await setup(page, [
+    mk({ reference: "BCP-A", customerName: "Anita", status: "PENDING", claimedAmount: 3000, utr: "12345", submittedAt: "2026-11-20T06:30:00.000Z" }),
+    mk({ reference: "BCP-B", customerName: "Bala", unreadNotes: 2, customerNotes: [{ at: "2026-11-18T06:30:00.000Z", kind: "approve", text: "" }, { at: "2026-11-21T06:30:00.000Z", kind: "selection", text: "Selected 12 photos" }] }),
+    mk({ reference: "BCP-C", customerName: "Chitra" }),
+  ]);
+  await page.goto("/admin/");
+  await expect(page.getByTestId("admin-bell-count")).toHaveText("3");
+  await page.getByTestId("admin-bell").click();
+  const items = page.getByTestId("admin-bell-item");
+  await expect(items).toHaveCount(3);
+  await expect(items.first()).toContainText("Bala");
+  await expect(items.first()).toContainText("photo selection");
+  await expect(page.getByTestId("admin-bell-panel")).toContainText("Payment to review");
+  await items.nth(2).click();
+  await expect(page.getByTestId("admin-detail")).toContainText("Bala");
+  await page.getByTestId("admin-bell").click();
+  await page.getByTestId("admin-bell-read").click();
+  await expect(page.getByTestId("admin-bell-count")).toHaveText("1");
+});
+
+test("order detail leads with the numbers and what needs attention; sections collapse", async ({ page }) => {
+  await setup(page, [mk({ status: "PENDING", claimedAmount: 3000, utr: "12345", unreadNotes: 1, customerNotes: [{ at: "2026-11-20T06:30:00.000Z", kind: "changes", text: "Please change page 3" }] })]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
+  await page.getByTestId("admin-row").click();
+  const sum = page.getByTestId("admin-summary");
+  await expect(sum).toContainText("12,000"); await expect(sum).toContainText("5,000"); await expect(sum).toContainText("7,000");
+  // payment review and comments come before the collapsible sections
+  const rv = await page.getByTestId("admin-review").boundingBox(); const cm = await page.getByTestId("admin-comments").boundingBox(); const pay = await page.getByTestId("sec-payments").boundingBox();
+  expect(rv!.y).toBeLessThan(pay!.y); expect(cm!.y).toBeLessThan(pay!.y);
+  await expect(page.getByTestId("sec-docs")).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByTestId("admin-pdf-invoice")).toBeHidden();
+  await page.getByTestId("sec-docs").click();
+  await expect(page.getByTestId("admin-pdf-invoice")).toBeVisible();
+  // the editor is split into the same kind of sections, the first one open
+  await page.getByTestId("admin-edit").click();
+  await expect(page.getByTestId("sec-customer")).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByTestId("sec-stages")).toHaveAttribute("aria-expanded", "false");
 });
