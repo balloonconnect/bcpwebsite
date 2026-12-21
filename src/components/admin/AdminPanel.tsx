@@ -446,7 +446,7 @@ function OrderEditor({ token, stages, nextRef, initial, packages, prices, onSave
     e.preventDefault();
     setBusy(true);
     setErr("");
-    try { const dv = f.driveUrl.trim(); const r = await saveOrder(token, dv ? { ...f, links: f.links.filter((l) => l.url.trim() !== dv) } : f); onSaved(r.order); } catch (x) { setErr((x as Error).message); setBusy(false); }
+    try { const dv = f.driveUrl.trim(); const r = await saveOrder(token, dv ? { ...f, links: f.links.filter((l) => !sameDriveUrl(l.url, dv)) } : f); onSaved(r.order); } catch (x) { setErr((x as Error).message); setBusy(false); }
   };
   const field = (k: keyof OrderForm, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <div>
@@ -686,7 +686,7 @@ function ChecklistEditor({ token, order, onChange }: { token: string; order: Adm
 function Deliveries({ order }: { order: AdminOrder }) {
         const deliveries = [
           ...(order.driveUrl ? [{ label: "Photos", url: order.driveUrl, level: order.driveUnlock || 2, kind: "photos" as const }] : []),
-          ...(order.links || []).filter((l) => l.url && l.url.trim() !== (order.driveUrl || "").trim()).map((l) => ({ label: l.label || "Link", url: l.url, level: l.unlock || 2, kind: "link" as const })),
+          ...(order.links || []).filter((l) => l.url && !sameDriveUrl(l.url, order.driveUrl)).map((l) => ({ label: l.label || "Link", url: l.url, level: l.unlock || 2, kind: "link" as const })),
         ];
         if (!deliveries.length) return <p className="text-[14px] text-mute">Add the Google Drive photo folder (Edit → Photo gallery) or links to send delivery guides here.</p>;
         return (
@@ -752,8 +752,15 @@ const planOf = (o: AdminOrder): DetailsForm["deliveryPlan"] => ({ booking: o.del
 
 /** Package, additional items, message to the customer and delivery plan — used when creating an order and when editing details. */
 /** Extra links (video, album review, reel…) with their release rule. Shared by the package editor and the merged "Photos, links & progress" section. */
+const driveId = (u: string) => { const m = String(u || "").match(/folders\/([\w-]{10,})|[?&]id=([\w-]{10,})|\/d\/([\w-]{10,})/); return m ? (m[1] || m[2] || m[3]) : String(u || "").trim(); };
+const sameDriveUrl = (a?: string, b?: string) => !!a?.trim() && !!b?.trim() && driveId(a) === driveId(b);
 function LinksField({ f, setF }: { f: DetailsForm; setF: React.Dispatch<React.SetStateAction<any>> }) { // eslint-disable-line @typescript-eslint/no-explicit-any
   const drive = (f as unknown as { driveUrl?: string }).driveUrl?.trim();
+  const dupes = !!drive && f.links.some((l) => sameDriveUrl(l.url, drive));
+  // The photo folder is the one photo link (its release % is set above); a repeated copy in "Other links" is dropped automatically.
+  useEffect(() => {
+    if (dupes) setF((p: DetailsForm) => ({ ...p, links: p.links.filter((l) => !sameDriveUrl(l.url, drive)) }));
+  }, [dupes, drive, setF]);
   return (
     <>
       <fieldset className="grid gap-3" data-testid="admin-links">
@@ -769,7 +776,6 @@ function LinksField({ f, setF }: { f: DetailsForm; setF: React.Dispatch<React.Se
               </select></div>
           </div>
         ))}
-        {drive && f.links.some((l) => l.url.trim() === drive) && <p className="text-[13px] text-flame-strong" data-testid="admin-link-dup">One link is the same as the photo folder — it is removed when you save (the gallery already shows those photos).</p>}
         <select aria-label="Add a link" className="field-box" value="" data-testid="admin-link-add" onChange={(e) => { const v = e.target.value; if (v) setF((p: DetailsForm) => ({ ...p, links: [...p.links, { label: v === "Other" ? "" : v, url: "" }] })); }}>
           <option value="">+ Add a link…</option>
           {["Video", "Album review", "Highlight video", "Reel", "Other"].map((x) => <option key={x} value={x}>{x}</option>)}
@@ -936,7 +942,7 @@ function PackageFields({ f, setF, packages, prices, withLinks = true }: { f: Det
 function DetailsEditor({ token, order, openWithItem, packages, prices, onSaved, onCancel }: { token: string; order: AdminOrder; openWithItem: boolean; packages: PackageConcept[]; prices: ItemPrice[]; onSaved: (o: AdminOrder) => void; onCancel: () => void }) {
   const base: DetailsForm = {
     packageName: order.packageName || "", packageDetails: (order.packageDetails || []).join("\n"), packageTotal: String(order.packageTotal ?? order.total),
-    items: (order.items || []).map((i) => ({ name: i.name, qty: String(i.qty), price: String(i.price) })), discount: discountForm(order), customerNote: order.customerNote || "", links: (order.links || []).map((l) => ({ ...l })), driveUnlock: order.driveUnlock || 2, payPlan: (order.payPlan || [10, 50, 30, 10]).map(String), deliveryPlan: planOf(order),
+    items: (order.items || []).map((i) => ({ name: i.name, qty: String(i.qty), price: String(i.price) })), discount: discountForm(order), customerNote: order.customerNote || "", links: (order.links || []).filter((l) => !sameDriveUrl(l.url, order.driveUrl)).map((l) => ({ ...l })), driveUnlock: order.driveUnlock || 2, payPlan: (order.payPlan || [10, 50, 30, 10]).map(String), deliveryPlan: planOf(order),
   };
   const [f, setF] = useState<DetailsForm>(openWithItem ? { ...base, items: [...base.items, { name: "", qty: "1", price: "" }] } : base);
   const [busy, setBusy] = useState(false);

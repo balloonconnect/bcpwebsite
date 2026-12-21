@@ -659,6 +659,10 @@ test("the same Drive link in 'Other links' is flagged and not shown twice", asyn
   await page.getByTestId("admin-row").first().click();
   await openSections(page);
   await expect(page.getByTestId("admin-delivery-row")).toHaveCount(1);
+  // editing: the repeated Drive link is dropped from "Other links" automatically; the folder field stays the one photo link
+  await page.getByTestId("admin-edit-details").click();
+  await expect(page.getByTestId("admin-link-row")).toHaveCount(0);
+  await expect(page.getByTestId("admin-link-dup")).toHaveCount(0);
 });
 
 test("admin ticks the delivery checklist (saved straight away), fills it from the package, and downloads the album selection as Word", async ({ page }) => {
