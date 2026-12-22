@@ -736,7 +736,7 @@ function PayPlanField({ f, setF }: { f: DetailsForm; setF: React.Dispatch<React.
         <option value="custom">Custom percentages…</option>
       </select>
       {custom && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid gap-4">
           {names.map((n, i) => (
             <div key={n}>
               <label htmlFor={`pp-${i}`} className="text-[13px] text-mute">{n} %</label>
