@@ -37,7 +37,7 @@ const FILTERS = [
 const STANDARD_PLAN = ["10", "50", "30", "10"];
 const pctText = (v: string | number) => `${Math.round(Number(v) * 100) / 100}%`;
 /** Release levels for the photos / links, worded from the order's own payment split. */
-const unlockOptions = (plan: string[]) => { const p = plan.length === 4 ? plan : STANDARD_PLAN; return [{ v: 1, t: `${pctText(p[0])} booking advance` }, { v: 2, t: `${pctText(p[0])} + ${pctText(p[1])}` }, { v: 3, t: `${pctText(p[0])} + ${pctText(p[1])} + ${pctText(p[2])}` }, { v: 4, t: "100% (full payment)" }]; };
+const unlockOptions = (plan: string[]) => { const p = plan.length === 4 ? plan : STANDARD_PLAN; return [{ v: 1, t: `${pctText(p[0])} booking advance` }, { v: 2, t: `${pctText(p[0])} + ${pctText(p[1])}` }, { v: 3, t: `${pctText(p[0])} + ${pctText(p[1])} + ${pctText(p[2])}` }, { v: 4, t: `${pctText(p[0])} + ${pctText(p[1])} + ${pctText(p[2])} + ${pctText(p[3])} (full payment)` }]; };
 const planSum = (plan: string[]) => Math.round(plan.reduce((n, x) => n + (Number(x) || 0), 0) * 100) / 100;
 const EMPTY: OrderForm = { existing: false, reference: "", customerName: "", phone: "", email: "", eventType: "", eventDate: "", packageName: "", packageDetails: "", packageTotal: "", items: [], discount: { label: "", type: "percent", value: "" }, customerNote: "", links: [], deliveryPlan: { booking: "", photos: "", video: "", album: "" }, paid: "0", stage: "", driveUrl: "", driveUnlock: 2, payPlan: STANDARD_PLAN };
 
