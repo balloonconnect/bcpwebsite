@@ -665,16 +665,28 @@ test("the same Drive link in 'Other links' is flagged and not shown twice", asyn
   await expect(page.getByTestId("admin-link-dup")).toHaveCount(0);
 });
 
+test("old default checklist steps are replaced by the package lines (ticks kept)", async ({ page }) => {
+  await setup(page, [mk({ packageDetails: ["Complete Photoshoot", "10 Selected Edited Photo"], checklist: [{ t: "Booking confirmed", d: true, at: "" }, { t: "Album delivered", d: false, at: "" }, { t: "Complete Photoshoot", d: true, at: "" }] })]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
+  await page.getByTestId("admin-row").first().click();
+  await openSections(page);
+  await expect(page.getByTestId("admin-check")).toHaveCount(2);
+  await expect(page.getByTestId("admin-checklist")).not.toContainText("Album delivered");
+  await expect(page.getByTestId("admin-check").first()).toBeChecked();
+  await expect(page.getByTestId("admin-check").nth(1)).not.toBeChecked();
+});
+
 test("admin ticks the delivery checklist (saved straight away), fills it from the package, and downloads the album selection as Word", async ({ page }) => {
   await setup(page, [mk({ driveUrl: "https://drive.google.com/drive/folders/ABC", packageDetails: ["30 edited photos"], guests: [{ name: "Ravi", phone: "9876500000", at: "2026-12-21T10:00:00.000Z", visits: 2 }] })]);
   await page.goto("/admin/");
   await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-row").first().click();
   await openSections(page);
-  // filled automatically from the package; no album steps because the package has no album
-  await expect(page.getByTestId("admin-check").first()).toBeVisible();
-  await expect(page.getByTestId("admin-checklist")).toContainText("30 edited photos delivered");
-  await expect(page.getByTestId("admin-checklist")).not.toContainText("Album design shared");
+  // the checklist is exactly the package lines, with no default steps
+  await expect(page.getByTestId("admin-check")).toHaveCount(1);
+  await expect(page.getByTestId("admin-checklist")).toContainText("30 edited photos");
+  await expect(page.getByTestId("admin-checklist")).not.toContainText("Booking confirmed");
   await page.getByTestId("admin-check").first().click();
   await expect(page.getByTestId("admin-check").first()).toBeChecked();
   await page.getByTestId("admin-check-text").fill("Teaser delivered");

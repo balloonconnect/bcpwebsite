@@ -9,7 +9,7 @@ import { PackagesTab, PricesTab } from "./CatalogAdmin";
 import { ShootsTab, FinanceTab } from "./OpsAdmin";
 import NotificationBell from "./NotificationBell";
 import GlobalSearch from "./GlobalSearch";
-import { checklistFromPackage } from "@/lib/admin/checklist";
+import { checklistFromPackage, needsSync } from "@/lib/admin/checklist";
 import { selectionDocx } from "@/lib/admin/selectionDoc";
 import { fmtDateTime, inr } from "@/lib/account/api";
 import { buildOrderPdf, deliveryMessage, deliveryState, docFileName, downloadBlob, whatsappLink, whatsappMessage, type DocKind } from "@/lib/account/documents";
@@ -656,9 +656,10 @@ function ChecklistEditor({ token, order, onChange }: { token: string; order: Adm
   const seed = () => { void save(checklistFromPackage(order.packageDetails || [], items)); };
   const autoRef = useRef("");
   useEffect(() => {
-    if (items.length === 0 && (order.packageDetails || []).length > 0 && autoRef.current !== order.reference) {
-      autoRef.current = order.reference;
-      void save(checklistFromPackage(order.packageDetails || []));
+    const key = `${order.reference}|${(order.packageDetails || []).join("¦")}`;
+    if (needsSync(order.packageDetails || [], items) && autoRef.current !== key) {
+      autoRef.current = key;
+      void save(checklistFromPackage(order.packageDetails || [], items));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order.reference, order.packageDetails, items.length]);
@@ -679,7 +680,7 @@ function ChecklistEditor({ token, order, onChange }: { token: string; order: Adm
       <div className="mt-3 flex flex-wrap gap-2">
         <input className="field-box !h-11 min-w-[200px] flex-1" placeholder="Add a step, e.g. Teaser video delivered" maxLength={120} value={text} onChange={(e) => setText(e.target.value)} aria-label="Add a checklist step" data-testid="admin-check-text" />
         <button type="button" className="btn-ghost !min-h-[44px] !px-4" disabled={busy || !text.trim()} onClick={() => { const t = text.trim(); setText(""); void save([...items.map((x) => ({ t: x.t, d: x.d })), { t, d: false }]); }} data-testid="admin-check-add">Add</button>
-        <button type="button" className="btn-ghost !min-h-[44px] !px-4" disabled={busy} onClick={seed} data-testid="admin-check-seed">{items.length ? "Update from package" : "Fill from package"}</button>
+        <button type="button" className="btn-ghost !min-h-[44px] !px-4" disabled={busy} onClick={seed} data-testid="admin-check-seed">{items.length ? "Sync with package" : "Fill from package"}</button>
       </div>
       {err && <p role="alert" className="mt-2 text-[13px] text-flame-strong">{err}</p>}
     </div>
