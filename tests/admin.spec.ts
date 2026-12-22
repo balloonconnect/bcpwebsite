@@ -586,14 +586,14 @@ test("photo release dropdown offers 'Link view without payment' and a 0-level or
   await expect(page.getByTestId("admin-drive-unlock").locator("option").first()).toHaveText(/Link view without payment/);
 });
 
-test("one common button shares the customer's details on WhatsApp (chat picker, plain text)", async ({ page }) => {
+test("one common button sends the booking details to the customer's own WhatsApp number (plain text)", async ({ page }) => {
   await setup(page, [mk({ packageName: "Birthday Shoot", packageDetails: ["Complete Photoshoot", "10 Selected Edited Photo"] })]);
   await page.goto("/admin/");
   await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-row").first().click();
   const href = decodeURIComponent((await page.getByTestId("admin-share-details").getAttribute("href")) || "");
-  expect(href.startsWith("https://wa.me/?text=")).toBe(true); // no number: WhatsApp lets you pick the chat
-  expect(href).toContain("customer details");
+  expect(href.startsWith("https://wa.me/919999999999?text=")).toBe(true); // goes to the customer's number
+  expect(href).toContain("here are your booking details");
   expect(href).toContain("Booking reference: BCP-2026-0148");
   expect(href).toContain("- Complete Photoshoot");
   expect(href).toContain("Balance:");

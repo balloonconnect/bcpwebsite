@@ -301,20 +301,17 @@ export function selectionMessage(o: Order): string {
   return `📸 *${site.artist}*\n\nHi ${name}, your photos are ready for *photo selection*! 🎉\n\n1️⃣ Tap this link to open your photo gallery:\n${link}\n2️⃣ Sign in with your booking reference *${o.reference}* (or the mobile number you booked with).\n3️⃣ Tap the ♥ on the photos you want in your album, open *Album selection* and tap *Send to studio*.\n\nNeed help? Just reply here and we will guide you.${SIGN()}`;
 }
 
-/** One-tap summary of a customer's booking to share on WhatsApp (to the customer, the team or a photographer). */
+/** The customer's booking summary, written to the customer and sent to their own number. */
 export function customerDetailsMessage(o: { reference: string; customerName: string; phone?: string; email?: string; eventType?: string; eventDate?: string; packageName?: string; packageDetails?: string[]; total: number; paid: number; balance: number; stage?: string }): string {
+  const name = (o.customerName || "").split(" ")[0] || "there";
   const line = (k: string, v?: string) => (v && v.trim() ? `${k}: ${v.trim()}\n` : "");
   const inc = (o.packageDetails || []).length ? `\nIncludes:\n${(o.packageDetails || []).map((l) => `- ${l}`).join("\n")}\n` : "";
-  return `*${site.artist}* - customer details\n\n` +
-    line("Customer", o.customerName) + line("Mobile", o.phone) + line("Email", o.email) +
+  return `*${site.artist}*\n\nHi ${name}, here are your booking details.\n\n` +
     line("Booking reference", o.reference) + line("Event", [o.eventType, o.eventDate].filter(Boolean).join(" - ")) +
     line("Package", o.packageName) + inc +
-    `\nTotal: ${rs(o.total)}\nPaid: ${rs(o.paid)}\nBalance: ${rs(o.balance)}\n` + line("Stage", o.stage) +
-    `\nCustomer portal: ${site.url}/account/?ref=${encodeURIComponent(o.reference)}`;
+    `\nTotal: ${rs(o.total)}\nPaid: ${rs(o.paid)}\nBalance: ${rs(o.balance)}\n` + line("Current stage", o.stage) +
+    `\nTrack your booking, pay and see your photos here:\n${site.url}/account/?ref=${encodeURIComponent(o.reference)}\n(Sign in with your booking reference or the mobile number you booked with.)` + SIGN();
 }
-
-/** wa.me link with no number: WhatsApp opens its chat picker so the text can go to anyone. */
-export const whatsappShareLink = (text: string) => `https://wa.me/?text=${encodeURIComponent(plainWhatsApp(text))}`;
 
 /** wa.me link to the customer's own number (10-digit Indian mobile). */
 export function whatsappLink(phone: string, text: string) {

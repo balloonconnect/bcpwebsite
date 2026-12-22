@@ -12,7 +12,7 @@ import GlobalSearch from "./GlobalSearch";
 import { checklistFromPackage, needsSync } from "@/lib/admin/checklist";
 import { selectionDocx } from "@/lib/admin/selectionDoc";
 import { fmtDateTime, inr } from "@/lib/account/api";
-import { buildOrderPdf, deliveryMessage, deliveryState, customerDetailsMessage, docFileName, downloadBlob, selectionMessage, whatsappLink, whatsappShareLink, whatsappMessage, type DocKind } from "@/lib/account/documents";
+import { buildOrderPdf, deliveryMessage, deliveryState, customerDetailsMessage, docFileName, downloadBlob, selectionMessage, whatsappLink, whatsappMessage, type DocKind } from "@/lib/account/documents";
 import { GOOGLE_CLIENT_ID, STATUS_TEXT, decide, deleteOrder, galleryPicks, markNotesSeen, saveChecklist, getCatalog, getProof, listOrders, recordCash, saveDetails, saveOrder, setStage, type AdminOrder, type DetailsForm, type OrderForm } from "@/lib/admin/api";
 
 const KEY = "bcp-admin-idtoken";
@@ -290,7 +290,7 @@ function Detail({ token, order, stages, packages, prices, onChange, onEdit, onDe
           <p className="mt-1 text-[13px] text-mute"><button type="button" className="underline decoration-line underline-offset-2" title="Copy reference" onClick={() => { try { void navigator.clipboard.writeText(order.reference); } catch { /* ignore */ } }} data-testid="admin-copy-ref">{order.reference}</button> · {order.phone}{order.email ? ` · ${order.email}` : ""}</p>
         </div>
         <div className="flex shrink-0 items-center gap-5">
-          <a className="link-line" href={whatsappShareLink(customerDetailsMessage(order))} target="_blank" rel="noreferrer" data-testid="admin-share-details">Share on WhatsApp</a>
+          <a className="link-line" href={whatsappLink(order.phone, customerDetailsMessage(order))} target="_blank" rel="noreferrer" data-testid="admin-share-details">Send details on WhatsApp</a>
           <button type="button" className="link-line" onClick={onEdit} data-testid="admin-edit">Edit</button>
           <button type="button" className="link-line text-flame-strong" onClick={() => { setDelOpen((v) => !v); setDelText(""); setDelErr(""); }} data-testid="admin-delete">Delete</button>
         </div>
