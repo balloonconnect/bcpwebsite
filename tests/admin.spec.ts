@@ -671,9 +671,10 @@ test("admin ticks the delivery checklist (saved straight away), fills it from th
   await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-row").first().click();
   await openSections(page);
-  await page.getByTestId("admin-check-seed").click();
+  // filled automatically from the package; no album steps because the package has no album
   await expect(page.getByTestId("admin-check").first()).toBeVisible();
-  await expect(page.getByTestId("admin-checklist")).toContainText("30 edited photos");
+  await expect(page.getByTestId("admin-checklist")).toContainText("30 edited photos delivered");
+  await expect(page.getByTestId("admin-checklist")).not.toContainText("Album design shared");
   await page.getByTestId("admin-check").first().click();
   await expect(page.getByTestId("admin-check").first()).toBeChecked();
   await page.getByTestId("admin-check-text").fill("Teaser delivered");

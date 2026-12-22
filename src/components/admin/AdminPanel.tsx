@@ -9,6 +9,7 @@ import { PackagesTab, PricesTab } from "./CatalogAdmin";
 import { ShootsTab, FinanceTab } from "./OpsAdmin";
 import NotificationBell from "./NotificationBell";
 import GlobalSearch from "./GlobalSearch";
+import { checklistFromPackage } from "@/lib/admin/checklist";
 import { selectionDocx } from "@/lib/admin/selectionDoc";
 import { fmtDateTime, inr } from "@/lib/account/api";
 import { buildOrderPdf, deliveryMessage, deliveryState, docFileName, downloadBlob, whatsappLink, whatsappMessage, type DocKind } from "@/lib/account/documents";
@@ -640,7 +641,6 @@ function GalleryPicks({ token, order }: { token: string; order: AdminOrder }) {
   );
 }
 
-const STANDARD_CHECKS = ["Booking confirmed", "Photos culled and edited", "Photo gallery delivered", "Album selection received", "Album design shared for approval", "Album approved and sent to print", "Album delivered"];
 
 /** What the studio has done for this package. Ticks save straight away and the customer sees them on their page. */
 function ChecklistEditor({ token, order, onChange }: { token: string; order: AdminOrder; onChange: (o: AdminOrder) => void }) {
@@ -653,11 +653,15 @@ function ChecklistEditor({ token, order, onChange }: { token: string; order: Adm
     try { const r = await saveChecklist(token, order.reference, next); onChange({ ...order, checklist: r.checklist }); }
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
-  const seed = () => {
-    const have = new Set(items.map((x) => x.t));
-    const extra = (order.packageDetails || []).filter((l) => !have.has(l) && !STANDARD_CHECKS.includes(l));
-    void save([...items, ...[...STANDARD_CHECKS.filter((x) => !have.has(x)), ...extra].map((t) => ({ t, d: false }))]);
-  };
+  const seed = () => { void save(checklistFromPackage(order.packageDetails || [], items)); };
+  const autoRef = useRef("");
+  useEffect(() => {
+    if (items.length === 0 && (order.packageDetails || []).length > 0 && autoRef.current !== order.reference) {
+      autoRef.current = order.reference;
+      void save(checklistFromPackage(order.packageDetails || []));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order.reference, order.packageDetails, items.length]);
   return (
     <div data-testid="admin-checklist">
       <p className="text-[13px] text-mute">The customer sees this list and what is done on their page.</p>
@@ -675,7 +679,7 @@ function ChecklistEditor({ token, order, onChange }: { token: string; order: Adm
       <div className="mt-3 flex flex-wrap gap-2">
         <input className="field-box !h-11 min-w-[200px] flex-1" placeholder="Add a step, e.g. Teaser video delivered" maxLength={120} value={text} onChange={(e) => setText(e.target.value)} aria-label="Add a checklist step" data-testid="admin-check-text" />
         <button type="button" className="btn-ghost !min-h-[44px] !px-4" disabled={busy || !text.trim()} onClick={() => { const t = text.trim(); setText(""); void save([...items.map((x) => ({ t: x.t, d: x.d })), { t, d: false }]); }} data-testid="admin-check-add">Add</button>
-        <button type="button" className="btn-ghost !min-h-[44px] !px-4" disabled={busy} onClick={seed} data-testid="admin-check-seed">{items.length ? "Add standard steps" : "Fill from package"}</button>
+        <button type="button" className="btn-ghost !min-h-[44px] !px-4" disabled={busy} onClick={seed} data-testid="admin-check-seed">{items.length ? "Update from package" : "Fill from package"}</button>
       </div>
       {err && <p role="alert" className="mt-2 text-[13px] text-flame-strong">{err}</p>}
     </div>
