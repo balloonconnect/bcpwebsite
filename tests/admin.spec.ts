@@ -568,6 +568,21 @@ test("admin sends delivery guides on WhatsApp: how to open it when paid enough, 
   expect(hrefs[2]).not.toContain("example.com/reel");
   await expect(page.getByTestId("admin-wa-delivery").nth(1)).toHaveText("Send guide");
   await expect(page.getByTestId("admin-wa-delivery").first()).toHaveText("Send reminder");
+  // photos are still locked here, so no selection button yet
+  await expect(page.getByTestId("admin-wa-selection")).toHaveCount(0);
+});
+
+test("unlocked photos get a 'Send selection link' WhatsApp button that deep-links to the gallery", async ({ page }) => {
+  await setup(page, [mk({ paid: 12000, driveUrl: "https://drive.google.com/drive/folders/PHOTOS1", driveUnlock: 1 })]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
+  await page.getByTestId("admin-row").first().click();
+  await openSections(page);
+  const href = decodeURIComponent((await page.getByTestId("admin-wa-selection").getAttribute("href")) || "");
+  expect(href).toContain("wa.me/91");
+  expect(href).toContain("photo selection");
+  expect(href).toContain("&gallery=1");
+  expect(href).not.toContain("PHOTOS1");
 });
 
 test("bell on the admin home counts customer requests and payments to review, opens the order and clears comments", async ({ page }) => {

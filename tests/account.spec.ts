@@ -322,6 +322,14 @@ async function mockGallery(page: Page, o: Order) {
 }
 const galleryOrder = () => order({ status: "APPROVED", paid: 12000, balance: 0, hasGallery: true, photosUnlocked: true, driveUrl: "" });
 
+test("the WhatsApp selection link (?gallery=1) opens the gallery right after sign-in", async ({ page }) => {
+  await mockGallery(page, galleryOrder());
+  await page.goto("/account/?ref=BCP-2026-0148&gallery=1");
+  await page.getByLabel("Mobile number").fill("9999999999");
+  await page.getByTestId("acct-submit").click();
+  await expect(page.getByTestId("gallery")).toBeVisible();
+});
+
 test("customer opens the in-site gallery, selects favourites (auto-saved) and sends the selection; no Drive link is shown", async ({ page }) => {
   const calls = await mockGallery(page, galleryOrder());
   await login(page);

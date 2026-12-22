@@ -12,7 +12,7 @@ import GlobalSearch from "./GlobalSearch";
 import { checklistFromPackage, needsSync } from "@/lib/admin/checklist";
 import { selectionDocx } from "@/lib/admin/selectionDoc";
 import { fmtDateTime, inr } from "@/lib/account/api";
-import { buildOrderPdf, deliveryMessage, deliveryState, docFileName, downloadBlob, whatsappLink, whatsappMessage, type DocKind } from "@/lib/account/documents";
+import { buildOrderPdf, deliveryMessage, deliveryState, docFileName, downloadBlob, selectionMessage, whatsappLink, whatsappMessage, type DocKind } from "@/lib/account/documents";
 import { GOOGLE_CLIENT_ID, STATUS_TEXT, decide, deleteOrder, galleryPicks, markNotesSeen, saveChecklist, getCatalog, getProof, listOrders, recordCash, saveDetails, saveOrder, setStage, type AdminOrder, type DetailsForm, type OrderForm } from "@/lib/admin/api";
 
 const KEY = "bcp-admin-idtoken";
@@ -706,7 +706,12 @@ function Deliveries({ order }: { order: AdminOrder }) {
                       <span className="block truncate">{d.label}</span>
                       <span className={`block text-[12px] ${st.unlocked ? "text-mute" : "text-flame-strong"}`}>{st.unlocked ? `Unlocked · ${st.needPct}% paid` : `Needs ${st.needPct}% (${inr(st.needAmount)}) · ${inr(st.short)} to go`}</span>
                     </span>
-                    <a className="btn-ghost !min-h-[40px] shrink-0 !px-4" href={whatsappLink(order.phone, deliveryMessage(order, d))} target="_blank" rel="noreferrer" data-testid="admin-wa-delivery">{st.unlocked ? "Send guide" : "Send reminder"}</a>
+                    <span className="flex shrink-0 flex-wrap justify-end gap-2">
+                      {d.kind === "photos" && st.unlocked && (
+                        <a className="btn-ghost !min-h-[40px] !px-4" href={whatsappLink(order.phone, selectionMessage(order))} target="_blank" rel="noreferrer" data-testid="admin-wa-selection">Send selection link</a>
+                      )}
+                      <a className="btn-ghost !min-h-[40px] !px-4" href={whatsappLink(order.phone, deliveryMessage(order, d))} target="_blank" rel="noreferrer" data-testid="admin-wa-delivery">{st.unlocked ? "Send guide" : "Send reminder"}</a>
+                    </span>
                   </li>
                 );
               })}

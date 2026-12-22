@@ -294,6 +294,13 @@ export function deliveryMessage(o: Order, item: { label: string; url: string; le
   return `🌟 *${site.artist}*\n\nHi ${name}, your *${item.label}* for booking ${o.reference} is almost ready.\n\nIt opens in your portal once ${st.needPct}% of the package (${rs(st.needAmount)}) is paid. Received so far: ${rs(o.paid)} — ${rs(st.short)} more to go.\n\nPay by UPI and share the proof here:\n${link}\n\nWe will send the ${item.label} as soon as the payment is verified.${SIGN()}`;
 }
 
+/** Short WhatsApp message with one tap-through link that opens the customer's photo gallery to choose album photos. */
+export function selectionMessage(o: Order): string {
+  const name = (o.customerName || "").split(" ")[0] || "there";
+  const link = `${site.url}/account/?ref=${encodeURIComponent(o.reference)}&gallery=1`;
+  return `📸 *${site.artist}*\n\nHi ${name}, your photos are ready for *photo selection*! 🎉\n\n1️⃣ Tap this link to open your photo gallery:\n${link}\n2️⃣ Sign in with your booking reference *${o.reference}* (or the mobile number you booked with).\n3️⃣ Tap the ♥ on the photos you want in your album, open *Album selection* and tap *Send to studio*.\n\nNeed help? Just reply here and we will guide you.${SIGN()}`;
+}
+
 /** wa.me link to the customer's own number (10-digit Indian mobile). */
 export function whatsappLink(phone: string, text: string) {
   const digits = phone.replace(/\D/g, "").slice(-10);

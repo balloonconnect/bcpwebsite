@@ -196,6 +196,10 @@ function OrderView({ order, token, onRefresh, onLogout }: { order: Order; token:
   const due = order.balance > 0 && order.status !== "PENDING";
   const [checking, setChecking] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState<"" | "open" | "share">("");
+  useEffect(() => {
+    // the WhatsApp "photo selection" link (?gallery=1) opens the gallery straight after sign-in
+    if (new URLSearchParams(window.location.search).get("gallery") && order.hasGallery && order.photosUnlocked !== false) setGalleryOpen("open");
+  }, [order.hasGallery, order.photosUnlocked]);
   const otherLinks = (order.links || []).filter((l) => !l.inSite && !isAlbumLink(l.label) && !isPhotoLink(l));
 
   return (
