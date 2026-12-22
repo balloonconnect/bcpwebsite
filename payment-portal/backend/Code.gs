@@ -1685,7 +1685,7 @@ function checkDriveShare_(url) {
 // those photos on the site itself and never sees (or needs access to) the Drive link. The script owns the
 // folder, so it lists the images through the Drive API and hands out their thumbnail links.
 
-var GALLERY_MAX_FILES = 1500;
+var GALLERY_MAX_FILES = 3000;
 var GALLERY_MAX_PICKS = 1000;
 
 function driveFolderId_(url) {
@@ -1710,21 +1710,38 @@ function driveList_(query, fields) {
   return out;
 }
 
-// Images in the folder, plus images in its sub-folders (each sub-folder becomes a named set, e.g. "Mehendi").
+// Every photo in the folder and in all its sub-folders (up to 3 levels deep). Each top-level sub-folder becomes a
+// named set (e.g. "Mehendi"); photos in folders below it stay in that set. Phone/camera formats that Drive does not
+// label as image/* (HEIC, RAW, DNG ...) are included by file extension so the count matches the Drive folder.
+var GALLERY_PHOTO_EXT = /\.(jpe?g|png|gif|webp|bmp|tiff?|heic|heif|avif|dng|cr2|cr3|nef|arw|orf|rw2|raf)$/i;
 function galleryFiles_(folderId) {
-  var fields = 'id,name,thumbnailLink,imageMediaMetadata(width,height,rotation)';
+  var fields = 'id,name,mimeType,thumbnailLink,imageMediaMetadata(width,height,rotation)';
   var imgQ = function (id) { return "'" + id + "' in parents and trashed=false and mimeType contains 'image/'"; };
+  var rawQ = function (id) { return "'" + id + "' in parents and trashed=false and mimeType='application/octet-stream'"; };
   var shape = function (f, set) {
     var md = f.imageMediaMetadata || {};
     var w = Number(md.width) || 0, h = Number(md.height) || 0;
     if (md.rotation === 1 || md.rotation === 3 || md.rotation === 90 || md.rotation === 270) { var t = w; w = h; h = t; }
     return { id: f.id, name: String(f.name || ''), set: set, w: w, h: h, t: String(f.thumbnailLink || '').replace(/=[sw]\d+(-[a-z0-9-]+)?$/i, '') };
   };
-  var all = driveList_(imgQ(folderId), fields).map(function (f) { return shape(f, ''); });
-  var subs = driveList_("'" + folderId + "' in parents and trashed=false and mimeType='application/vnd.google-apps.folder'", 'id,name').slice(0, 20);
-  subs.forEach(function (sf) {
-    driveList_(imgQ(sf.id), fields).forEach(function (f) { all.push(shape(f, String(sf.name || ''))); });
-  });
+  var seen = {}, all = [];
+  var add = function (list, set) {
+    list.forEach(function (f) {
+      if (seen[f.id]) return;
+      if (f.mimeType && String(f.mimeType).indexOf('image/') !== 0 && !GALLERY_PHOTO_EXT.test(String(f.name || ''))) return;
+      seen[f.id] = 1; all.push(shape(f, set));
+    });
+  };
+  var queue = [{ id: folderId, set: '', depth: 0 }], visited = 0;
+  while (queue.length && visited < 60 && all.length < GALLERY_MAX_FILES) {
+    var cur = queue.shift(); visited++;
+    add(driveList_(imgQ(cur.id), fields), cur.set);
+    add(driveList_(rawQ(cur.id), fields), cur.set);
+    if (cur.depth >= 3) continue;
+    driveList_("'" + cur.id + "' in parents and trashed=false and mimeType='application/vnd.google-apps.folder'", 'id,name').forEach(function (sf) {
+      queue.push({ id: sf.id, set: cur.depth === 0 ? String(sf.name || '') : cur.set, depth: cur.depth + 1 });
+    });
+  }
   return all.slice(0, GALLERY_MAX_FILES);
 }
 

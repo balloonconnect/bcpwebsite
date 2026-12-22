@@ -868,6 +868,23 @@ t('a Drive folder link becomes an in-site gallery: the customer never receives t
   assert.equal(r.data.files[2].set, 'Mehendi'); assert.equal(r.data.files[0].set, '');
   assert.deepEqual(r.data.picks, []);
 });
+t('the gallery counts every photo: nested sub-folders, more than 20 sub-folders, HEIC/RAW files, and skips videos', () => {
+  const subs = []; const nodes = {};
+  for (let i = 0; i < 25; i++) { const id = 'SUBF' + String(i).padStart(11, '0'); subs.push({ id, name: 'Set' + i }); nodes[id] = { files: [{ id: 'P' + id, name: 'p' + i + '.jpg', mimeType: 'image/jpeg' }], folders: i === 0 ? [{ id: 'DEEP000000000001', name: 'Inner' }] : [] }; }
+  nodes.DEEP000000000001 = { files: [{ id: 'DEEPIMG000000001', name: 'deep.jpg', mimeType: 'image/jpeg' }], folders: [] };
+  const top = { files: [
+    { id: 'HEIC000000000001', name: 'IMG_9.HEIC', mimeType: 'application/octet-stream' },
+    { id: 'RAW0000000000001', name: 'IMG_10.CR2', mimeType: 'application/octet-stream' },
+    { id: 'VID0000000000001', name: 'clip.mp4', mimeType: 'video/mp4' },
+    { id: 'DOC0000000000001', name: 'list.pdf', mimeType: 'application/pdf' },
+  ], folders: subs };
+  const g = fresh({ galleryFolders: Object.assign({ [FOLDER]: top }, nodes) });
+  unlockGallery(g);
+  const r = g.call({ action: 'gallery', token: login(g).data.token });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.data.files.length, 2 + 25 + 1, '2 phone/RAW + 25 sub-folder photos + 1 nested photo; the video and PDF are skipped');
+  assert.equal(r.data.files.find((f) => f.name === 'deep.jpg').set, 'Set0', 'photos in a deeper folder stay in their top-level set');
+});
 t('an album-review Drive folder opens inside the gallery; its Drive link never reaches the customer', () => {
   const ALB = '9ZyXwVuTsRqPoNmLkJiHg';
   const g = fresh({ galleryFolders: Object.assign({}, GAL, { [ALB]: { files: [{ id: 'ALB0000000001pg1', name: 'Page_01.jpg', thumbnailLink: 'https://lh3.googleusercontent.com/alb=s220', imageMediaMetadata: { width: 5000, height: 3000 } }], folders: [] } }) });
