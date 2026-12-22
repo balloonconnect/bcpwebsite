@@ -880,10 +880,10 @@ t('an album-review Drive folder opens inside the gallery; its Drive link never r
   assert.equal(r.data.album.files.length, 1); assert.equal(r.data.album.files[0].name, 'Page_01.jpg');
   assert.ok(!JSON.stringify(r).includes('drive.google.com'));
 });
-t('"No payment needed" releases the photo gallery and links before any payment; other levels stay locked', () => {
+t('"Link view without payment" releases the photo gallery and links before any payment; other levels stay locked', () => {
   const g = fresh({ galleryFolders: GAL });
   g.addOrder({ Reference: 'BCP-2026-0150', CustomerName: 'Zero Pay', Phone: '9000000002', Email: '', EventType: 'Birthday', EventDate: '15 Dec 2026', Total: 7000, Paid: 0, Status: 'NOT_SUBMITTED' });
-  const save = (lvl) => g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0150', packageTotal: 7000, driveUnlock: lvl, driveUrl: 'https://drive.google.com/drive/folders/' + FOLDER, links: [{ label: 'Reel', url: 'https://youtu.be/free', unlock: lvl }] });
+  const save = (lvl) => g.call({ action: 'admin.saveDetails', idToken: 'GOOD', ref: 'BCP-2026-0150', packageTotal: 7000, driveUnlock: lvl, driveUrl: 'https://drive.google.com/drive/folders/' + FOLDER, links: [{ label: 'Reel', url: 'https://youtu.be/free', unlock: lvl === 0 ? 4 : lvl }] });
   save(2);
   let o = login(g, 'BCP-2026-0150', '9000000002').data.order;
   assert.equal(o.hasGallery, false); assert.equal(o.links[0].url, ''); assert.equal(o.links[0].locked, true);

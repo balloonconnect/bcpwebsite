@@ -37,7 +37,7 @@ const FILTERS = [
 const STANDARD_PLAN = ["10", "50", "30", "10"];
 const pctText = (v: string | number) => `${Math.round(Number(v) * 100) / 100}%`;
 /** Release levels for the photos / links, worded from the order's own payment split. */
-const unlockOptions = (plan: string[]) => { const p = plan.length === 4 ? plan : STANDARD_PLAN; return [{ v: 0, t: "No payment needed (visible straight away)" }, { v: 1, t: `${pctText(p[0])} booking advance` }, { v: 2, t: `${pctText(p[0])} + ${pctText(p[1])}` }, { v: 3, t: `${pctText(p[0])} + ${pctText(p[1])} + ${pctText(p[2])}` }, { v: 4, t: `${pctText(p[0])} + ${pctText(p[1])} + ${pctText(p[2])} + ${pctText(p[3])} (full payment)` }]; };
+const unlockOptions = (plan: string[]) => { const p = plan.length === 4 ? plan : STANDARD_PLAN; return [{ v: 0, t: "Link view without payment (all links visible)" }, { v: 1, t: `${pctText(p[0])} booking advance` }, { v: 2, t: `${pctText(p[0])} + ${pctText(p[1])}` }, { v: 3, t: `${pctText(p[0])} + ${pctText(p[1])} + ${pctText(p[2])}` }, { v: 4, t: `${pctText(p[0])} + ${pctText(p[1])} + ${pctText(p[2])} + ${pctText(p[3])} (full payment)` }]; };
 const planSum = (plan: string[]) => Math.round(plan.reduce((n, x) => n + (Number(x) || 0), 0) * 100) / 100;
 const EMPTY: OrderForm = { existing: false, reference: "", customerName: "", phone: "", email: "", eventType: "", eventDate: "", packageName: "", packageDetails: "", packageTotal: "", items: [], discount: { label: "", type: "percent", value: "" }, customerNote: "", links: [], deliveryPlan: { booking: "", photos: "", video: "", album: "" }, paid: "0", stage: "", driveUrl: "", driveUnlock: 2, payPlan: STANDARD_PLAN };
 
@@ -691,7 +691,7 @@ function ChecklistEditor({ token, order, onChange }: { token: string; order: Adm
 function Deliveries({ order }: { order: AdminOrder }) {
         const deliveries = [
           ...(order.driveUrl ? [{ label: "Photos", url: order.driveUrl, level: order.driveUnlock ?? 2, kind: "photos" as const }] : []),
-          ...(order.links || []).filter((l) => l.url && !sameDriveUrl(l.url, order.driveUrl)).map((l) => ({ label: l.label || "Link", url: l.url, level: l.unlock ?? 2, kind: "link" as const })),
+          ...(order.links || []).filter((l) => l.url && !sameDriveUrl(l.url, order.driveUrl)).map((l) => ({ label: l.label || "Link", url: l.url, level: order.driveUnlock === 0 ? 0 : (l.unlock ?? 2), kind: "link" as const })),
         ];
         if (!deliveries.length) return <p className="text-[14px] text-mute">Add the Google Drive photo folder (Edit → Photo gallery) or links to send delivery guides here.</p>;
         return (
@@ -782,7 +782,7 @@ function LinksField({ f, setF }: { f: DetailsForm; setF: React.Dispatch<React.Se
             <button type="button" className="link-line pb-3 text-[13px]" onClick={() => setF((p: DetailsForm) => ({ ...p, links: p.links.filter((_, j) => j !== i) }))} aria-label={`Remove link ${i + 1}`}>Remove</button>
             <div className="col-span-3"><label htmlFor={`ln-unlock-${i}`} className="sr-only">Release rule for this link</label>
               <select id={`ln-unlock-${i}`} className="field-box" value={l.unlock ?? 2} onChange={(e) => setF((p: DetailsForm) => ({ ...p, links: p.links.map((x, j) => (j === i ? { ...x, unlock: Number(e.target.value) } : x)) }))}>
-                {unlockOptions(f.payPlan).map((o) => <option key={o.v} value={o.v}>{o.v === 0 ? o.t : `Visible after ${o.t}`}</option>)}
+                {unlockOptions(f.payPlan).map((o) => <option key={o.v} value={o.v}>{o.v === 0 ? "Visible without payment" : `Visible after ${o.t}`}</option>)}
               </select></div>
           </div>
         ))}

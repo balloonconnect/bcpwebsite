@@ -1362,7 +1362,8 @@ function publicOrder_(o) {
     customerNote: String(o.CustomerNote || '').trim(),
     deliveryPlan: plan,
     links: linksOf_(o).filter(function (l) { return !sameDrive_(l.url, o.DriveUrl); }).map(function (l) {
-      var open = !lockDelivery_() || released_(ms, paid, l.unlock);
+      // "View without payment" on the order (level 0) opens every link, whatever its own rule says
+      var open = !lockDelivery_() || driveUnlockOf_(o) === 0 || released_(ms, paid, l.unlock);
       // an album-review Drive folder is shown inside the gallery; its Drive link is never sent to the customer
       var inSite = isAlbumLabel_(l.label) && !!driveFolderId_(l.url);
       return { label: l.label, url: open && !inSite ? l.url : '', locked: !open, unlockText: unlockText_(pcts, l.unlock), inSite: inSite };
