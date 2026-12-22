@@ -181,6 +181,45 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
   const logo = <Image src="/brand/bcp-logo-96.png" alt="" width={44} height={44} className="h-11 w-11 shrink-0" />;
   const pad = "mx-auto w-full max-w-[1100px] px-5 sm:px-8";
 
+  // on a phone only the count / buttons row stays pinned; sort and filters scroll away so the photos keep the screen
+  const [wide, setWide] = useState(true);
+  useEffect(() => { const m = window.matchMedia("(min-width: 640px)"); const f = () => setWide(m.matches); f(); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
+  const controls = (fl: NonNullable<typeof files>) => {
+    const files = fl;
+    return (
+    <>
+            {(note || busy) && <p role="status" className="mt-3 border border-line bg-bone px-4 py-3 text-[13px]" data-testid="gallery-note">{busy || note}</p>}
+
+            {album && (
+              <div role="tablist" aria-label={tr("Gallery sections")} className="mt-6 flex gap-2" data-testid="gallery-views">
+                {([["photos", tr("Photos"), files.length], ["album", album.label && /review/i.test(album.label) ? album.label : tr("Album review"), album.files.length]] as const).map(([id, label, n]) => (
+                  <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => { setView(id); setSet(""); }} className={`inline-flex min-h-[44px] items-center gap-2 rounded-[4px] border px-5 text-[13px] uppercase tracking-label transition-colors duration-300 ${view === id ? "border-ink bg-ink text-paper" : "border-ink text-ink hover:bg-ink hover:text-paper"}`} data-testid={`gallery-view-${id}`}>{label} <span className={view === id ? "text-paper/60" : "text-mute"}>{n}</span></button>
+                ))}
+              </div>
+            )}
+
+            <div className="mt-6 flex flex-wrap items-center gap-2 text-[12px] uppercase tracking-label" role="group" aria-label={tr("Sort photos")} data-testid="gallery-sort">
+              <span className="mr-1 text-mute">{tr("Sort by name")}</span>
+              {([["", tr("Original")], ["az", "A → Z"], ["za", "Z → A"]] as const).map(([id, label]) => (
+                <button key={id} type="button" aria-pressed={sort === id} onClick={() => setSort(id)} className={`inline-flex min-h-[40px] items-center rounded-full border px-4 transition-colors duration-300 ${sort === id ? "border-ink bg-ink text-paper" : "border-line text-ink hover:border-ink"}`} data-testid={`gallery-sort-${id || "orig"}`}>{label}</button>
+              ))}
+            </div>
+
+            {view === "photos" && sets.length > 1 && (
+              <div role="tablist" aria-label={tr("Filter by type")} className="no-scrollbar -mx-[var(--gutter)] mt-3 flex gap-2 overflow-x-auto px-[var(--gutter)] pb-1" data-testid="gallery-filters">
+                {[["", tr("All")], ...sets.filter(Boolean).map((x) => [x, x])].map(([id, label]) => {
+                  const n = id ? files.filter((f) => f.set === id).length : files.length;
+                  return (
+                    <button key={id} type="button" role="tab" aria-selected={set === id} onClick={() => setSet(id)} className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-full border px-4 text-[12px] uppercase tracking-label transition-colors duration-300 ${set === id ? "border-ink bg-ink text-paper" : "border-line text-ink hover:border-ink"}`}>{label} <span className={set === id ? "text-paper/60" : "text-mute"}>{n}</span></button>
+                  );
+                })}
+              </div>
+            )}
+
+    </>
+    );
+  };
+
   return (
     <div className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain bg-paper text-ink" role="dialog" aria-modal="true" aria-label={tr("Your photo gallery")} data-testid="gallery">
       <div ref={top} />
@@ -214,6 +253,7 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
           </section>
 
           <section ref={grid} className={`${pad} pb-12 pt-8`} aria-label={tr("Photos")}>
+            <div className="sticky top-0 z-10 -mx-[var(--gutter)] border-b border-line bg-paper/95 px-[var(--gutter)] pb-3 pt-3 backdrop-blur" data-testid="gallery-sticky">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <p className="flex items-center gap-2 text-[14px] font-semibold"><LayoutGrid className="h-4 w-4" aria-hidden /> <span data-testid="gallery-count">{shown.length} {tr("photos")}{saveState === "saving" ? ` · ${tr("Saving…")}` : saveState === "saved" ? ` · ${tr("Selection saved")}` : saveState === "error" ? ` · ${tr("Could not save")}` : ""}</span></p>
               <div className="flex flex-wrap gap-2.5" data-testid="gallery-actions">
@@ -229,35 +269,12 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
             <div className="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-[14px]">
               {canPick && <p className="font-medium text-mute" data-testid="gallery-selected">{picks.length} {tr("selected")}{sentAt ? <span className="ml-2 text-[12px]">· {tr("Sent to studio")} {fmtDateTime(sentAt)}</span> : null}</p>}
             </div>
-            {(note || busy) && <p role="status" className="mt-3 border border-line bg-bone px-4 py-3 text-[13px]" data-testid="gallery-note">{busy || note}</p>}
-
-            {album && (
-              <div role="tablist" aria-label={tr("Gallery sections")} className="mt-6 flex gap-2" data-testid="gallery-views">
-                {([["photos", tr("Photos"), files.length], ["album", album.label && /review/i.test(album.label) ? album.label : tr("Album review"), album.files.length]] as const).map(([id, label, n]) => (
-                  <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => { setView(id); setSet(""); }} className={`inline-flex min-h-[44px] items-center gap-2 rounded-[4px] border px-5 text-[13px] uppercase tracking-label transition-colors duration-300 ${view === id ? "border-ink bg-ink text-paper" : "border-ink text-ink hover:bg-ink hover:text-paper"}`} data-testid={`gallery-view-${id}`}>{label} <span className={view === id ? "text-paper/60" : "text-mute"}>{n}</span></button>
-                ))}
-              </div>
-            )}
-
-            <div className="mt-6 flex flex-wrap items-center gap-2 text-[12px] uppercase tracking-label" role="group" aria-label={tr("Sort photos")} data-testid="gallery-sort">
-              <span className="mr-1 text-mute">{tr("Sort by name")}</span>
-              {([["", tr("Original")], ["az", "A → Z"], ["za", "Z → A"]] as const).map(([id, label]) => (
-                <button key={id} type="button" aria-pressed={sort === id} onClick={() => setSort(id)} className={`inline-flex min-h-[40px] items-center rounded-full border px-4 transition-colors duration-300 ${sort === id ? "border-ink bg-ink text-paper" : "border-line text-ink hover:border-ink"}`} data-testid={`gallery-sort-${id || "orig"}`}>{label}</button>
-              ))}
+            {wide && controls(files)}
             </div>
 
-            {view === "photos" && sets.length > 1 && (
-              <div role="tablist" aria-label={tr("Filter by type")} className="no-scrollbar -mx-[var(--gutter)] mt-3 flex gap-2 overflow-x-auto px-[var(--gutter)] pb-1" data-testid="gallery-filters">
-                {[["", tr("All")], ...sets.filter(Boolean).map((x) => [x, x])].map(([id, label]) => {
-                  const n = id ? files.filter((f) => f.set === id).length : files.length;
-                  return (
-                    <button key={id} type="button" role="tab" aria-selected={set === id} onClick={() => setSet(id)} className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-full border px-4 text-[12px] uppercase tracking-label transition-colors duration-300 ${set === id ? "border-ink bg-ink text-paper" : "border-line text-ink hover:border-ink"}`}>{label} <span className={set === id ? "text-paper/60" : "text-mute"}>{n}</span></button>
-                  );
-                })}
-              </div>
-            )}
+            {!wide && <div className="pt-1">{controls(files)}</div>}
 
-            <div className="mt-8" data-testid="gallery-grid">
+            <div className="mt-5" data-testid="gallery-grid">
               {shown.length === 0 ? <p className="py-10 text-center text-mute">{tr("No photos here yet.")}</p> : (
                 <ul className="columns-2 gap-2 sm:gap-3 md:columns-3 xl:columns-4">
                   {shown.map((f, i) => {
@@ -291,7 +308,7 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
               </div>
               <button type="button" className={btnLight} onClick={() => top.current?.scrollIntoView({ behavior: "smooth" })}><ArrowUp className="h-[18px] w-[18px]" aria-hidden /> <span className="hidden sm:inline">{tr("Back to top")}</span><span className="sm:hidden">{tr("Top")}</span></button>
             </div>
-            <div className={`${pad} pb-6 sm:hidden`}><button type="button" className={`${btnLight} w-full`} onClick={() => setDlg("contact")} data-testid="gallery-contact-m"><MessageCircle className="h-[18px] w-[18px]" aria-hidden /> {tr("Contact studio")}</button></div>
+            <div className={`${pad} pb-28 sm:hidden`}><button type="button" className={`${btnLight} w-full`} onClick={() => setDlg("contact")} data-testid="gallery-contact-m"><MessageCircle className="h-[18px] w-[18px]" aria-hidden /> {tr("Contact studio")}</button></div>
           </footer>
         </>
       )}
@@ -340,6 +357,13 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
           <hr className="my-6 border-line" />
           <button type="button" className={`${btnDark} w-full`} disabled={!!busy || (dlScope === "picks" && !picks.length)} onClick={startDownload} data-testid="gallery-download-go"><Monitor className="h-[17px] w-[17px]" aria-hidden /> {tr("Download to my device")}</button>
         </Dialog>
+      )}
+
+      {canPick && !dlg && open < 0 && picks.length > 0 && (
+        <button type="button" onClick={() => setDlg("album")} className="fixed bottom-5 right-4 z-20 inline-flex min-h-[52px] items-center gap-2 rounded-full bg-flame-strong px-6 text-[13px] font-semibold uppercase tracking-label text-white shadow-xl transition-transform duration-300 hover:scale-[1.03] sm:right-8" style={{ marginBottom: "env(safe-area-inset-bottom)" }} data-testid="gallery-fab">
+          <Heart className="h-[18px] w-[18px] fill-white" aria-hidden /> {tr("Album selection")} · {picks.length}
+          <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-white/20 px-3 py-1 text-[11px]"><Send className="h-3.5 w-3.5" aria-hidden /> {sentAt ? tr("Send again") : tr("Send to studio")}</span>
+        </button>
       )}
 
       {dlg === "album" && !isGuest && (

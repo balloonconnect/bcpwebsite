@@ -340,6 +340,12 @@ test("customer opens the in-site gallery, selects favourites (auto-saved) and se
   await expect(page.getByTestId("gallery-count")).toContainText("3 photos");
   await expect(page.getByTestId("gallery-photo")).toHaveCount(3);
   await expect(page.getByTestId("gallery-selected")).toContainText("1 selected");
+  // floating Album selection / Send to studio button follows the page and opens the send dialog
+  await expect(page.getByTestId("gallery-fab")).toContainText("Send to studio");
+  await page.getByTestId("gallery-fab").click();
+  await expect(page.getByTestId("gallery-dlg-album")).toBeVisible();
+  await page.getByTestId("gallery-dlg-album-scrim").click({ position: { x: 4, y: 4 } });
+  await expect(page.getByTestId("gallery-dlg-album")).toHaveCount(0);
   // sets: Mehendi tab filters
   await page.getByRole("tab", { name: /^Mehendi/ }).click();
   await expect(page.getByTestId("gallery-photo")).toHaveCount(1);
@@ -428,6 +434,8 @@ test("gallery follows the BCP design: logo header, cover, toolbar, contact and s
   expect(await page.getByTestId("gallery-grid").locator("ul").evaluate((e) => getComputedStyle(e).columnCount)).not.toBe("auto");
   await page.screenshot({ path: "/tmp/gal-new.png" });
   await expect(page.getByTestId("gallery-actions")).toContainText("Album selection");
+  // the toolbar stays pinned to the top while the photos scroll
+  expect(await page.getByTestId("gallery-sticky").evaluate((e) => { const c = getComputedStyle(e); return `${c.position}/${c.top}`; })).toBe("sticky/0px");
   await page.getByTestId("gallery-share").click();
   await expect(page.getByTestId("gallery-qr")).toBeVisible();
   await page.getByTestId("gallery-dlg-share-close").click();

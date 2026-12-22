@@ -210,6 +210,7 @@ export const TA: Record<string, string> = {
   "Send selection to studio": "தேர்வை ஸ்டுடியோவுக்கு அனுப்பு",
   "Send again": "மீண்டும் அனுப்பு",
   "Album selection": "ஆல்பம் தேர்வு",
+  "Send to studio": "ஸ்டுடியோவுக்கு அனுப்பு",
   "Add to album selection": "ஆல்பம் தேர்வில் சேர்",
   "Remove from album selection": "ஆல்பம் தேர்விலிருந்து நீக்கு",
   "In album selection": "ஆல்பம் தேர்வில் உள்ளது",
