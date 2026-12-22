@@ -243,7 +243,7 @@ export function downloadBlob(blob: Blob, name: string) {
 }
 
 /** A ready-to-send WhatsApp message (one tap from the admin panel). The customer downloads the PDFs from the portal link. */
-const SIGN = () => `\n\n━━━━━━━━━━━━━━\n*${site.artist}*\n_${site.tagline}_\n📞 ${site.phone}\n💬 wa.me/${site.whatsapp}\n✉️ ${site.email}\n📷 ${site.instagramHandle}\n🌐 ${site.url.replace(/^https?:\/\//, "")}\nMSME: ${site.msme}`;
+const SIGN = () => `\n\n--------------\n*${site.artist}*\n_${site.tagline}_\nPhone: ${site.phone}\nWhatsApp: wa.me/${site.whatsapp}\nEmail: ${site.email}\nInstagram: ${site.instagramHandle}\nWeb: ${site.url.replace(/^https?:\/\//, "")}\nMSME: ${site.msme}`;
 
 /** "• 20 Nov 2026, 5:30 pm · Cash · 10% · ₹2,000" for each payment received. */
 export function paymentLines(o: Order): string {
@@ -304,5 +304,18 @@ export function selectionMessage(o: Order): string {
 /** wa.me link to the customer's own number (10-digit Indian mobile). */
 export function whatsappLink(phone: string, text: string) {
   const digits = phone.replace(/\D/g, "").slice(-10);
-  return `https://wa.me/91${digits}?text=${encodeURIComponent(text)}`;
+  return `https://wa.me/91${digits}?text=${encodeURIComponent(plainWhatsApp(text))}`;
+}
+
+/** WhatsApp for Windows turns emoji sent through wa.me links into "�", so messages are sent as plain text. */
+export function plainWhatsApp(text: string): string {
+  return text
+    .replace(/(\d)\uFE0F?\u20E3/g, "$1.")
+    .replace(/[\u2665\u2764]\uFE0F?/g, "heart")
+    .replace(/[\u2500-\u257F]+/g, "--------------")
+    .replace(/[\p{Extended_Pictographic}\uFE0F\u200D\u20E3]/gu, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n[ \t]+/g, "\n")
+    .replace(/^[ \t]+/, "")
+    .replace(/[ \t]{2,}/g, " ");
 }

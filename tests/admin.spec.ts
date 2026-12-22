@@ -566,6 +566,7 @@ test("admin sends delivery guides on WhatsApp: how to open it when paid enough, 
   // Reel (needs 100%): reminder
   expect(hrefs[2]).toContain("opens in your portal once 100%");
   expect(hrefs[2]).not.toContain("example.com/reel");
+  for (const h of hrefs) expect(h).not.toMatch(/[\u{1F000}-\u{1FFFF}\u2600-\u27BF\uFE0F\u20E3\u2500-\u257F]/u);
   await expect(page.getByTestId("admin-wa-delivery").nth(1)).toHaveText("Send guide");
   await expect(page.getByTestId("admin-wa-delivery").first()).toHaveText("Send reminder");
   // photos are still locked here, so no selection button yet
@@ -583,6 +584,9 @@ test("unlocked photos get a 'Send selection link' WhatsApp button that deep-link
   expect(href).toContain("photo selection");
   expect(href).toContain("&gallery=1");
   expect(href).not.toContain("PHOTOS1");
+  // plain text only: WhatsApp for Windows shows emoji from wa.me links as "�"
+  expect(href).not.toMatch(/[\u{1F000}-\u{1FFFF}\u2600-\u27BF\uFE0F\u20E3\u2500-\u257F]/u);
+  expect(href).toContain("1. Tap this link");
 });
 
 test("bell on the admin home counts customer requests and payments to review, opens the order and clears comments", async ({ page }) => {
