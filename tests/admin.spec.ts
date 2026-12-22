@@ -586,6 +586,21 @@ test("photo release dropdown offers 'Link view without payment' and a 0-level or
   await expect(page.getByTestId("admin-drive-unlock").locator("option").first()).toHaveText(/Link view without payment/);
 });
 
+test("one common button shares the customer's details on WhatsApp (chat picker, plain text)", async ({ page }) => {
+  await setup(page, [mk({ packageName: "Birthday Shoot", packageDetails: ["Complete Photoshoot", "10 Selected Edited Photo"] })]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
+  await page.getByTestId("admin-row").first().click();
+  const href = decodeURIComponent((await page.getByTestId("admin-share-details").getAttribute("href")) || "");
+  expect(href.startsWith("https://wa.me/?text=")).toBe(true); // no number: WhatsApp lets you pick the chat
+  expect(href).toContain("customer details");
+  expect(href).toContain("Booking reference: BCP-2026-0148");
+  expect(href).toContain("- Complete Photoshoot");
+  expect(href).toContain("Balance:");
+  expect(href).toContain("/account/?ref=BCP-2026-0148");
+  expect(href).not.toMatch(/[\u{1F000}-\u{1FFFF}\u2600-\u27BF]/u);
+});
+
 test("unlocked photos get a 'Send selection link' WhatsApp button that deep-links to the gallery", async ({ page }) => {
   await setup(page, [mk({ paid: 12000, driveUrl: "https://drive.google.com/drive/folders/PHOTOS1", driveUnlock: 1 })]);
   await page.goto("/admin/");
