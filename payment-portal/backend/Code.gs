@@ -434,7 +434,7 @@ function actionAdminOrders_(body) {
     orders.push(a);
   });
   orders.reverse();
-  return { admin: admin, stages: STAGES, orders: orders, nextRef: nextReference_(data) };
+  return { admin: admin, stages: STAGES, orders: orders, nextRef: nextReference_(data), guestSheetUrl: guestSheetUrl_() };
 }
 
 // Matches the references already used in the sheet: BCP-OCT26-001, BCP-OCT26-002, …
@@ -1922,6 +1922,52 @@ function findByShare_(tok) {
 }
 
 // Friends and family: name + mobile number, then they see the gallery (view and download only).
+/* ───── One Google Sheet tab ("Guests") listing everyone who opened a shared gallery, with the customer who referred them ───── */
+var SHEET_GUESTS = 'Guests';
+var GUEST_HEADERS = ['First visit', 'Last visit', 'Guest name', 'Guest mobile', 'Referred by (customer)', 'Customer reference', 'Customer mobile', 'Visits'];
+function guestSheet_() {
+  var ss = portalSheet_();
+  var sh = ss.getSheetByName(SHEET_GUESTS);
+  if (!sh) {
+    sh = ss.insertSheet(SHEET_GUESTS);
+    sh.getRange(1, 1, 1, GUEST_HEADERS.length).setValues([GUEST_HEADERS]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function guestSheetUrl_() {
+  try {
+    var sh = guestSheet_();
+    var ss = portalSheet_();
+    return String(ss.getUrl()) + '#gid=' + sh.getSheetId();
+  } catch (e) { return ''; }
+}
+// Text typed by a guest is written as plain text, never as a spreadsheet formula (=, +, -, @ at the start).
+function plainCell_(v) { var t = String(v == null ? '' : v); return /^[=+\-@]/.test(t) ? "'" + t : t; }
+// Adds the guest to the sheet, or bumps the visit count when the same mobile opened the same customer's gallery before. Never throws.
+function logGuestToSheet_(order, name, phone10, at) {
+  try {
+    var sh = guestSheet_();
+    var ref = String(order.Reference || '').trim();
+    var when = Utilities.formatDate(new Date(at), TZ, 'dd MMM yyyy, HH:mm');
+    var last = sh.getLastRow();
+    var rows = last > 1 ? sh.getRange(2, 1, last - 1, GUEST_HEADERS.length).getValues() : [];
+    for (var i = 0; i < rows.length; i++) {
+      if (String(rows[i][5]) === ref && String(rows[i][3]).replace(/\D/g, '').slice(-10) === phone10) {
+        var r = i + 2;
+        sh.getRange(r, 2).setValue(when);
+        sh.getRange(r, 3).setValue(plainCell_(name));
+        sh.getRange(r, 8).setValue((Number(rows[i][7]) || 1) + 1);
+        return;
+      }
+    }
+    var n = last + 1;
+    sh.getRange(n, 4).setNumberFormat('@');
+    sh.getRange(n, 7).setNumberFormat('@');
+    sh.getRange(n, 1, 1, GUEST_HEADERS.length).setValues([[when, when, plainCell_(name), phone10, plainCell_(String(order.CustomerName || '').trim()), ref, String(order.Phone || '').replace(/\D/g, '').slice(-10), 1]]);
+  } catch (e) { /* the guest still gets the gallery; the sheet is a convenience */ }
+}
+
 function actionGuestGallery_(body) {
   var name = String(body.name || '').replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, 60);
   var phone = String(body.phone || '').replace(/\D/g, '');
@@ -1944,6 +1990,7 @@ function actionGuestGallery_(body) {
     if (hit) { hit.n = name; hit.at = at; hit.v = (hit.v || 1) + 1; }
     else guests.push({ n: name, p: p10, at: at, v: 1 });
     updateRow_(again, { Guests: JSON.stringify(guests.slice(-300)) });
+    logGuestToSheet_(again.order, name, p10, at);
   } finally {
     lock.releaseLock();
   }

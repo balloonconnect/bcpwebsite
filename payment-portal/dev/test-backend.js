@@ -946,6 +946,15 @@ t('friends and family open the gallery with a name and mobile number; the owner 
   const o = g.call({ action: 'admin.orders', idToken: 'GOOD' }).data.orders.find((x) => x.reference === 'BCP-2026-0148');
   assert.equal(o.guests.length, 1); assert.equal(o.guests[0].visits, 2); assert.equal(o.guests[0].name, 'Ravi K');
   assert.ok(!JSON.stringify(login(g).data.order).includes(a.data.share), 'the share token is not in the customer order');
+  // every guest also lands in one "Guests" sheet tab: name, mobile and the customer who referred them
+  const gs = g.ctx.portalSheet_().getSheetByName('Guests');
+  const rowsG = gs.getDataRange().getValues();
+  assert.deepEqual(rowsG[0].slice(2, 8), ['Guest name', 'Guest mobile', 'Referred by (customer)', 'Customer reference', 'Customer mobile', 'Visits']);
+  assert.equal(rowsG.length, 2, 'the same guest is one row');
+  assert.equal(rowsG[1][2], 'Ravi K'); assert.equal(rowsG[1][3], '9876500000'); assert.ok(/Priya/.test(rowsG[1][4])); assert.equal(rowsG[1][5], 'BCP-2026-0148'); assert.equal(rowsG[1][7], 2);
+  g.call({ action: 'guestGallery', share: a.data.share, name: '=HYPERLINK("http://x")', phone: '9123456780' });
+  assert.equal(gs.getDataRange().getValues()[2][2], "'=HYPERLINK(\"http://x\")", 'a guest name can never become a formula');
+  assert.match(g.call({ action: 'admin.orders', idToken: 'GOOD' }).data.guestSheetUrl, /^https:\/\/docs\.google\.com\/spreadsheets\/d\/.+#gid=\d+$/);
 });
 t('a share link stops working while the gallery is locked', () => {
   const g = fresh({ galleryFolders: GAL }); unlockGallery(g);

@@ -27,7 +27,7 @@ async function setup(page: Page, orders: O[]) {
     const b = JSON.parse(route.request().postData() || "{}");
     calls.push(b);
     const reply = (j: unknown) => route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(j) });
-    if (b.action === "admin.orders") return reply({ ok: true, data: { admin: "owner@example.com", nextRef: "BCP-NOV26-001", stages: ["Booked", "Shoot done", "Copy files", "Culling", "Editing", "Instagram prep", "Album design", "Customer review", "Delivered"], orders: list } });
+    if (b.action === "admin.orders") return reply({ ok: true, data: { admin: "owner@example.com", nextRef: "BCP-NOV26-001", guestSheetUrl: "https://docs.google.com/spreadsheets/d/GUESTS/edit#gid=7", stages: ["Booked", "Shoot done", "Copy files", "Culling", "Editing", "Instagram prep", "Album design", "Customer review", "Delivered"], orders: list } });
     if (b.action === "admin.recordCash") {
       const amt = Number(b.amount);
       if (amt > 7000) return reply({ ok: false, error: "amount_too_high", message: "The cash amount cannot be more than the balance due (₹7,000)." });
@@ -584,6 +584,12 @@ test("photo release dropdown offers 'Link view without payment' and a 0-level or
   await page.getByTestId("sec-gallery").last().click();
   await expect(page.getByTestId("admin-drive-unlock")).toHaveValue("0");
   await expect(page.getByTestId("admin-drive-unlock").locator("option").first()).toHaveText(/Link view without payment/);
+});
+
+test("the admin home links to the Guests Google Sheet", async ({ page }) => {
+  await setup(page, [mk({})]);
+  await page.goto("/admin/");
+  await expect(page.getByTestId("admin-guest-sheet")).toHaveAttribute("href", "https://docs.google.com/spreadsheets/d/GUESTS/edit#gid=7");
 });
 
 test("one common button sends the booking details to the customer's own WhatsApp number (plain text)", async ({ page }) => {

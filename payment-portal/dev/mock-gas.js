@@ -65,13 +65,14 @@ function createGas(opts = {}) {
       getDataRange: () => range(1, 1, Math.max(lastRow(), 1), Math.max(lastCol(), 1)),
       getRange: range,
       getLastRow: lastRow, getLastColumn: lastCol, getMaxRows: () => Math.max(lastRow(), 1) + 100,
-      setFrozenRows: () => {},
+      setFrozenRows: () => {}, getSheetId: () => 7,
       deleteRow: (n) => { cells.splice(n - 1, 1); },
       appendRow: (row) => { const r = lastRow(); row.forEach((v, j) => set(r, j, v)); },
     };
   }
 
   const ss = {
+    getUrl: () => 'https://docs.google.com/spreadsheets/d/MOCKSHEET/edit',
     getSheetByName: (n) => sheets[n] || null,
     insertSheet: (n) => (sheets[n] = makeSheet(n)),
   };

@@ -47,6 +47,7 @@ export default function AdminPanel() {
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [stages, setStages] = useState<string[]>([]);
   const [nextRef, setNextRef] = useState("");
+  const [guestSheet, setGuestSheet] = useState("");
   const [admin, setAdmin] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -75,6 +76,7 @@ export default function AdminPanel() {
       setOrders(d.orders);
       setStages(d.stages);
       setNextRef(d.nextRef || "");
+      setGuestSheet(d.guestSheetUrl || "");
       setAdmin(d.admin);
       getCatalog(t).then((c) => { if (c.packages) setPkgs(c.packages); if (c.prices) setPrices(c.prices); }).catch(() => { /* bundled lists stay */ });
     } catch (e) {
@@ -138,6 +140,7 @@ export default function AdminPanel() {
                 <NotificationBell orders={orders} onOpen={(ref) => { setTab("orders"); setFilter("all"); setQ(""); setForm(null); setSel(ref); window.setTimeout(() => document.querySelector("[data-testid=admin-detail]")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}
                   onMarkAllRead={async () => { const ids = orders.filter((o) => (o.unreadNotes || 0) > 0).map((o) => o.reference); await Promise.all(ids.map((r) => markNotesSeen(token, r))); setOrders((l) => l.map((o) => (ids.includes(o.reference) ? { ...o, unreadNotes: 0 } : o))); }} />
                 <button type="button" className="btn-primary" onClick={() => { setForm({ ...EMPTY }); setSel(null); }} data-testid="admin-new"><Plus className="h-4 w-4" aria-hidden /> New order</button>
+                {guestSheet && <a className="btn-ghost" href={guestSheet} target="_blank" rel="noreferrer" data-testid="admin-guest-sheet">Guest list (Google Sheet)</a>}
                 <button type="button" className="btn-ghost" onClick={() => load(token)}>Refresh</button>
                 <button type="button" className="link-line self-center" onClick={signOut}>Sign out</button>
               </div>
