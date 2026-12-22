@@ -587,7 +587,7 @@ test("photo release dropdown offers 'Link view without payment' and a 0-level or
 });
 
 test("one common button sends the booking details to the customer's own WhatsApp number (plain text)", async ({ page }) => {
-  await setup(page, [mk({ packageName: "Birthday Shoot", packageDetails: ["Complete Photoshoot", "10 Selected Edited Photo"] })]);
+  await setup(page, [mk({ driveUrl: "https://drive.google.com/drive/folders/ABC", packageName: "Birthday Shoot", packageDetails: ["Complete Photoshoot", "10 Selected Edited Photo"] })]);
   await page.goto("/admin/");
   await page.getByTestId("admin-tab-orders").click();
   await page.getByTestId("admin-row").first().click();
@@ -597,6 +597,9 @@ test("one common button sends the booking details to the customer's own WhatsApp
   expect(href).toContain("Booking reference: BCP-2026-0148");
   expect(href).toContain("- Complete Photoshoot");
   expect(href).toContain("Balance:");
+  expect(href).toContain("Your photo gallery");
+  expect(href).toContain("/account/?ref=BCP-2026-0148&gallery=1");
+  expect(href).not.toContain("drive.google.com");
   expect(href).toContain("/account/?ref=BCP-2026-0148");
   expect(href).not.toMatch(/[\u{1F000}-\u{1FFFF}\u2600-\u27BF]/u);
 });

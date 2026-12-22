@@ -302,7 +302,7 @@ export function selectionMessage(o: Order): string {
 }
 
 /** The customer's booking summary, written to the customer and sent to their own number. */
-export function customerDetailsMessage(o: { reference: string; customerName: string; phone?: string; email?: string; eventType?: string; eventDate?: string; packageName?: string; packageDetails?: string[]; total: number; paid: number; balance: number; stage?: string }): string {
+export function customerDetailsMessage(o: { reference: string; customerName: string; phone?: string; email?: string; eventType?: string; eventDate?: string; packageName?: string; packageDetails?: string[]; total: number; paid: number; balance: number; stage?: string }, withGallery = false): string {
   const name = (o.customerName || "").split(" ")[0] || "there";
   const line = (k: string, v?: string) => (v && v.trim() ? `${k}: ${v.trim()}\n` : "");
   const inc = (o.packageDetails || []).length ? `\nIncludes:\n${(o.packageDetails || []).map((l) => `- ${l}`).join("\n")}\n` : "";
@@ -310,7 +310,9 @@ export function customerDetailsMessage(o: { reference: string; customerName: str
     line("Booking reference", o.reference) + line("Event", [o.eventType, o.eventDate].filter(Boolean).join(" - ")) +
     line("Package", o.packageName) + inc +
     `\nTotal: ${rs(o.total)}\nPaid: ${rs(o.paid)}\nBalance: ${rs(o.balance)}\n` + line("Current stage", o.stage) +
-    `\nTrack your booking, pay and see your photos here:\n${site.url}/account/?ref=${encodeURIComponent(o.reference)}\n(Sign in with your booking reference or the mobile number you booked with.)` + SIGN();
+    `\nTrack your booking and pay here:\n${site.url}/account/?ref=${encodeURIComponent(o.reference)}\n` +
+    (withGallery ? `\nYour photo gallery (view, select album photos and download):\n${site.url}/account/?ref=${encodeURIComponent(o.reference)}&gallery=1\n` : "") +
+    `(Sign in with your booking reference or the mobile number you booked with.)` + SIGN();
 }
 
 /** wa.me link to the customer's own number (10-digit Indian mobile). */
