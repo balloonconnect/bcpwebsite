@@ -431,7 +431,14 @@ test("gallery follows the BCP design: logo header, cover, toolbar, contact and s
   await expect(page.getByTestId("gallery").locator("img[src*='bcp-logo']").first()).toBeVisible();
   await expect(page.getByTestId("gallery-hero")).toContainText("3 photos");
   await expect(page.getByTestId("gallery-filters")).toContainText("Mehendi");
-  expect(await page.getByTestId("gallery-grid").locator("ul").evaluate((e) => getComputedStyle(e).columnCount)).not.toBe("auto");
+  expect(await page.getByTestId("gallery-cols").evaluate((e) => getComputedStyle(e).display)).toBe("flex");
+  // reading order is left to right: the first three photos sit side by side on one row
+  const xs = await page.getByTestId("gallery-photo").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
+  expect(new Set(xs).size).toBeGreaterThan(1);
+  const a = await page.getByRole("button", { name: /IMG_001/ }).first().boundingBox();
+  const b = await page.getByRole("button", { name: /IMG_002/ }).first().boundingBox();
+  expect(b!.x).toBeGreaterThan(a!.x); // photo 2 is to the right of photo 1 ...
+  expect(Math.abs(b!.y - a!.y)).toBeLessThan(4); // ... on the same row
   await page.screenshot({ path: "/tmp/gal-new.png" });
   await expect(page.getByTestId("gallery-actions")).toContainText("Album selection");
   // the toolbar stays pinned to the top while the photos scroll

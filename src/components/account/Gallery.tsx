@@ -184,6 +184,12 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
   // on a phone only the count / buttons row stays pinned; sort and filters scroll away so the photos keep the screen
   const [wide, setWide] = useState(true);
   useEffect(() => { const m = window.matchMedia("(min-width: 640px)"); const f = () => setWide(m.matches); f(); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
+  // photos run left to right, row by row: photo 1, 2, 3 across the first row, then the next row
+  const [cols, setCols] = useState(4);
+  useEffect(() => {
+    const f = () => setCols(window.innerWidth >= 1280 ? 4 : window.innerWidth >= 768 ? 3 : 2);
+    f(); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f);
+  }, []);
   const controls = (fl: NonNullable<typeof files>) => {
     const files = fl;
     return (
@@ -276,11 +282,14 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
 
             <div className="mt-5" data-testid="gallery-grid">
               {shown.length === 0 ? <p className="py-10 text-center text-mute">{tr("No photos here yet.")}</p> : (
-                <ul className="columns-2 gap-2 sm:gap-3 md:columns-3 xl:columns-4">
-                  {shown.map((f, i) => {
+                <div className="flex items-start gap-2 sm:gap-3" data-testid="gallery-cols">
+                  {Array.from({ length: cols }, (_, c) => (
+                  <ul key={c} className="flex min-w-0 flex-1 flex-col gap-2 sm:gap-3">
+                  {shown.map((f, i) => (i % cols === c ? { f, i } : null)).filter(Boolean).map((it) => {
+                    const { f, i } = it as { f: (typeof shown)[number]; i: number };
                     const ar = f.w && f.h ? f.w / f.h : 1.5;
                     return (
-                      <li key={f.id} className="group relative mb-2 block w-full break-inside-avoid overflow-hidden rounded-[4px] bg-bone sm:mb-3" style={{ aspectRatio: `${ar}` }}>
+                      <li key={f.id} className="group relative block w-full overflow-hidden rounded-[4px] bg-bone" style={{ aspectRatio: `${ar}` }}>
                         <button type="button" onClick={() => setOpen(i)} className="block h-full w-full" aria-label={`${tr("Open photo")} ${f.name}`} data-testid="gallery-photo">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           {f.t && <img src={photoUrl(f, 640)} alt={f.name} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-cover transition-transform duration-[1s] ease-soft group-hover:scale-[1.04]" />}
@@ -295,7 +304,9 @@ export default function Gallery({ token = "", guest, title: titleProp = "", even
                       </li>
                     );
                   })}
-                </ul>
+                  </ul>
+                  ))}
+                </div>
               )}
             </div>
           </section>
