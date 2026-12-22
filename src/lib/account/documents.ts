@@ -275,7 +275,7 @@ export function whatsappMessage(o: Order, kind: DocKind | "reminder"): string {
 /** Where a delivery (the photos folder, an album review link, a reel…) stands against what the customer has paid. */
 export function deliveryState(o: Order, level: number) {
   const ms = o.milestones || [];
-  const lv = Math.min(4, Math.max(1, Math.round(level) || 2));
+  const lv = Math.min(4, Math.max(0, Number.isFinite(Math.round(level)) ? Math.round(level) : 2));
   const needAmount = ms.slice(0, lv).reduce((n, m) => n + m.amount, 0);
   const needPct = o.total > 0 ? Math.round((needAmount / o.total) * 1000) / 10 : 0;
   const unlocked = o.paid >= needAmount - 1e-9;

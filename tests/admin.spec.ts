@@ -573,6 +573,19 @@ test("admin sends delivery guides on WhatsApp: how to open it when paid enough, 
   await expect(page.getByTestId("admin-wa-selection")).toHaveCount(0);
 });
 
+test("photo release dropdown offers 'No payment needed' and a 0-level order shows as unlocked", async ({ page }) => {
+  await setup(page, [mk({ paid: 0, driveUrl: "https://drive.google.com/drive/folders/PHOTOS1", driveUnlock: 0 })]);
+  await page.goto("/admin/");
+  await page.getByTestId("admin-tab-orders").click();
+  await page.getByTestId("admin-row").first().click();
+  await openSections(page);
+  await expect(page.getByTestId("admin-delivery-row").first()).toContainText("Unlocked");
+  await page.getByTestId("admin-edit").click();
+  await page.getByTestId("sec-gallery").last().click();
+  await expect(page.getByTestId("admin-drive-unlock")).toHaveValue("0");
+  await expect(page.getByTestId("admin-drive-unlock").locator("option").first()).toHaveText(/No payment needed/);
+});
+
 test("unlocked photos get a 'Send selection link' WhatsApp button that deep-links to the gallery", async ({ page }) => {
   await setup(page, [mk({ paid: 12000, driveUrl: "https://drive.google.com/drive/folders/PHOTOS1", driveUnlock: 1 })]);
   await page.goto("/admin/");

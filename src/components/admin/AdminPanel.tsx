@@ -37,7 +37,7 @@ const FILTERS = [
 const STANDARD_PLAN = ["10", "50", "30", "10"];
 const pctText = (v: string | number) => `${Math.round(Number(v) * 100) / 100}%`;
 /** Release levels for the photos / links, worded from the order's own payment split. */
-const unlockOptions = (plan: string[]) => { const p = plan.length === 4 ? plan : STANDARD_PLAN; return [{ v: 1, t: `${pctText(p[0])} booking advance` }, { v: 2, t: `${pctText(p[0])} + ${pctText(p[1])}` }, { v: 3, t: `${pctText(p[0])} + ${pctText(p[1])} + ${pctText(p[2])}` }, { v: 4, t: `${pctText(p[0])} + ${pctText(p[1])} + ${pctText(p[2])} + ${pctText(p[3])} (full payment)` }]; };
+const unlockOptions = (plan: string[]) => { const p = plan.length === 4 ? plan : STANDARD_PLAN; return [{ v: 0, t: "No payment needed (visible straight away)" }, { v: 1, t: `${pctText(p[0])} booking advance` }, { v: 2, t: `${pctText(p[0])} + ${pctText(p[1])}` }, { v: 3, t: `${pctText(p[0])} + ${pctText(p[1])} + ${pctText(p[2])}` }, { v: 4, t: `${pctText(p[0])} + ${pctText(p[1])} + ${pctText(p[2])} + ${pctText(p[3])} (full payment)` }]; };
 const planSum = (plan: string[]) => Math.round(plan.reduce((n, x) => n + (Number(x) || 0), 0) * 100) / 100;
 const EMPTY: OrderForm = { existing: false, reference: "", customerName: "", phone: "", email: "", eventType: "", eventDate: "", packageName: "", packageDetails: "", packageTotal: "", items: [], discount: { label: "", type: "percent", value: "" }, customerNote: "", links: [], deliveryPlan: { booking: "", photos: "", video: "", album: "" }, paid: "0", stage: "", driveUrl: "", driveUnlock: 2, payPlan: STANDARD_PLAN };
 
@@ -198,7 +198,7 @@ export default function AdminPanel() {
                 ) : current ? (
                   <Detail key={current.reference} token={token} order={current} stages={stages} packages={pkgs} prices={prices} onChange={replaceOrder}
                     onDeleted={(ref, r) => { setOrders((l) => l.filter((x) => x.reference !== ref)); setSel(null); setNotice({ text: `Order ${ref} deleted. ${r.emailed ? `Backup emailed to ${r.backupTo.join(", ")} and saved in Drive.` : "Backup saved in Drive (the email could not be sent)."}`, url: r.driveUrl }); }}
-                    onEdit={() => setForm({ existing: true, reference: current.reference, customerName: current.customerName, phone: current.phone, email: current.email, eventType: current.eventType, eventDate: current.eventDateRaw, packageName: current.packageName || "", packageDetails: (current.packageDetails || []).join("\n"), packageTotal: String(current.packageTotal ?? current.total), items: (current.items || []).map((i) => ({ name: i.name, qty: String(i.qty), price: String(i.price) })), discount: discountForm(current), customerNote: current.customerNote || "", links: (current.links || []).map((l) => ({ ...l })), deliveryPlan: planOf(current), paid: String(current.paid), stage: current.stage, driveUrl: current.driveUrl, driveUnlock: current.driveUnlock || 2, payPlan: (current.payPlan || [10, 50, 30, 10]).map(String) })} />
+                    onEdit={() => setForm({ existing: true, reference: current.reference, customerName: current.customerName, phone: current.phone, email: current.email, eventType: current.eventType, eventDate: current.eventDateRaw, packageName: current.packageName || "", packageDetails: (current.packageDetails || []).join("\n"), packageTotal: String(current.packageTotal ?? current.total), items: (current.items || []).map((i) => ({ name: i.name, qty: String(i.qty), price: String(i.price) })), discount: discountForm(current), customerNote: current.customerNote || "", links: (current.links || []).map((l) => ({ ...l })), deliveryPlan: planOf(current), paid: String(current.paid), stage: current.stage, driveUrl: current.driveUrl, driveUnlock: current.driveUnlock ?? 2, payPlan: (current.payPlan || [10, 50, 30, 10]).map(String) })} />
                 ) : (
                   <div>
                     {notice && <p role="status" className="mb-4 text-[14px] text-ink" data-testid="admin-notice">{notice.text} {notice.url && <a className="underline underline-offset-2" href={notice.url} target="_blank" rel="noopener noreferrer">Open backup</a>}</p>}
@@ -690,8 +690,8 @@ function ChecklistEditor({ token, order, onChange }: { token: string; order: Adm
 /** WhatsApp access guides for each thing the customer receives (photos folder and extra links). */
 function Deliveries({ order }: { order: AdminOrder }) {
         const deliveries = [
-          ...(order.driveUrl ? [{ label: "Photos", url: order.driveUrl, level: order.driveUnlock || 2, kind: "photos" as const }] : []),
-          ...(order.links || []).filter((l) => l.url && !sameDriveUrl(l.url, order.driveUrl)).map((l) => ({ label: l.label || "Link", url: l.url, level: l.unlock || 2, kind: "link" as const })),
+          ...(order.driveUrl ? [{ label: "Photos", url: order.driveUrl, level: order.driveUnlock ?? 2, kind: "photos" as const }] : []),
+          ...(order.links || []).filter((l) => l.url && !sameDriveUrl(l.url, order.driveUrl)).map((l) => ({ label: l.label || "Link", url: l.url, level: l.unlock ?? 2, kind: "link" as const })),
         ];
         if (!deliveries.length) return <p className="text-[14px] text-mute">Add the Google Drive photo folder (Edit → Photo gallery) or links to send delivery guides here.</p>;
         return (
@@ -781,8 +781,8 @@ function LinksField({ f, setF }: { f: DetailsForm; setF: React.Dispatch<React.Se
             <div><label htmlFor={`ln-url-${i}`} className="sr-only">Link address</label><input id={`ln-url-${i}`} className="field-box" inputMode="url" placeholder="https://…" value={l.url} onChange={(e) => setF((p: DetailsForm) => ({ ...p, links: p.links.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)) }))} /></div>
             <button type="button" className="link-line pb-3 text-[13px]" onClick={() => setF((p: DetailsForm) => ({ ...p, links: p.links.filter((_, j) => j !== i) }))} aria-label={`Remove link ${i + 1}`}>Remove</button>
             <div className="col-span-3"><label htmlFor={`ln-unlock-${i}`} className="sr-only">Release rule for this link</label>
-              <select id={`ln-unlock-${i}`} className="field-box" value={l.unlock || 2} onChange={(e) => setF((p: DetailsForm) => ({ ...p, links: p.links.map((x, j) => (j === i ? { ...x, unlock: Number(e.target.value) } : x)) }))}>
-                {unlockOptions(f.payPlan).map((o) => <option key={o.v} value={o.v}>Visible after {o.t}</option>)}
+              <select id={`ln-unlock-${i}`} className="field-box" value={l.unlock ?? 2} onChange={(e) => setF((p: DetailsForm) => ({ ...p, links: p.links.map((x, j) => (j === i ? { ...x, unlock: Number(e.target.value) } : x)) }))}>
+                {unlockOptions(f.payPlan).map((o) => <option key={o.v} value={o.v}>{o.v === 0 ? o.t : `Visible after ${o.t}`}</option>)}
               </select></div>
           </div>
         ))}
@@ -952,7 +952,7 @@ function PackageFields({ f, setF, packages, prices, withLinks = true }: { f: Det
 function DetailsEditor({ token, order, openWithItem, packages, prices, onSaved, onCancel }: { token: string; order: AdminOrder; openWithItem: boolean; packages: PackageConcept[]; prices: ItemPrice[]; onSaved: (o: AdminOrder) => void; onCancel: () => void }) {
   const base: DetailsForm = {
     packageName: order.packageName || "", packageDetails: (order.packageDetails || []).join("\n"), packageTotal: String(order.packageTotal ?? order.total),
-    items: (order.items || []).map((i) => ({ name: i.name, qty: String(i.qty), price: String(i.price) })), discount: discountForm(order), customerNote: order.customerNote || "", links: (order.links || []).filter((l) => !sameDriveUrl(l.url, order.driveUrl)).map((l) => ({ ...l })), driveUnlock: order.driveUnlock || 2, payPlan: (order.payPlan || [10, 50, 30, 10]).map(String), deliveryPlan: planOf(order),
+    items: (order.items || []).map((i) => ({ name: i.name, qty: String(i.qty), price: String(i.price) })), discount: discountForm(order), customerNote: order.customerNote || "", links: (order.links || []).filter((l) => !sameDriveUrl(l.url, order.driveUrl)).map((l) => ({ ...l })), driveUnlock: order.driveUnlock ?? 2, payPlan: (order.payPlan || [10, 50, 30, 10]).map(String), deliveryPlan: planOf(order),
   };
   const [f, setF] = useState<DetailsForm>(openWithItem ? { ...base, items: [...base.items, { name: "", qty: "1", price: "" }] } : base);
   const [busy, setBusy] = useState(false);

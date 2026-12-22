@@ -26,6 +26,7 @@ var DEFAULT_PCTS = [10, 50, 30, 10]; // the standard payment split; the admin ca
 function unlockText_(pcts, level) {
   var p = pcts && pcts.length === 4 ? pcts : DEFAULT_PCTS;
   var f = function (n) { return String(Math.round(n * 100) / 100) + '%'; };
+  if (level === 0) return 'no payment (visible straight away)';
   if (level === 1) return f(p[0]) + ' booking advance';
   if (level === 2) return f(p[0]) + ' + ' + f(p[1]) + ' (photo delivery)';
   if (level === 3) return f(p[0]) + ' + ' + f(p[1]) + ' + ' + f(p[2]);
@@ -535,11 +536,13 @@ function parseLinks_(raw) {
   });
   return out;
 }
-// 1 = after the 10% booking, 2 = 10% + 50%, 3 = 10% + 50% + 30%, 4 = fully paid.
+// 0 = visible without any payment, 1 = after the 10% booking, 2 = 10% + 50%, 3 = 10% + 50% + 30%, 4 = fully paid.
 function unlockOf_(v, dflt) {
+  if (v === undefined || v === null || String(v).trim() === '') return dflt;
   var n = Math.round(Number(v));
-  return n >= 1 && n <= 4 ? n : dflt;
+  return n >= 0 && n <= 4 ? n : dflt;
 }
+function released_(ms, paid, level) { return level < 1 || paid >= ms[level - 1].upTo - 1e-9; }
 function driveUnlockOf_(o) { return unlockOf_(o.DriveUnlock, 2); }
 function linksOf_(o) { try { return parseLinks_(o.Links); } catch (e) { return []; } }
 
@@ -690,7 +693,7 @@ function actionAdminSaveDetails_(body) {
     if (paid > total + 1e-9) throw new ApiError('invalid_amount', 'The new total (' + inr_(total) + ') is less than the ' + inr_(paid) + ' already paid.');
     if (links) updateRow_(found, { Links: JSON.stringify(links) });
     if (newDrive !== undefined) updateRow_(found, { DriveUrl: newDrive });
-    if (newUnlock) updateRow_(found, { DriveUnlock: newUnlock });
+    if (newUnlock !== null) updateRow_(found, { DriveUnlock: newUnlock });
     if (newPlan) updateRow_(found, { PayPlan: JSON.stringify(newPlan) });
     updateRow_(found, {
       Total: total, Paid: paid, PackageName: packageName, PackageDetails: packageDetails, Items: JSON.stringify(items),
@@ -1344,8 +1347,8 @@ function publicOrder_(o) {
   var plan = parseDeliveryPlan_(o.DeliveryPlan);
   var pcts = payPlanOf_(o);
   var ms = milestones_(total, paid, pendingAmt, extras, plan, pcts);
-  var photosUnlocked = !lockDelivery_() || paid >= ms[driveUnlockOf_(o) - 1].upTo - 1e-9;
-  var driveLink = photosUnlocked && paid > 0 ? cleanDriveUrl_(o.DriveUrl) : '';
+  var photosUnlocked = !lockDelivery_() || released_(ms, paid, driveUnlockOf_(o));
+  var driveLink = photosUnlocked && (paid > 0 || driveUnlockOf_(o) === 0) ? cleanDriveUrl_(o.DriveUrl) : '';
   var hasGallery = !!(driveLink && driveFolderId_(driveLink));
   var picks = picksOf_(o);
   return {
@@ -1359,7 +1362,7 @@ function publicOrder_(o) {
     customerNote: String(o.CustomerNote || '').trim(),
     deliveryPlan: plan,
     links: linksOf_(o).filter(function (l) { return !sameDrive_(l.url, o.DriveUrl); }).map(function (l) {
-      var open = !lockDelivery_() || paid >= ms[l.unlock - 1].upTo - 1e-9;
+      var open = !lockDelivery_() || released_(ms, paid, l.unlock);
       // an album-review Drive folder is shown inside the gallery; its Drive link is never sent to the customer
       var inSite = isAlbumLabel_(l.label) && !!driveFolderId_(l.url);
       return { label: l.label, url: open && !inSite ? l.url : '', locked: !open, unlockText: unlockText_(pcts, l.unlock), inSite: inSite };
