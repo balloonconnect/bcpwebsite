@@ -2194,6 +2194,7 @@ function looksLikeImage_(b, mime) {
  *   - the same data as an .xlsx file
  *   - the same data as a .json file (easy to import into a new server/hosting)
  *   - settings.json: non-secret settings and the Drive folder ids (secrets are listed by name only)
+ * Plus one shared folder "Files mirror" with copies of the payment proofs and package images (new files only each night).
  * Daily folders are kept for 30 days; the 1st of each month is kept for 12 months.
  * Run installDailyBackup() once (menu: BCP Portal > Turn on daily backup) to switch it on.
  */
@@ -2250,10 +2251,43 @@ function runBackup_() {
   folder.createFile('admin-data-' + day + '.json', JSON.stringify(data), 'application/json');
   folder.createFile('settings-' + day + '.json', JSON.stringify(backupSettings_(), null, 2), 'application/json');
 
+  var mirrored = mirrorFiles_(root, now.getTime());
   pruneBackups_(root, now);
-  var info = { at: now.toISOString(), day: day, url: folder.getUrl(), rootUrl: root.getUrl(), counts: counts, ok: true };
+  var info = { at: now.toISOString(), day: day, url: folder.getUrl(), rootUrl: root.getUrl(), counts: counts, files: mirrored, ok: true };
   PropertiesService.getScriptProperties().setProperty('LAST_BACKUP', JSON.stringify(info));
   return info;
+}
+
+// Copies payment proofs and package images into "Files mirror" (inside the backup folder).
+// Incremental: a file already copied is skipped, so only new files are copied each night.
+// Customer photo folders are not copied (they can be many GB) - their links are in the Orders data.
+function mirrorFiles_(root, started) {
+  var mirror = root.getFoldersByName('Files mirror');
+  mirror = mirror.hasNext() ? mirror.next() : root.createFolder('Files mirror');
+  var props = PropertiesService.getScriptProperties();
+  var sources = [['Payment proofs', props.getProperty('PROOF_FOLDER_ID')], ['Package images', props.getProperty('PACKAGE_IMAGE_FOLDER')], ['Deleted orders', props.getProperty('DELETED_FOLDER_ID')]];
+  var copied = 0, skipped = 0, partial = false;
+  sources.forEach(function (src) {
+    if (!src[1]) return;
+    var from; try { from = DriveApp.getFolderById(src[1]); } catch (e) { return; }
+    var dest = mirror.getFoldersByName(src[0]); dest = dest.hasNext() ? dest.next() : mirror.createFolder(src[0]);
+    var have = {}; var ex = dest.getFiles(); while (ex.hasNext()) have[ex.next().getName()] = true;
+    (function walk(folder, target) {
+      var files = folder.getFiles();
+      while (files.hasNext()) {
+        if (Date.now() - started > 4.5 * 60 * 1000) { partial = true; return; }
+        var f = files.next(); var nm = f.getId() + '_' + f.getName();
+        if (have[nm]) { skipped++; continue; }
+        try { f.makeCopy(nm, target); copied++; have[nm] = true; } catch (e) { /* skip unreadable */ }
+      }
+      var subs = folder.getFolders();
+      while (subs.hasNext() && !partial) {
+        var sf = subs.next(); var t = target.getFoldersByName(sf.getName()); t = t.hasNext() ? t.next() : target.createFolder(sf.getName());
+        walk(sf, t);
+      }
+    })(from, dest);
+  });
+  return { copied: copied, skipped: skipped, partial: partial };
 }
 
 function pruneBackups_(root, now) {
