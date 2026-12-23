@@ -37,7 +37,9 @@ export const STATUS_TEXT: Record<Order["status"], string> = {
   APPROVED: "Fully paid",
 };
 
-export const listOrders = (idToken: string) => call<{ admin: string; stages: string[]; orders: AdminOrder[]; nextRef?: string; guestSheetUrl?: string }>("admin.orders", { idToken });
+export type BackupStatus = { scheduled: boolean; last: { at: string; ok: boolean; url?: string; rootUrl?: string; error?: string; counts?: Record<string, number> } | null };
+export const backupNow = (idToken: string) => call<BackupStatus>("admin.backupNow", { idToken });
+export const listOrders = (idToken: string) => call<{ admin: string; stages: string[]; orders: AdminOrder[]; nextRef?: string; guestSheetUrl?: string; backup?: BackupStatus }>("admin.orders", { idToken });
 export const getProof = (idToken: string, ref: string) => call<{ mime: string; data: string }>("admin.proof", { idToken, ref });
 export const decide = (idToken: string, p: { ref: string; decision: "approve" | "reject"; note?: string; driveUrl?: string; verifiedAmount?: number; verified?: boolean }) =>
   call<{ order: AdminOrder }>("admin.decide", { idToken, ...p });

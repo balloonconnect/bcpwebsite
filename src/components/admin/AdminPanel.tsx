@@ -13,7 +13,7 @@ import { checklistFromPackage, needsSync } from "@/lib/admin/checklist";
 import { selectionDocx } from "@/lib/admin/selectionDoc";
 import { fmtDateTime, inr } from "@/lib/account/api";
 import { buildOrderPdf, deliveryMessage, deliveryState, customerDetailsMessage, docFileName, downloadBlob, selectionMessage, whatsappLink, whatsappMessage, type DocKind } from "@/lib/account/documents";
-import { GOOGLE_CLIENT_ID, STATUS_TEXT, decide, deleteOrder, galleryPicks, markNotesSeen, saveChecklist, getCatalog, getProof, listOrders, recordCash, saveDetails, saveOrder, setStage, type AdminOrder, type DetailsForm, type OrderForm } from "@/lib/admin/api";
+import { GOOGLE_CLIENT_ID, STATUS_TEXT, decide, deleteOrder, galleryPicks, markNotesSeen, saveChecklist, backupNow, getCatalog, getProof, listOrders, recordCash, saveDetails, saveOrder, setStage, type AdminOrder, type BackupStatus, type DetailsForm, type OrderForm } from "@/lib/admin/api";
 
 const KEY = "bcp-admin-idtoken";
 const store = {
@@ -48,6 +48,8 @@ export default function AdminPanel() {
   const [stages, setStages] = useState<string[]>([]);
   const [nextRef, setNextRef] = useState("");
   const [guestSheet, setGuestSheet] = useState("");
+  const [backup, setBackup] = useState<BackupStatus | null>(null);
+  const [backingUp, setBackingUp] = useState(false);
   const [admin, setAdmin] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -77,6 +79,7 @@ export default function AdminPanel() {
       setStages(d.stages);
       setNextRef(d.nextRef || "");
       setGuestSheet(d.guestSheetUrl || "");
+      setBackup(d.backup || null);
       setAdmin(d.admin);
       getCatalog(t).then((c) => { if (c.packages) setPkgs(c.packages); if (c.prices) setPrices(c.prices); }).catch(() => { /* bundled lists stay */ });
     } catch (e) {
@@ -146,6 +149,21 @@ export default function AdminPanel() {
               </div>
             </div>
             {error && <p role="alert" className="mt-4 text-[14px] text-flame-strong">{error}</p>}
+            {backup && (
+              <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-mute" data-testid="admin-backup">
+                <span>
+                  {backup.last?.ok
+                    ? <>Daily Drive backup: last saved {new Date(backup.last.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</>
+                    : backup.last ? <span className="text-flame-strong">Last backup failed: {backup.last.error}</span> : "Daily Drive backup: not run yet"}
+                  {!backup.scheduled && " · not scheduled (run Turn on daily backup in the sheet menu)"}
+                </span>
+                {backup.last?.ok && (backup.last.rootUrl || backup.last.url) && <a className="link-line" href={backup.last.rootUrl || backup.last.url} target="_blank" rel="noreferrer">Open backups</a>}
+                <button type="button" className="link-line" disabled={backingUp} data-testid="admin-backup-now"
+                  onClick={async () => { if (!token) return; setBackingUp(true); try { setBackup(await backupNow(token)); } catch (e) { setError((e as Error).message); } finally { setBackingUp(false); } }}>
+                  {backingUp ? "Backing up…" : "Back up now"}
+                </button>
+              </p>
+            )}
 
             <GlobalSearch orders={orders} packageNames={pkgs.map((x) => x.name)}
               onOrder={(ref) => { setTab("orders"); setFilter("all"); setQ(""); setForm(null); setSel(ref); window.setTimeout(() => document.querySelector("[data-testid=admin-detail]")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}

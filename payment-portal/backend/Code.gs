@@ -138,6 +138,8 @@ var ROUTES = {
   'admin.deletePayment': actionAdminDeletePayment_,
   'admin.galleryPicks': actionAdminGalleryPicks_,
   'admin.saveChecklist': actionAdminSaveChecklist_,
+  'admin.backupStatus': actionAdminBackupStatus_,
+  'admin.backupNow': actionAdminBackupNow_,
   shareLink: actionShareLink_,
   guestGallery: actionGuestGallery_,
   gallery: actionGallery_,
@@ -434,7 +436,7 @@ function actionAdminOrders_(body) {
     orders.push(a);
   });
   orders.reverse();
-  return { admin: admin, stages: STAGES, orders: orders, nextRef: nextReference_(data), guestSheetUrl: guestSheetUrl_() };
+  return { admin: admin, stages: STAGES, orders: orders, nextRef: nextReference_(data), guestSheetUrl: guestSheetUrl_(), backup: backupStatus_() };
 }
 
 // Matches the references already used in the sheet: BCP-OCT26-001, BCP-OCT26-002, …
@@ -2185,6 +2187,135 @@ function looksLikeImage_(b, mime) {
   return false;
 }
 
+/* ───────────────────────── Daily backup to Google Drive ─────────────────────────
+ * Every night (about 2 am IST) the whole portal is copied into the private Drive folder
+ * "BCP Daily Backups (private)", one sub-folder per day (YYYY-MM-DD):
+ *   - a full Google Sheet copy (Orders, Catalog, Expenses, Guests - all admin data)
+ *   - the same data as an .xlsx file
+ *   - the same data as a .json file (easy to import into a new server/hosting)
+ *   - settings.json: non-secret settings and the Drive folder ids (secrets are listed by name only)
+ * Daily folders are kept for 30 days; the 1st of each month is kept for 12 months.
+ * Run installDailyBackup() once (menu: BCP Portal > Turn on daily backup) to switch it on.
+ */
+var BACKUP_KEEP_DAYS = 30;
+var BACKUP_KEEP_MONTHS = 12;
+var SECRET_PROPS = ['TOKEN_SECRET', 'RESEND_API_KEY'];
+
+function backupRoot_() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('BACKUP_FOLDER_ID');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { /* recreate below */ } }
+  var folder = DriveApp.createFolder('BCP Daily Backups (private)');
+  props.setProperty('BACKUP_FOLDER_ID', folder.getId());
+  return folder;
+}
+
+function backupDayFolder_(root, day) {
+  var it = root.getFoldersByName(day);
+  var f = it.hasNext() ? it.next() : root.createFolder(day);
+  var files = f.getFiles();
+  while (files.hasNext()) files.next().setTrashed(true); // re-running the same day replaces that day's files
+  return f;
+}
+
+function backupSettings_() {
+  var all = PropertiesService.getScriptProperties().getProperties();
+  var out = {};
+  Object.keys(all).sort().forEach(function (k) {
+    out[k] = SECRET_PROPS.indexOf(k) !== -1 ? '(secret - set it again on the new server; not stored in the backup)' : all[k];
+  });
+  return out;
+}
+
+function runBackup_() {
+  var ss = portalSheet_();
+  var now = new Date();
+  var day = Utilities.formatDate(now, TZ, 'yyyy-MM-dd');
+  var root = backupRoot_();
+  var folder = backupDayFolder_(root, day);
+
+  DriveApp.getFileById(ss.getId()).makeCopy('BCP Portal data ' + day + ' (sheet copy)', folder);
+
+  var token = ScriptApp.getOAuthToken();
+  var xlsx = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + ss.getId() + '/export?format=xlsx', { headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
+  if (xlsx.getResponseCode() === 200) folder.createFile(xlsx.getBlob().setName('BCP Portal data ' + day + '.xlsx'));
+
+  var data = { exportedAt: now.toISOString(), spreadsheetId: ss.getId(), sheets: {} };
+  var counts = {};
+  ss.getSheets().forEach(function (sh) {
+    var rows = sh.getLastRow() > 0 ? sh.getDataRange().getValues() : [];
+    data.sheets[sh.getName()] = rows.map(function (r) { return r.map(function (v) { return v instanceof Date ? v.toISOString() : v; }); });
+    counts[sh.getName()] = Math.max(0, rows.length - 1);
+  });
+  folder.createFile('admin-data-' + day + '.json', JSON.stringify(data), 'application/json');
+  folder.createFile('settings-' + day + '.json', JSON.stringify(backupSettings_(), null, 2), 'application/json');
+
+  pruneBackups_(root, now);
+  var info = { at: now.toISOString(), day: day, url: folder.getUrl(), rootUrl: root.getUrl(), counts: counts, ok: true };
+  PropertiesService.getScriptProperties().setProperty('LAST_BACKUP', JSON.stringify(info));
+  return info;
+}
+
+function pruneBackups_(root, now) {
+  var dayMs = 24 * 60 * 60 * 1000;
+  var it = root.getFolders();
+  while (it.hasNext()) {
+    var f = it.next();
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f.getName());
+    if (!m) continue;
+    var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    var age = (now.getTime() - d.getTime()) / dayMs;
+    var keep = age <= BACKUP_KEEP_DAYS || (m[3] === '01' && age <= BACKUP_KEEP_MONTHS * 31);
+    if (!keep) { try { f.setTrashed(true); } catch (e) { /* ignore */ } }
+  }
+}
+
+// Trigger target - also safe to run by hand.
+function dailyBackup() {
+  try {
+    return runBackup_();
+  } catch (err) {
+    console.error(err && err.stack ? err.stack : err);
+    var info = { at: new Date().toISOString(), ok: false, error: String(err && err.message || err).slice(0, 300) };
+    PropertiesService.getScriptProperties().setProperty('LAST_BACKUP', JSON.stringify(info));
+    try { sendOwnerBackupFailed_(info.error); } catch (e2) { /* ignore */ }
+    throw err;
+  }
+}
+
+function sendOwnerBackupFailed_(msg) {
+  var to = String(PropertiesService.getScriptProperties().getProperty('OWNER_EMAIL') || '').split(',')[0].trim();
+  if (!to) return;
+  MailApp.sendEmail(to, 'BCP daily backup failed', 'The nightly Google Drive backup did not complete.\n\n' + msg + '\n\nOpen the BCP Portal sheet > BCP Portal > Back up now to retry.');
+}
+
+// Run once to switch on the nightly backup (about 2 am IST).
+function installDailyBackup() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'dailyBackup') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('dailyBackup').timeBased().everyDays(1).atHour(2).inTimezone(TZ).create();
+  var info = runBackup_();
+  try { SpreadsheetApp.getUi().alert('Daily backup is on', 'First backup saved:\n' + info.url, SpreadsheetApp.getUi().ButtonSet.OK); } catch (e) { /* run from editor */ }
+  return info;
+}
+
+function backupStatus_() {
+  var raw = PropertiesService.getScriptProperties().getProperty('LAST_BACKUP');
+  var on = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'dailyBackup'; });
+  var last = null;
+  try { last = raw ? JSON.parse(raw) : null; } catch (e) { last = null; }
+  return { scheduled: on, last: last };
+}
+
+function actionAdminBackupStatus_(body) { requireAdmin_(body); return backupStatus_(); }
+
+function actionAdminBackupNow_(body) {
+  requireAdmin_(body);
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) throw new ApiError('busy', 'A backup is already running. Try again in a minute.');
+  try { dailyBackup(); } finally { lock.releaseLock(); }
+  return backupStatus_();
+}
+
 /* ───────────────────────── One-time setup & owner helpers ───────────────────── */
 
 function onOpen() {
@@ -2192,6 +2323,8 @@ function onOpen() {
     .addItem('1. Set up sheet & folders', 'setupPortal')
     .addItem('Add a demo order', 'addDemoOrder')
     .addItem('Check configuration', 'checkConfiguration')
+    .addItem('Turn on daily backup', 'installDailyBackup')
+    .addItem('Back up now', 'dailyBackup')
     .addToUi();
 }
 
@@ -2251,6 +2384,7 @@ function checkConfiguration() {
   need('MAIL_FROM', 'optional: sender for emails');
   need('OWNER_EMAIL', 'optional: where owner alerts are sent');
   lines.push((p.getProperty('PROOF_FOLDER_ID') ? '✔ ' : '✘ ') + 'Payment proof folder');
+  lines.push((backupStatus_().scheduled ? '✔ ' : '✘ ') + 'Daily Drive backup (run Turn on daily backup)');
   var msg = lines.join('\n');
   console.log(msg);
   try { SpreadsheetApp.getUi().alert('BCP Portal configuration', msg, SpreadsheetApp.getUi().ButtonSet.OK); } catch (e) { /* run from editor */ }
